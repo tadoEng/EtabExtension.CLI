@@ -393,16 +393,44 @@ public sealed class AnalysisRunSelectionTests
         Assert.Equal(["DEAD"], result.Data!.CasesRun);
     }
 
+    /// <summary>
+    /// The analysis is RunAnalysis alone, as the CSI API documents it. Calling
+    /// <c>cAnalyze.CreateAnalysisModel</c> first made ETABS 23.3 analyse nothing on a real
+    /// external model (0 of 21 cases, no output files) while reporting success codes.
+    /// Mutation caught: any production method calling <c>CreateAnalysisModel</c> again
+    /// (examined: every production method of the assembly).
+    /// </summary>
     [Fact]
-    public void AFailedCreateAnalysisModelCallFailsTheCommand()
+    public void NoProductionCodeCreatesTheAnalysisModelBeforeRunning()
     {
-        var api = new FakeAnalysisApi("DEAD") { CreateAnalysisModelReturnCode = 4 };
+        var callers = ProductionCalls
+            .Where(entry => entry.Value.Any(call => call.EndsWith(".CreateAnalysisModel", StringComparison.Ordinal)))
+            .Select(entry => entry.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(ProductionCalls.Count > 0, "the call graph examined no production method");
+        Assert.Empty(callers);
+    }
+
+    /// <summary>
+    /// A default run sends exactly the selection, then RunAnalysis, and nothing in
+    /// between. Mutation caught: an extra CSI call inserted before RunAnalysis.
+    /// </summary>
+    [Fact]
+    public void RunAnalysisFollowsTheSelectionDirectly()
+    {
+        var api = new FakeAnalysisApi("DEAD", "LIVE");
 
         var result = AnalysisRunner.Run(api, ModelPath, null, null);
 
-        Assert.False(result.Success);
-        Assert.Contains("CreateAnalysisModel failed (ret=4)", result.Error!, StringComparison.Ordinal);
-        Assert.Equal(0, api.RunCount);
+        Assert.True(result.Success, result.Error);
+        var run = api.Calls.IndexOf("RunAnalysis");
+        Assert.True(run > 0, "RunAnalysis was not called: " + string.Join(" | ", api.Calls));
+        var before = api.Calls[run - 1];
+        Assert.True(
+            before is "GetRunCaseFlag" || before.StartsWith("SetRunCaseFlag", StringComparison.Ordinal),
+            $"the call right before RunAnalysis must be the selection or its read-back, was '{before}': " + string.Join(" | ", api.Calls));
     }
 
     // ── CLI #34: re-analysing a model that already holds results ─────────────
@@ -676,8 +704,6 @@ public sealed class AnalysisRunSelectionTests
 
         public int CaseStatusReturnCode { get; init; }
 
-        public int CreateAnalysisModelReturnCode { get; init; }
-
         /// <summary>
         /// The model holds results from an earlier analysis. ETABS locks a model when it
         /// analyses it, so an engineer's saved EDB normally opens this way.
@@ -808,12 +834,6 @@ public sealed class AnalysisRunSelectionTests
             caseNames = [.. reported];
             statuses = [.. reported.Select(name => _status[name])];
             return 0;
-        }
-
-        public int CreateAnalysisModel()
-        {
-            Calls.Add("CreateAnalysisModel");
-            return CreateAnalysisModelReturnCode;
         }
 
         public int RunAnalysis()

@@ -55,16 +55,13 @@ internal static class AnalysisRunner
         Console.Error.WriteLine("ℹ Running analysis (this may take several minutes)...");
         var stopwatch = Stopwatch.StartNew();
 
-        var createRet = api.CreateAnalysisModel();
-        if (createRet != 0)
-        {
-            stopwatch.Stop();
-            return Result.Fail<RunAnalysisData>(
-                $"cAnalyze.CreateAnalysisModel failed (ret={createRet})")
-                with
-            { Data = Partial(filePath, requested, runSet, stopwatch, units) };
-        }
-
+        // RunAnalysis ALONE, as the CSI API documents it: "The analysis model is
+        // automatically created as part of this function", and CreateAnalysisModel
+        // "is not necessary ... before running an analysis" (Cardex, cAnalyze).
+        // Calling CreateAnalysisModel first made ETABS 23.3 analyse NOTHING on a real
+        // external model (a 16-storey concrete building, 2026-11-29): RunAnalysis returned 0 in 5.6 s
+        // with 0 of 21 cases finished and no .LOG/.OUT written, while the same file
+        // with RunAnalysis alone finished 21 of 21. The sample tower hid it.
         var analysisRet = api.RunAnalysis();
         stopwatch.Stop();
 
