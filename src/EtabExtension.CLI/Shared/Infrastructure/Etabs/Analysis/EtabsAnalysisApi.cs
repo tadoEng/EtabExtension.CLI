@@ -55,9 +55,6 @@ public interface IEtabsAnalysisApi
     /// </summary>
     int DeleteResults(string caseName, bool all);
 
-    /// <summary><c>cAnalyze.CreateAnalysisModel</c>.</summary>
-    int CreateAnalysisModel();
-
     /// <summary>
     /// <c>cAnalyze.RunAnalysis</c> — runs the cases whose run flag is set. Cardex notes
     /// the analysis model is created automatically as part of this call.
@@ -100,8 +97,6 @@ internal sealed class EtabsAnalysisApi(ETABSApplication application) : IEtabsAna
     public bool GetModelIsLocked() => application.SapModel.GetModelIsLocked();
 
     public int DeleteResults(string caseName, bool all) => Analyze.DeleteResults(caseName, all);
-
-    public int CreateAnalysisModel() => Analyze.CreateAnalysisModel();
 
     public int RunAnalysis() => Analyze.RunAnalysis();
 }

@@ -393,16 +393,97 @@ public sealed class AnalysisRunSelectionTests
         Assert.Equal(["DEAD"], result.Data!.CasesRun);
     }
 
+    /// <summary>
+    /// The analysis is RunAnalysis alone, as the CSI API documents it. Calling
+    /// <c>cAnalyze.CreateAnalysisModel</c> first made ETABS 23.3 analyse nothing on a real
+    /// external model (0 of 21 cases, no output files) while reporting success codes.
+    /// Mutation caught: any production method calling <c>CreateAnalysisModel</c> again
+    /// (examined: every production method of the assembly).
+    /// </summary>
     [Fact]
-    public void AFailedCreateAnalysisModelCallFailsTheCommand()
+    public void NoProductionCodeCreatesTheAnalysisModelBeforeRunning()
     {
-        var api = new FakeAnalysisApi("DEAD") { CreateAnalysisModelReturnCode = 4 };
+        var callers = ProductionCalls
+            .Where(entry => entry.Value.Any(call => call.EndsWith(".CreateAnalysisModel", StringComparison.Ordinal)))
+            .Select(entry => entry.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
-        var result = AnalysisRunner.Run(api, ModelPath, null, null);
+        Assert.True(ProductionCalls.Count > 0, "the call graph examined no production method");
+        Assert.Empty(callers);
+    }
 
-        Assert.False(result.Success);
-        Assert.Contains("CreateAnalysisModel failed (ret=4)", result.Error!, StringComparison.Ordinal);
-        Assert.Equal(0, api.RunCount);
+    /// <summary>
+    /// Production IL guard for the raw run (CLI #47 review F1). The runner's run must reach
+    /// CSI through the adapter's one raw <c>cAnalyze.RunAnalysis</c>, never through the
+    /// EtabSharp <c>RunCompleteAnalysis</c> wrapper, which sets every flag, creates the
+    /// analysis model and runs (so it resets a selective selection and re-introduces the
+    /// 23.3 no-op). The scan sees this assembly's method references only; it is not a
+    /// transitive call graph.
+    /// Mutations caught: the adapter's RunAnalysis switched to RunCompleteAnalysis (or any
+    /// production method referencing it); a second raw RunAnalysis call in the adapter; a
+    /// second production owner of the raw call. Examined: every production method of the
+    /// assembly, and the adapter method's own references.
+    /// </summary>
+    [Fact]
+    public void TheRealAdapterRunsOnlyThroughTheRawRunAnalysisCall()
+    {
+        const string RawRun = "ETABSv1.cAnalyze.RunAnalysis";
+        var adapter = $"{typeof(IEtabsAnalysisApi).Namespace}.EtabsAnalysisApi.RunAnalysis";
+
+        // Named allow-list of production methods allowed to own the raw call. Only the
+        // adapter, which is the single seam; add an entry here with a justification, never
+        // loosen the assertion.
+        var allowedRawOwners = new[] { adapter };
+
+        Assert.True(ProductionCalls.Count > 0, "the call graph examined no production method");
+        Assert.True(ProductionCalls.TryGetValue(adapter, out var adapterCalls), "the adapter RunAnalysis was not examined");
+
+        var wrapperReferences = ProductionCalls
+            .Where(entry => entry.Value.Any(call => call.EndsWith(".RunCompleteAnalysis", StringComparison.Ordinal)))
+            .Select(entry => entry.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        Assert.Empty(wrapperReferences);
+
+        Assert.Equal(1, adapterCalls!.Count(call => call == RawRun));
+
+        var rawOwners = ProductionCalls
+            .Where(entry => entry.Value.Contains(RawRun))
+            .Select(entry => entry.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(allowedRawOwners, rawOwners);
+    }
+
+    /// <summary>
+    /// The runner's seam sequence, default and selective: the last call before the run is
+    /// the verified selection's GetRunCaseFlag read-back, then exactly one RunAnalysis,
+    /// then GetCaseStatus straight after. Mutations caught: a CSI call inserted between the
+    /// read-back and RunAnalysis; RunAnalysis called twice; a status read missing or moved
+    /// before the run. Examined: one runner run per request shape (2), its full call log,
+    /// run count and the analysed set.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RunAnalysisFollowsTheVerifiedSelectionAndPrecedesTheStatusRead(bool selective)
+    {
+        var api = new FakeAnalysisApi("DEAD", "LIVE");
+
+        var result = AnalysisRunner.Run(api, ModelPath, selective ? ["DEAD"] : null, null);
+
+        Assert.True(result.Success, result.Error);
+        var log = string.Join(" | ", api.Calls);
+        Assert.Equal(1, api.RunCount);
+        Assert.Equal(1, api.Calls.Count(call => call == "RunAnalysis"));
+        var run = api.Calls.IndexOf("RunAnalysis");
+        Assert.True(run > 0, "RunAnalysis was not called: " + log);
+        Assert.True(run + 1 < api.Calls.Count, "no call follows RunAnalysis: " + log);
+        Assert.True(api.Calls[run - 1] == "GetRunCaseFlag", $"the last call before RunAnalysis must be the GetRunCaseFlag read-back, was '{api.Calls[run - 1]}': " + log);
+        Assert.True(api.Calls[run + 1] == "GetCaseStatus", $"the call after RunAnalysis must be GetCaseStatus, was '{api.Calls[run + 1]}': " + log);
+        Assert.Equal(selective ? ["DEAD"] : ["DEAD", "LIVE"], api.LastRunSet);
+        Assert.Equal(selective ? ["DEAD"] : ["DEAD", "LIVE"], result.Data!.CasesRun);
     }
 
     // ── CLI #34: re-analysing a model that already holds results ─────────────
@@ -676,8 +757,6 @@ public sealed class AnalysisRunSelectionTests
 
         public int CaseStatusReturnCode { get; init; }
 
-        public int CreateAnalysisModelReturnCode { get; init; }
-
         /// <summary>
         /// The model holds results from an earlier analysis. ETABS locks a model when it
         /// analyses it, so an engineer's saved EDB normally opens this way.
@@ -808,12 +887,6 @@ public sealed class AnalysisRunSelectionTests
             caseNames = [.. reported];
             statuses = [.. reported.Select(name => _status[name])];
             return 0;
-        }
-
-        public int CreateAnalysisModel()
-        {
-            Calls.Add("CreateAnalysisModel");
-            return CreateAnalysisModelReturnCode;
         }
 
         public int RunAnalysis()
