@@ -8,8 +8,8 @@ using EtabExtension.ScriptHost.Contract;
 namespace EtabExtension.ScriptHost.Compile;
 
 /// <summary>
-/// The reviewed table-key / field → build-family map (CM1-L2). Data only in CM-1a; the run-time guard that reads
-/// the ACTUAL key and fields in the entry receipt lands with CM-1b. With an empty file no table edit passes.
+/// The reviewed table-key / field → build-family map (CM1-L2). Read at run time by the table guard of
+/// <see cref="Receipts"/>, which checks the ACTUAL key and fields in the entry receipt. With an empty file no table edit passes.
 /// </summary>
 public sealed class TablePolicy
 {

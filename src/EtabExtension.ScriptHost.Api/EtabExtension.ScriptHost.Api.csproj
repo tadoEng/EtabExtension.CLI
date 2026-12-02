@@ -9,4 +9,10 @@
     <RootNamespace>EtabExtension.ScriptHost.Api</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- the receipt sink (__Observe.Install, IObserveSink) is host-only -->
+    <InternalsVisibleTo Include="ScriptHost" />
+    <InternalsVisibleTo Include="EtabExtension.ScriptHost.Tests" />
+  </ItemGroup>
+
 </Project>

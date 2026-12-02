@@ -95,7 +95,7 @@ public enum MemberAccess
     Write,
 }
 
-/// <summary>The 3 reasons of a run-time table-guard trip (<c>observed.tableGuard.reason</c>, CM1-M1). Used by CM-1b.</summary>
+/// <summary>The 3 reasons of a run-time table-guard trip (<c>observed.tableGuard.reason</c>, CM1-M1), set by <see cref="Receipts"/>.</summary>
 public enum TableGuardReason
 {
     UnknownKey,

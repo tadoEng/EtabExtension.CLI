@@ -148,6 +148,35 @@ public sealed class DenyFamilyTests
         Assert.Contains(control.Result.Members, m => m.Member == "cFrameObj.GetNameList" && m.Callable && m.Returns == ReturnClass.CsiStatus);
     }
 
+    /// <summary>
+    /// An array local declared without a size (`string[] a = null;`) inside a block, a local function and a lambda
+    /// is NOT an offender: the zero-width omitted array size names no type. 3 scripts pass with nothing denied; a
+    /// planted `other` offender in the same block is still denied (control: the exclusion is that node kind only).
+    /// Mutation it catches: drop the OmittedArraySizeExpressionSyntax exclusion in SymbolWalker (each of the 3 is
+    /// then denied as `other`).
+    /// </summary>
+    [Fact]
+    public void an_array_local_inside_a_block_is_not_an_offender()
+    {
+        var cases = new[]
+        {
+            "if (true) { int n = 0; string[] a = null; SapModel.FrameObj.GetNameList(ref n, ref a); }",
+            "int Count() { int n = 0; string[] a = null; SapModel.FrameObj.GetNameList(ref n, ref a); return n; }\nCount();",
+            "System.Func<int> f = () => { double[] d = new double[2]; return d.Length; };\nf();",
+        };
+        using var h = new Harness();
+        foreach (var code in cases)
+        {
+            var run = h.Check(code);
+            Assert.True(run.Result!.Passed, run.Describe());
+            Assert.Empty(run.Result.Denied);
+        }
+        Assert.Equal(3, cases.Length);
+
+        var control = h.Check("if (true) { string[] a = null; var enc = System.Text.Encoding.UTF8; }");
+        Assert.Contains(control.Result!.Denied, d => d.Family == DenyFamily.Other);
+    }
+
     private static MemberPolicy WithFrameRow(MemberPolicyRow row) =>
         MemberPolicy.FromRows(MemberPolicy.Committed.Rows.Where(r => r.Member != row.Member).Append(row));
 }
