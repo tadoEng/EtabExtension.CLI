@@ -225,6 +225,46 @@ public sealed class InstrumentationTests
     }
 
     /// <summary>
+    /// Ruling 6 (Sol r1 on #49): a call on a NULL ETABS receiver is entered (the entry receipt comes before the
+    /// dispatch), then gets a Threw receipt, and the ORIGINAL NullReferenceException is rethrown unchanged:
+    /// (1) caught by the script: same log as the uninstrumented run, nothing reaches the fake, 1 entry with outcome
+    /// Threw and type System.NullReferenceException, trace incomplete; (2) uncaught: the run's exception is exactly
+    /// a NullReferenceException (not wrapped), with the same message as the uninstrumented run. 2 cases.
+    /// Mutations it catches: test the receiver for null in the wrapper before the entry receipt (no entry, so the
+    /// incomplete call is invisible); wrap the exception instead of <c>throw;</c>.
+    /// </summary>
+    [Fact]
+    public void a_null_receiver_is_entered_then_threw_and_the_original_exception_is_rethrown()
+    {
+        const string caught = """
+            cFrameObj f = null;
+            try { f.Count(); Log.Info("no"); } catch (Exception e) { Log.Info("caught:" + e.Message); }
+            return 1;
+            """;
+        const string uncaught = """
+            cFrameObj g = null;
+            return g.Count();
+            """;
+        var plain = Instrumented.Plain(caught, Build);
+        var run = Instrumented.Run(caught, Build);
+        Instrumented.AssertSameBehaviour(plain, run, "caught");
+        Assert.StartsWith("caught:", run.Log.Text, StringComparison.Ordinal);
+        Assert.Empty(run.Trace.Calls);
+        var entry = Assert.Single(run.Receipts!.Entries);
+        Assert.Equal("cFrameObj.Count", entry.Site.Member);
+        Assert.Equal(ReceiptOutcome.Threw, entry.Outcome);
+        Assert.Equal("System.NullReferenceException", entry.ExceptionType);
+        Assert.False(run.Receipts.Trace.Complete);
+
+        var plainU = Instrumented.Plain(uncaught, Build);
+        var runU = Instrumented.Run(uncaught, Build);
+        Assert.IsType<NullReferenceException>(plainU.Thrown);
+        Assert.IsType<NullReferenceException>(runU.Thrown);
+        Assert.Equal(plainU.Thrown!.Message, runU.Thrown!.Message);
+        Assert.Equal(ReceiptOutcome.Threw, Assert.Single(runU.Receipts!.Entries).Outcome);
+    }
+
+    /// <summary>
     /// Generated names resist user names and bind to the intended hooks (CM1-A1.2): (1) a user class named
     /// <c>__Observe</c> does not capture the receipts (the wrappers name the hook global::-qualified); (2) a user
     /// class that takes the wrapper class name (nonce forced by the test) is refused (SH0102), never run.
