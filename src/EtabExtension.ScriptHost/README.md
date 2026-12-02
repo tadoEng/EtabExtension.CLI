@@ -1,8 +1,9 @@
 # ScriptHost (Code Mode, CM-1)
 
 `ScriptHost.exe` compiles a C# script against the user's installed `ETABSv1.dll`. Before any attach, it
-refuses everything outside the reviewed policy. This slice is **CM-1a: compiler and policy only**. It has no
-attach, no run and no instrumentation; those are CM-1b and CM-1c.
+refuses everything outside the reviewed policy. **CM-1a** is the compiler and the policy. **CM-1b** adds the
+call-site instrumentation and the host receipts (library only, proved on a managed fake). There is still no
+attach and no `run` verb: that is CM-1c.
 
 ## Verbs
 
@@ -42,6 +43,44 @@ DLL is absent; set `SCRIPTHOST_ETABS_API_DLL` to point at another copy.
 
 A member without a reviewed row is refused as `etabsUnclassified`. A row without an access or a return
 class is refused the same way.
+
+## Instrumentation (CM-1b, card §6.4 and amendment CM1-A1.2)
+
+`CallRewriter.Instrument` takes a clean compile (steps 1-5 passed) and rewrites every ETABS method call and
+property read into a call of one strongly typed static wrapper method per site:
+
+- The wrappers live in their own submission, between the prelude and the user code, in a class named
+  `__ShW_<16 random hex digits>`. Each one names the hook `global::EtabExtension.ScriptHost.Api.__Observe`.
+- The receiver and the written arguments stay at the original site, in source order. The wrapper takes them in
+  WRITTEN order and dispatches by parameter name, so named arguments, omitted defaults and `ref` aliasing are
+  kept. Nested calls are rewritten inner first.
+- Each wrapper writes the entry receipt just before the dispatch. After it, the wrapper writes `Status` (a
+  `csiStatus` member), `Done` (any other class) or `Threw` (then `throw;`, the exception unwrapped).
+- The user's line numbers do not move: the trivia of the removed `.Name` and `(` tokens moves onto the inserted
+  comma or closing parenthesis.
+- After the rewrite the host compiles the chain again and verifies it. No ETABS member is referenced in the user
+  submission. Every generated call binds to a method of the generated class in the wrapper submission, one per
+  site. Every hook call binds to the Api assembly.
+
+Refusals, all before attach:
+
+| Id | Meaning |
+| --- | --- |
+| `SH0101` | an unsupported shape: `?.` on an ETABS receiver, a property pattern, an indexer, `out` / `in`, `params`, a generic method, a property write, object creation, a method group, a field or event, a `csiStatus` row whose member does not return `int`, a `tables` write with no run-time guard |
+| `SH0102` | the instrumentation failed its own verification (does not compile, a generated name taken by the user, a binding outside the wrappers or the Api) |
+
+`Receipts` is the host's receipt book for one run:
+
+- **Run-time table guard.** `SetTableForEditingArray` passes the ACTUAL key and fields through the table policy
+  before the call. The order of the checks is key, family in `writeFamilies`, then fields. A trip refuses the
+  call, records `observed.tableGuard`, and latches: every later ETABS call of the run is refused and counted in
+  `calls.refused`.
+- **Applied and read back.** An edit is `applied` when `ApplyEditedTables` returns 0. It is `readBackObserved`
+  when a later table read of the same key returns 0.
+- **Trace cap.** `limits.maxReceipts` caps the ENTRY receipts. At the cap the next call is refused,
+  `trace.truncated` is set, and the same latch applies.
+
+The mutation runs are in `docs/cm1b-mutation-ledger.md`.
 
 ## Build
 
