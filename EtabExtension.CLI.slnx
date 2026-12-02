@@ -10,9 +10,13 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/EtabExtension.CLI/EtabExtension.CLI.csproj" />
+    <Project Path="src/EtabExtension.ScriptHost.Api/EtabExtension.ScriptHost.Api.csproj" />
+    <Project Path="src/EtabExtension.ScriptHost/EtabExtension.ScriptHost.csproj" />
   </Folder>
   <Folder Name="/Test/">
     <Project Path="EtabExtension.CLI.Tests/EtabExtension.CLI.Tests.csproj" />
     <Project Path="EtabExtension.CLI.VisualTest/EtabExtension.CLI.VisualTest.csproj" Id="0e474140-e006-45f8-8772-d0634eb37cbc" />
+    <Project Path="EtabExtension.ScriptHost.FakeEtabs/EtabExtension.ScriptHost.FakeEtabs.csproj" />
+    <Project Path="EtabExtension.ScriptHost.Tests/EtabExtension.ScriptHost.Tests.csproj" />
   </Folder>
 </Solution>
