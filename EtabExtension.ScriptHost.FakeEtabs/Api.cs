@@ -1,5 +1,5 @@
 // TEST ONLY: ETABSv1 stub. Member signatures are copied from the installed ETABSv1.dll (ETABS 23.3).
-// Implementations (FakeControl, call log, injected failures) land with CM-1b / CM-1c.
+// FakeControl is the test's hook into the host's attach (CM-1c): the tests build the model behind it.
 #pragma warning disable CS1591
 
 namespace ETABSv1
@@ -12,9 +12,29 @@ namespace ETABSv1
         cOAPI CreateObjectProgID(string progID);
     }
 
+    /// <summary>TEST ONLY. Set by the tests: what the host's attach reaches, and the shared call log.</summary>
+    public static class FakeControl
+    {
+        /// <summary>Receives "Helper..ctor" and "cHelper.GetObjectProcess" in call order.</summary>
+        public static System.Action<string> Log { get; set; }
+
+        /// <summary>The object GetObjectProcess returns for (typeName, pid); null means no ETABS answers.</summary>
+        public static System.Func<string, int, cOAPI> Attach { get; set; }
+    }
+
     public class Helper : cHelper
     {
-        public cOAPI GetObjectProcess(string typeName, int pid) => throw new System.NotSupportedException("fake");
+        public Helper()
+        {
+            FakeControl.Log?.Invoke("Helper..ctor");
+        }
+
+        public cOAPI GetObjectProcess(string typeName, int pid)
+        {
+            FakeControl.Log?.Invoke("cHelper.GetObjectProcess");
+            return FakeControl.Attach != null ? FakeControl.Attach(typeName, pid) : throw new System.NotSupportedException("fake: no attach target");
+        }
+
         public cOAPI GetObject(string typeName) => throw new System.NotSupportedException("fake");
         public cOAPI CreateObject(string fullPath) => throw new System.NotSupportedException("fake");
         public cOAPI CreateObjectProgID(string progID) => throw new System.NotSupportedException("fake");

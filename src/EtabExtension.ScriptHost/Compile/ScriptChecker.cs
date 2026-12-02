@@ -17,8 +17,13 @@ public static class ScriptChecker
     /// <summary>Diagnostic id for a script over the size cap (§6.5: a size cap is compileFailed).</summary>
     public const string SizeCapDiagnosticId = "SH0001";
 
-    public static CheckOutcome Check(ValidatedRequest request, MemberPolicy members)
+    public static CheckOutcome Check(ValidatedRequest request, MemberPolicy members) => Check(request, members, out _);
+
+    /// <summary>Steps 1-5; <paramref name="compiled"/> is the compiled script (null over the size cap) for step 6.</summary>
+    public static CheckOutcome Check(ValidatedRequest request, MemberPolicy members, out CompiledScript? compiled)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        compiled = null;
         var sw = Stopwatch.StartNew();
         var code = request.Raw.Code;
         var digest = Json.Sha256Hex(code);
@@ -28,9 +33,10 @@ public static class ScriptChecker
             return new CheckOutcome(digest, [d], 1, [], [], sw.ElapsedMilliseconds);
         }
 
-        var compiled = ScriptCompiler.Compile(code, request.Raw.EtabsApiDll, request.Limits.MaxDiagnostics);
-        var walk = SymbolWalker.Walk(compiled, members, request.WriteFamilies);
-        return new CheckOutcome(digest, compiled.Diagnostics, compiled.ErrorCount, walk.Denied, walk.Members, sw.ElapsedMilliseconds);
+        var c = ScriptCompiler.Compile(code, request.Raw.EtabsApiDll, request.Limits.MaxDiagnostics);
+        compiled = c;
+        var walk = SymbolWalker.Walk(c, members, request.WriteFamilies);
+        return new CheckOutcome(digest, c.Diagnostics, c.ErrorCount, walk.Denied, walk.Members, sw.ElapsedMilliseconds);
     }
 
     /// <summary>
