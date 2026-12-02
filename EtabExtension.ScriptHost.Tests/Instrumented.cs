@@ -59,6 +59,8 @@ public class FakeModel : DispatchProxy
             "cStory.GetNameList" => Fill(a, 0, 1, 1, StoryNames, 3), // a NON-ZERO status
             "cPropFrame.GetNameList" => Fill(a, 0, 0, 1, Array.Empty<string>(), 5), // a NON-ZERO status
             "cDatabaseTables.GetTableForEditingArray" => Fill(a, 3, TableFields, 4, 1, 0),
+            "cDatabaseTables.SetTableForEditingArray" when (int)a[3]! == 99 => 7, // NumberRecords 99: a NON-ZERO setter
+            "cDatabaseTables.SetTableForEditingArray" when (int)a[3]! == 98 => Boom(), // NumberRecords 98: a throwing setter
             _ => m.ReturnType == typeof(void) ? null : m.ReturnType.IsValueType ? Activator.CreateInstance(m.ReturnType) : null,
         };
         trace.Add($"ret:{name}({Show(a)})={result}");

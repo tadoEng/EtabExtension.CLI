@@ -165,7 +165,12 @@ public sealed class Receipts : IObserveSink
         }
     }
 
-    /// <summary>Every edit that reached ETABS, in call order.</summary>
+    /// <summary>
+    /// Every edit attempt that reached ETABS, in call order. Only an edit whose setter returned 0 (staged) and that
+    /// no successful cancel discarded is eligible for <c>applied</c> (a later <c>ApplyEditedTables</c> returning 0;
+    /// it does not prove the imported values). <c>readBackObserved</c> needs a later read of the same key returning
+    /// 0 after that apply. A nonzero or throwing setter is listed and never becomes applied (Sol r1 P2, CM1-B1).
+    /// </summary>
     public IReadOnlyList<TableEdit> TableEdits
     {
         get
@@ -239,7 +244,7 @@ public sealed class Receipts : IObserveSink
             e.ExceptionType = exception?.GetType().FullName;
             if (editByTicket.Remove(ticket, out var edit))
             {
-                edits.Add(edit); // it reached ETABS: listed, never applied by this call
+                edits.Add(edit); // it reached ETABS: listed; a throwing setter never staged, so it can never be applied
             }
         }
     }
@@ -302,17 +307,18 @@ public sealed class Receipts : IObserveSink
         switch (e.Site.Kind)
         {
             case CallSiteKind.TableEdit when editByTicket.Remove(e.Sequence, out var edit):
+                edit.Staged = code == 0; // only a setter that returned 0 staged anything (Sol r1 P2)
                 edits.Add(edit);
                 break;
             case CallSiteKind.TableApply when code == 0:
-                foreach (var pending in edits.Where(x => !x.Applied && !x.Cancelled))
+                foreach (var pending in edits.Where(x => x.Staged && !x.Applied && !x.Cancelled))
                 {
                     pending.Applied = true;
                     pending.AppliedAt = e.Sequence;
                 }
                 break;
             case CallSiteKind.TableCancel when code == 0:
-                foreach (var pending in edits.Where(x => !x.Applied))
+                foreach (var pending in edits.Where(x => x.Staged && !x.Applied))
                 {
                     pending.Cancelled = true;
                 }
@@ -337,6 +343,9 @@ public sealed class Receipts : IObserveSink
         public string Key { get; } = key;
 
         public int FieldCount { get; } = fieldCount;
+
+        /// <summary>The setter completed with status 0: only a staged edit is eligible for <c>applied</c>.</summary>
+        public bool Staged { get; set; }
 
         public bool Applied { get; set; }
 
