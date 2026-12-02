@@ -76,7 +76,9 @@ public sealed class SymbolWalker
                 CheckSymbolInfo(node);
             }
 
-            if (node is ExpressionSyntax expr && !IsNamespaceOrTypeOnly(expr))
+            // An omitted array size (`string[]` inside a block) is a zero-width placeholder with no type: it names
+            // nothing. Checking it reported a false `other` denial for every array local in a block (CM-1b corpus).
+            if (node is ExpressionSyntax expr and not OmittedArraySizeExpressionSyntax && !IsNamespaceOrTypeOnly(expr))
             {
                 var info = model.GetTypeInfo(expr);
                 CheckType(info.Type, node);
