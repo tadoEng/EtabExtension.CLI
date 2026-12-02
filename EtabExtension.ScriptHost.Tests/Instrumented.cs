@@ -31,7 +31,7 @@ public class FakeModel : DispatchProxy
         return p;
     }
 
-    private static object CreateFor(Type iface, Trace trace)
+    internal static object CreateFor(Type iface, Trace trace)
     {
         var p = DispatchProxy.Create(iface, typeof(FakeModel));
         ((FakeModel)p).trace = trace;
@@ -43,14 +43,21 @@ public class FakeModel : DispatchProxy
         var m = targetMethod!;
         var a = args ?? [];
         var name = m.DeclaringType!.Name + "." + m.Name;
-        trace.Add($"call:{name}({Show(a)})");
-        trace.Calls.Add(name);
+        trace.AddCall(name, $"call:{name}({Show(a)})");
         if (m.Name.StartsWith("get_", StringComparison.Ordinal))
         {
             return CreateFor(m.ReturnType, trace);
         }
+        var w = trace.World;
         object? result = name switch
         {
+            // the run pipeline's world (CM-1c): the host COM members and the injected hang / dialog
+            "cSapModel.GetModelFilename" when w is not null => w.FileName,
+            "cSapModel.GetPresentUnits_2" when w is not null => w.ReadUnits(a),
+            "cSapModel.SetPresentUnits_2" when w is not null => w.WriteUnits(a),
+            "cSapModel.GetModelIsLocked" when w is not null => w.Locked,
+            "cFrameObj.SetSection" when w is not null && (string?)a[0] == "HANG" => w.Block(dialog: false),
+            "cFrameObj.SetSection" when w is not null && (string?)a[0] == "DIALOG" => w.Block(dialog: true),
             "cFrameObj.GetNameList" => Fill(a, 0, 2, 1, FrameNames, 0),
             "cFrameObj.AddByCoord" => Set(a, 6, "F-new:" + a[6] + ":" + a[7] + ":" + a[9], 0),
             "cFrameObj.GetSection" => Fill(a, 1, "SEC-" + a[0], 2, string.Empty, 0),
@@ -96,15 +103,43 @@ public class FakeModel : DispatchProxy
     }));
 }
 
-/// <summary>The shared, ordered trace of one run: fake calls and (instrumented runs) receipts.</summary>
+/// <summary>The shared, ordered trace of one run: fake calls and (instrumented runs) receipts. Thread-safe.</summary>
 public sealed class Trace(ScriptLog log)
 {
+    private readonly object gate = new();
+
     public List<string> Items { get; } = [];
 
     /// <summary>The ETABS calls that reached the fake, in order.</summary>
     public List<string> Calls { get; } = [];
 
-    public void Add(string item) => Items.Add($"{item}@log{Lines()}");
+    /// <summary>The run pipeline's fake ETABS state, when the trace belongs to a <see cref="FakeWorld"/>.</summary>
+    public FakeWorld? World { get; init; }
+
+    public void Add(string item)
+    {
+        lock (gate)
+        {
+            Items.Add($"{item}@log{Lines()}");
+        }
+    }
+
+    public void AddCall(string name, string item)
+    {
+        lock (gate)
+        {
+            Items.Add($"{item}@log{Lines()}");
+            Calls.Add(name);
+        }
+    }
+
+    public (string[] Items, string[] Calls) Snapshot()
+    {
+        lock (gate)
+        {
+            return ([.. Items], [.. Calls]);
+        }
+    }
 
     private int Lines() => log.Text.Count(c => c == '\n');
 }
