@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using EtabExtension.ScriptHost.Compile;
+using Microsoft.CodeAnalysis;
 
 namespace EtabExtension.ScriptHost.Tests;
 
@@ -36,18 +37,50 @@ public sealed class CompileTests
     }
 
     /// <summary>
-    /// T5: #r and #load are refused (the resolvers refuse, the walk denies the directive).
-    /// Mutation it catches: a default resolver (ScriptMetadataResolver.Default / SourceFileResolver.Default).
+    /// T5: #r and #load are refused. (1) Existing-file canaries, checked first (see below). (2) The 2 directive fixtures are refused by check (walk + diagnostics).
+    /// Canaries: a real DLL and a real .csx on disk. The CONFIGURED metadata resolver resolves
+    /// the DLL to nothing and the compilation holds no reference to it; the CONFIGURED source resolver resolves
+    /// the .csx to nothing and the compilation holds no tree from it (its symbol stays unbound). 4 assertions,
+    /// 2 per resolver, so each resolver is pinned on its own.
+    /// Mutations it catches (each fails its OWN half): ScriptMetadataResolver.Default in place of the refusing
+    /// metadata resolver (fails the metadata canary); SourceFileResolver.Default in place of the refusing source
+    /// resolver (fails the source canary).
     /// </summary>
     [Fact]
     public void r_and_load_directives_are_refused()
     {
+        // ---- (1) existing-file canaries, FIRST, so a resolver mutation fails its own assertion ----
+        using var h = new Harness();
+        var canaryDll = Path.Combine(h.Dir, "canary.dll").Replace(Path.DirectorySeparatorChar, '/');
+        File.Copy(typeof(CompileTests).Assembly.Location, canaryDll);
+        var canaryCsx = Path.Combine(h.Dir, "canary.csx").Replace(Path.DirectorySeparatorChar, '/');
+        File.WriteAllText(canaryCsx, "var canaryLoaded = 1;\n");
+        Assert.True(File.Exists(canaryDll) && File.Exists(canaryCsx));
+        var options = ScriptCompiler.Options(Harness.FakeEtabsDll);
+        var examined = 0;
+
+        // metadata resolver half
+        Assert.True(options.MetadataResolver.ResolveReference(canaryDll, null, MetadataReferenceProperties.Assembly).IsEmpty, "metadata: the configured metadata resolver resolved an existing DLL");
+        examined++;
+        var withR = ScriptCompiler.Compile($"#r \"{canaryDll}\"\nvar x = 1;", Harness.FakeEtabsDll, 50);
+        Assert.DoesNotContain(withR.Compilation.References, r => r is PortableExecutableReference pe && string.Equals(pe.FilePath?.Replace(Path.DirectorySeparatorChar, '/'), canaryDll, StringComparison.OrdinalIgnoreCase));
+        examined++;
+
+        // source resolver half
+        Assert.True(options.SourceResolver.ResolveReference(canaryCsx, null) is null, "source: the configured source resolver resolved an existing .csx");
+        examined++;
+        var withLoad = ScriptCompiler.Compile($"#load \"{canaryCsx}\"\nvar y = canaryLoaded;", Harness.FakeEtabsDll, 50);
+        Assert.DoesNotContain(withLoad.Compilation.SyntaxTrees, t => string.Equals(t.FilePath.Replace(Path.DirectorySeparatorChar, '/'), canaryCsx, StringComparison.OrdinalIgnoreCase));
+        examined++;
+
+        Assert.Equal(4, examined);
+
+        // ---- (2) the 2 directive fixtures ----
         var directives = new (string Code, string Symbol)[]
         {
             ("#r \"System.Net.Http\"\nvar x = 1;", "#r"),
             ("#load \"helper.csx\"\nvar x = 1;", "#load"),
         };
-        using var h = new Harness();
         foreach (var (code, symbol) in directives)
         {
             var run = h.Check(code);
