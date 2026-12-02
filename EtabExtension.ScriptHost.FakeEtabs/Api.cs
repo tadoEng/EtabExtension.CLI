@@ -1,0 +1,155 @@
+// TEST ONLY: ETABSv1 stub. Member signatures are copied from the installed ETABSv1.dll (ETABS 23.3).
+// Implementations (FakeControl, call log, injected failures) land with CM-1b / CM-1c.
+#pragma warning disable CS1591
+
+namespace ETABSv1
+{
+    public interface cHelper
+    {
+        cOAPI GetObjectProcess(string typeName, int pid);
+        cOAPI GetObject(string typeName);
+        cOAPI CreateObject(string fullPath);
+        cOAPI CreateObjectProgID(string progID);
+    }
+
+    public class Helper : cHelper
+    {
+        public cOAPI GetObjectProcess(string typeName, int pid) => throw new System.NotSupportedException("fake");
+        public cOAPI GetObject(string typeName) => throw new System.NotSupportedException("fake");
+        public cOAPI CreateObject(string fullPath) => throw new System.NotSupportedException("fake");
+        public cOAPI CreateObjectProgID(string progID) => throw new System.NotSupportedException("fake");
+    }
+
+    public interface cOAPI
+    {
+        cSapModel SapModel { get; }
+        int ApplicationExit(bool FileSave);
+        int ApplicationStart();
+        int Hide();
+        int Unhide();
+        int SetAsActiveObject();
+        int UnsetAsActiveObject();
+        int InternalExec(int operation);
+        double GetOAPIVersionNumber();
+        bool Visible();
+    }
+
+    public interface cSapModel
+    {
+        cAnalyze Analyze { get; }
+        cDatabaseTables DatabaseTables { get; }
+        cDesignConcrete DesignConcrete { get; }
+        cDetailing Detailing { get; }
+        cFile File { get; }
+        cFrameObj FrameObj { get; }
+        cPropFrame PropFrame { get; }
+        cPropMaterial PropMaterial { get; }
+        cStory Story { get; }
+        string GetModelFilename(bool IncludePath = true);
+        int GetPresentUnits_2(ref eForce forceUnits, ref eLength lengthUnits, ref eTemperature temperatureUnits);
+        int SetPresentUnits_2(eForce forceUnits, eLength lengthUnits, eTemperature temperatureUnits);
+        int SetPresentUnits(eUnits Units);
+        bool GetModelIsLocked();
+        int SetModelIsLocked(bool Lockit);
+        int InitializeNewModel(eUnits Units = eUnits.kip_in_F);
+        eUnits GetDatabaseUnits();
+        int GetVersion(ref string Version, ref double MyVersionNumber);
+    }
+
+    public interface cFile
+    {
+        int OpenFile(string FileName);
+        int Save(string FileName = "");
+        int NewBlank();
+        int NewGridOnly(int NumberStorys, double TypicalStoryHeight, double BottomStoryHeight, int NumberLinesX, int NumberLinesY, double SpacingX, double SpacingY);
+        int ExportFile(string FileName, eFileTypeIO FileType);
+        int GetFilePath(ref string FilePath);
+    }
+
+    public interface cAnalyze
+    {
+        int RunAnalysis();
+        int CreateAnalysisModel();
+        int DeleteResults(string Name, bool All = false);
+        int MergeAnalysisResults(string SourceFileName);
+        int ModifyUndeformedGeometry(string CaseName, double SF, int Stage = -1, bool Original = false);
+        int ModifyUndeformedGeometryModeShape(string CaseName, int Mode, double MaxDispl, int Direction, bool Original = false);
+        int GetActiveDOF(ref bool[] DOF);
+        int SetActiveDOF(ref bool[] DOF);
+    }
+
+    public interface cStory
+    {
+        int GetStories_2(ref double BaseElevation, ref int NumberStories, ref string[] StoryNames, ref double[] StoryElevations, ref double[] StoryHeights, ref bool[] IsMasterStory, ref string[] SimilarToStory, ref bool[] SpliceAbove, ref double[] SpliceHeight, ref int[] color);
+        int SetStories_2(double BaseElevation, int NumberStories, ref string[] StoryNames, ref double[] StoryHeights, ref bool[] IsMasterStory, ref string[] SimilarToStory, ref bool[] SpliceAbove, ref double[] SpliceHeight, ref int[] color);
+        int GetNameList(ref int NumberNames, ref string[] MyName);
+        int GetHeight(string Name, ref double Height);
+        int GetElevation(string Name, ref double Elevation);
+    }
+
+    public interface cPropMaterial
+    {
+        int SetMaterial(string Name, eMatType MatType, int Color = -1, string Notes = "", string GUID = "");
+        int AddMaterial(ref string Name, eMatType MatType, string Region, string Standard, string Grade, string UserName = "");
+        int GetMaterial(string Name, ref eMatType MatType, ref int Color, ref string Notes, ref string GUID);
+        int GetNameList(ref int NumberNames, ref string[] MyName, eMatType MatType = (eMatType)0);
+        int SetMPIsotropic(string Name, double E, double U, double A, double Temp = 0);
+        int SetOConcrete_1(string Name, double Fc, bool IsLightweight, double FcsFactor, int SSType, int SSHysType, double StrainAtFc, double StrainUltimate, double FinalSlope, double FrictionAngle = 0, double DilatationalAngle = 0, double Temp = 0);
+    }
+
+    public interface cPropFrame
+    {
+        int SetRectangle(string Name, string MatProp, double T3, double T2, int Color = -1, string Notes = "", string GUID = "");
+        int GetRectangle(string Name, ref string FileName, ref string MatProp, ref double T3, ref double T2, ref int Color, ref string Notes, ref string GUID);
+        int ImportProp(string Name, string MatProp, string FileName, string PropName, int Color = -1, string Notes = "", string GUID = "");
+        int GetNameList(ref int NumberNames, ref string[] MyName, eFramePropType PropType = (eFramePropType)0);
+        int SetModifiers(string Name, ref double[] Value);
+    }
+
+    public interface cFrameObj
+    {
+        int AddByCoord(double XI, double YI, double ZI, double XJ, double YJ, double ZJ, ref string Name, string PropName = "Default", string UserName = "", string CSys = "Global");
+        int GetNameList(ref int NumberNames, ref string[] MyName);
+        int Count(string MyType = "All");
+        int SetSection(string Name, string PropName, eItemType ItemType = eItemType.Objects, double SVarRelStartLoc = 0, double SVarTotalLength = 0);
+        int GetSection(string Name, ref string PropName, ref string SAuto);
+        int GetGUID(string Name, ref string GUID);
+        int SetLocalAxes(string Name, double Ang, eItemType ItemType = eItemType.Objects);
+    }
+
+    public interface cDatabaseTables
+    {
+        int GetTableForDisplayCSVFile(string TableKey, ref string[] FieldKeyList, string GroupName, ref int TableVersion, string csvFilePath, string sepChar = ",");
+        int GetTableForEditingCSVFile(string TableKey, string GroupName, ref int TableVersion, string csvFilePath, string sepChar = ",");
+        int SetTableForEditingCSVFile(string TableKey, ref int TableVersion, string csvFilePath, string sepChar = ",");
+        int ShowTablesInExcel(ref string[] TableKeyList, int WindowHandle);
+        int GetTableForEditingArray(string TableKey, string GroupName, ref int TableVersion, ref string[] FieldsKeysIncluded, ref int NumberRecords, ref string[] TableData);
+        int SetTableForEditingArray(string TableKey, ref int TableVersion, ref string[] FieldsKeysIncluded, int NumberRecords, ref string[] TableData);
+        int ApplyEditedTables(bool FillImportLog, ref int NumFatalErrors, ref int NumErrorMsgs, ref int NumWarnMsgs, ref int NumInfoMsgs, ref string ImportLog);
+        int CancelTableEditing();
+        int GetTableForDisplayArray(string TableKey, ref string[] FieldKeyList, string GroupName, ref int TableVersion, ref string[] FieldsKeysIncluded, ref int NumberRecords, ref string[] TableData);
+        int GetAllFieldsInTable(string TableKey, ref int TableVersion, ref int NumberFields, ref string[] FieldKey, ref string[] FieldName, ref string[] Description, ref string[] UnitsString, ref bool[] IsImportable);
+        int GetAvailableTables(ref int NumberTables, ref string[] TableKey, ref string[] TableName, ref int[] ImportType);
+    }
+
+    public interface cDesignConcrete
+    {
+        int StartDesign();
+        int GetCode(ref string CodeName);
+        int SetCode(string CodeName);
+    }
+
+    public interface cDetailing
+    {
+        int StartDetailing(bool OverwriteExisting);
+    }
+
+    public enum eForce { NotApplicable = 0, lb = 1, kip = 2, N = 3, kN = 4, kgf = 5, tonf = 6 }
+    public enum eLength { NotApplicable = 0, inch = 1, ft = 2, micron = 3, mm = 4, cm = 5, m = 6 }
+    public enum eTemperature { NotApplicable = 0, F = 1, C = 2 }
+    public enum eUnits { lb_in_F = 1, lb_ft_F = 2, kip_in_F = 3, kip_ft_F = 4, kN_mm_C = 5, kN_m_C = 6, kgf_mm_C = 7, kgf_m_C = 8, N_mm_C = 9, N_m_C = 10, Ton_mm_C = 11, Ton_m_C = 12, kN_cm_C = 13, kgf_cm_C = 14, N_cm_C = 15, Ton_cm_C = 16 }
+    public enum eMatType { Steel = 1, Concrete = 2, NoDesign = 3, Aluminum = 4, ColdFormed = 5, Rebar = 6, Tendon = 7, Masonry = 8 }
+    public enum eItemType { Objects = 0, Group = 1, SelectedObjects = 2 }
+    public enum eFileTypeIO { TextFile = 1, DBTablesExcel = 2, DBTablesAccess = 3, DBTablesText = 4, DBTablesXML = 5 }
+    public enum eFramePropType { I = 1, Channel = 2, T = 3, Angle = 4, DblAngle = 5, Box = 6, Pipe = 7, Rectangular = 8, Circle = 9, General = 10 }
+}

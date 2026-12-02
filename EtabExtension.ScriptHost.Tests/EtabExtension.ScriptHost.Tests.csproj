@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- CM-1 tests: no ETABS process, ever. Scripts compile against the FakeEtabs stub (assembly ETABSv1);
+       T20 reads the INSTALLED ETABSv1.dll as metadata only and is SKIPPED (= not passed) without it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1707;CA1515;CA1852;IDE0073;IDE0011;CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\EtabExtension.ScriptHost\EtabExtension.ScriptHost.csproj" />
+    <!-- copies the stub ETABSv1.dll beside the tests; the tests never call it -->
+    <ProjectReference Include="..\EtabExtension.ScriptHost.FakeEtabs\EtabExtension.ScriptHost.FakeEtabs.csproj" />
+  </ItemGroup>
+
+</Project>
