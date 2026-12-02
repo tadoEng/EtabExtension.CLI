@@ -6,10 +6,12 @@ using EtabExtension.ScriptHost.Compile;
 namespace EtabExtension.ScriptHost.Contract;
 
 /// <summary>
-/// <c>scripthost.check.v1</c>: the document the <c>check</c> verb writes to <c>resultPath</c> (steps 1-5 of §6).
-/// The frozen §5 result has no class for "passed the checks without running", so <c>check</c> does not
-/// pretend to have run: <c>passed</c> is true exactly when <c>run</c> would go on to step 6, and a refusal
-/// carries the same <c>diagnostics</c> and <c>denied</c> lists a <c>run</c> result would (class compileFailed).
+/// <c>scripthost.check.v1</c> (card amendment CM1-A1.1): <c>check --request &lt;file&gt;</c> writes this CLOSED document
+/// to <c>resultPath</c>. Required fields: schema, runId, hostBuildId, scriptDigest, passed, diagnostics, denied,
+/// members, timing. <c>passed</c> means steps 1-5 succeeded and step 6 may proceed; it establishes no execution
+/// or mutation outcome. <c>members</c> is policy-walk information, never execution evidence. Unknown fields are
+/// rejected at every object level (<see cref="Json.Strict"/>). Exit 0 means the document was written, including
+/// a failed check; a bad request keeps exit 2 and the final <c>rejected</c> phase. T18 covers this schema.
 /// </summary>
 public sealed record CheckResult
 {
