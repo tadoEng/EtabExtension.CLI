@@ -6,17 +6,24 @@ attach, no run and no instrumentation; those are CM-1b and CM-1c.
 
 ## Verbs
 
-| Verb | CM-1a behaviour |
+| Command | CM-1a behaviour |
 | --- | --- |
-| `ScriptHost --version` | writes the build id and the policy counts and hashes as JSON |
-| `ScriptHost check <request.json>` | validates the request; compiles with the closed reference set; walks the resolved symbols; writes a `scripthost.check.v1` document to the request's `resultPath` |
-| `ScriptHost run <request.json>` | exit 64, "not available" (CM-1b/c) |
+| `ScriptHost version` | writes the build id and the policy counts and hashes as one JSON line |
+| `ScriptHost check --request <file>` | validates the request; compiles with the closed reference set; walks the resolved symbols; writes a closed `scripthost.check.v1` document to the request's `resultPath` (card amendment CM1-A1.1) |
+| `ScriptHost run --request <file>` | exit 64, "not available" (CM-1b/c) |
+
+Any other command line is a usage error (exit 64).
+
+`scripthost.check.v1` has nine required fields: `schema`, `runId`, `hostBuildId`, `scriptDigest`, `passed`,
+`diagnostics`, `denied`, `members` and `timing`. Unknown fields are refused at every object level.
+`passed` means only that steps 1-5 succeeded and step 6 may proceed. It establishes no execution or
+mutation outcome, and `members` is policy-walk information, never execution evidence.
 
 Phase lines go to stdout, one JSON object per line: `started`, `compiled`, `done`, and `rejected`, which
 is the LAST line of a bad request.
 
 Exit codes:
-- 0: a result was written;
+- 0: the check document was written, including a failed check;
 - 2: bad request, with no result file;
 - 3: host failure;
 - 64: usage.
@@ -26,7 +33,7 @@ Exit codes:
 | File | Contents | Made by |
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 254 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 121 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
+| `member-policy.v23.json` | 122 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
 | `table-policy.v23.json` | 8 table keys, 54 fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
 
 Every count is pinned by `PolicyCountsTests`. The installed-API test (`InstalledApiTests`) regenerates the
