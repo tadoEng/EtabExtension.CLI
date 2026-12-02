@@ -1,0 +1,349 @@
+// Copyright (c) Thanh Tu. All rights reserved.
+// Licensed under the MIT License.
+
+using EtabExtension.ScriptHost.Api;
+using EtabExtension.ScriptHost.Contract;
+
+namespace EtabExtension.ScriptHost.Compile;
+
+/// <summary>What the host does at a call site beyond the plain entry / completion receipts (§6.3 tables, CM1-L2).</summary>
+public enum CallSiteKind
+{
+    /// <summary>Entry + completion receipts only.</summary>
+    Plain,
+
+    /// <summary>An in-memory table EDIT: the ACTUAL key and fields pass the table policy before the call (the guard).</summary>
+    TableEdit,
+
+    /// <summary>A table READ: a completed read of a key marks earlier applied edits of that key as read back.</summary>
+    TableRead,
+
+    /// <summary>Applies the staged edits (an edit counts as APPLIED after this completes with status 0).</summary>
+    TableApply,
+
+    /// <summary>Discards the staged edits that were not applied.</summary>
+    TableCancel,
+}
+
+/// <summary>One instrumented call site: a direct ETABSv1 method call or property read in the user's text.</summary>
+public sealed record CallSite(int Id, string Member, int Line, int Column, ApiFamily Family, MemberAccess Access, ReturnClass Returns, CallSiteKind Kind);
+
+/// <summary>How an entered call ended.</summary>
+public enum ReceiptOutcome
+{
+    /// <summary>Entered; no completion receipt (still running, or the run ended first).</summary>
+    Pending,
+
+    /// <summary>Returned normally (a trustworthy completion).</summary>
+    Returned,
+
+    /// <summary>An exception came out of the call (NOT a trustworthy completion: CM1-L3).</summary>
+    Threw,
+}
+
+/// <summary>One entry receipt and its completion, in host-owned memory.</summary>
+public sealed class Receipt(int sequence, CallSite site)
+{
+    public int Sequence { get; } = sequence;
+
+    public CallSite Site { get; } = site;
+
+    public ReceiptOutcome Outcome { get; internal set; } = ReceiptOutcome.Pending;
+
+    /// <summary>The CSI status, for a <c>csiStatus</c> member that returned; else null.</summary>
+    public int? Code { get; internal set; }
+
+    /// <summary>The exception type, for a call that threw; else null.</summary>
+    public string? ExceptionType { get; internal set; }
+}
+
+/// <summary>
+/// The host's receipt book for ONE run (card §6.4, CM1-L3, L4, L5; the run-time table guard of §6.3, CM1-L2 / M1).
+/// <para>
+/// Entry receipts are written after the receiver and the arguments were evaluated and before the member is
+/// invoked; completion receipts after it returned or threw. A table edit's ACTUAL key and fields are checked
+/// in its entry receipt: a trip refuses the call (it never reaches ETABS), LATCHES (every later ETABS call of
+/// the run is refused and counted in <c>calls.refused</c>) and is recorded as <c>observed.tableGuard</c>. At
+/// <c>limits.maxReceipts</c> entries the same latch stops admitting calls and sets <c>trace.truncated</c>.
+/// </para>
+/// <para>
+/// <c>trace.receipts</c> counts ENTRY receipts (each entered call has exactly one); <c>maxReceipts</c> caps the
+/// entered calls, so with a cap of 3 the 4th call is refused (T15 d).
+/// </para>
+/// </summary>
+public sealed class Receipts : IObserveSink
+{
+    private readonly object gate = new();
+    private readonly Dictionary<int, CallSite> sites;
+    private readonly TablePolicy tables;
+    private readonly IReadOnlySet<ApiFamily> writeFamilies;
+    private readonly int maxReceipts;
+    private readonly List<Receipt> entries = [];
+    private readonly List<EditState> edits = [];
+    private readonly Dictionary<int, EditState> editByTicket = [];
+    private readonly Dictionary<int, string?> readKeyByTicket = [];
+    private int refused;
+    private bool latched;
+
+    public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxReceipts, 1);
+        this.sites = sites.ToDictionary(s => s.Id);
+        this.tables = tables;
+        this.writeFamilies = writeFamilies;
+        this.maxReceipts = maxReceipts;
+    }
+
+    /// <summary>Installs this book as the receipt sink of the calling flow (the script runs inside the scope).</summary>
+    public IDisposable Install() => __Observe.Install(this);
+
+    /// <summary>The run-time guard trip, or null (CM1-M1: a HOST fact; non-null makes the run uncertain / hostFailure).</summary>
+    public TableGuardTrip? TableGuard { get; private set; }
+
+    /// <summary>True once the cap stopped admitting calls.</summary>
+    public bool Truncated { get; private set; }
+
+    /// <summary>Every entry receipt, in sequence order.</summary>
+    public IReadOnlyList<Receipt> Entries
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. entries];
+            }
+        }
+    }
+
+    public CallCounts Calls
+    {
+        get
+        {
+            lock (gate)
+            {
+                return new CallCounts(
+                    Entered: entries.Count,
+                    Completed: entries.Count(e => e.Outcome == ReceiptOutcome.Returned),
+                    Threw: entries.Count(e => e.Outcome == ReceiptOutcome.Threw),
+                    Incomplete: entries.Count(e => e.Outcome == ReceiptOutcome.Pending),
+                    Refused: refused,
+                    Read: entries.Count(e => e.Site.Access == MemberAccess.Read),
+                    Write: entries.Count(e => e.Site.Access == MemberAccess.Write),
+                    NonZeroStatus: entries.Count(e => e.Code is { } c && c != 0));
+            }
+        }
+    }
+
+    /// <summary><c>complete</c> = every entry has a trustworthy (normal) completion AND nothing was dropped (CM1-L5).</summary>
+    public TraceInfo Trace
+    {
+        get
+        {
+            lock (gate)
+            {
+                var complete = !Truncated && entries.All(e => e.Outcome == ReceiptOutcome.Returned);
+                return new TraceInfo(entries.Count, complete, Truncated);
+            }
+        }
+    }
+
+    /// <summary>Only <c>csiStatus</c> members, one line per (member, code), ordered by member then code.</summary>
+    public IReadOnlyList<ReturnCodeLine> ReturnCodes
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. entries
+                    .Where(e => e.Site.Returns == ReturnClass.CsiStatus && e.Code is not null)
+                    .GroupBy(e => (e.Site.Member, Code: e.Code!.Value))
+                    .Select(g => new ReturnCodeLine(g.Key.Member, g.Key.Code, g.Count(), g.MinBy(e => e.Sequence)!.Site.Line))
+                    .OrderBy(l => l.Member, StringComparer.Ordinal)
+                    .ThenBy(l => l.Code)];
+            }
+        }
+    }
+
+    /// <summary>Every edit that reached ETABS, in call order.</summary>
+    public IReadOnlyList<TableEdit> TableEdits
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. edits.Select(e => new TableEdit(e.Key, e.FieldCount, e.Applied, e.ReadBack))];
+            }
+        }
+    }
+
+    int IObserveSink.Enter(int site) => Admit(site);
+
+    int IObserveSink.EnterTableEdit(int site, string? tableKey, string[]? fields)
+    {
+        lock (gate)
+        {
+            var s = Site(site);
+            RefuseIfLatched();
+            var trip = Guard(tableKey, fields);
+            if (trip is { } t)
+            {
+                latched = true;
+                refused++;
+                TableGuard = new TableGuardTrip(tableKey ?? string.Empty, t.Reason, t.Field, s.Line, entries.Count + 1);
+                throw new EtabsCallRefusedException($"table guard: {t.Reason} ({tableKey})");
+            }
+            var ticket = Admit(site);
+            editByTicket[ticket] = new EditState(tableKey!, fields!.Length);
+            return ticket;
+        }
+    }
+
+    int IObserveSink.EnterTableRead(int site, string? tableKey)
+    {
+        lock (gate)
+        {
+            var ticket = Admit(site);
+            readKeyByTicket[ticket] = tableKey;
+            return ticket;
+        }
+    }
+
+    void IObserveSink.Status(int ticket, int code)
+    {
+        lock (gate)
+        {
+            var e = Entry(ticket);
+            e.Outcome = ReceiptOutcome.Returned;
+            e.Code = code;
+            Completed(e, code);
+        }
+    }
+
+    void IObserveSink.Done(int ticket)
+    {
+        lock (gate)
+        {
+            var e = Entry(ticket);
+            e.Outcome = ReceiptOutcome.Returned;
+            Completed(e, null);
+        }
+    }
+
+    void IObserveSink.Threw(int ticket, Exception exception)
+    {
+        lock (gate)
+        {
+            var e = Entry(ticket);
+            e.Outcome = ReceiptOutcome.Threw;
+            e.ExceptionType = exception?.GetType().FullName;
+            if (editByTicket.Remove(ticket, out var edit))
+            {
+                edits.Add(edit); // it reached ETABS: listed, never applied by this call
+            }
+        }
+    }
+
+    private int Admit(int site)
+    {
+        lock (gate)
+        {
+            var s = Site(site);
+            RefuseIfLatched();
+            if (entries.Count >= maxReceipts)
+            {
+                Truncated = true;
+                latched = true;
+                refused++;
+                throw new EtabsCallRefusedException("limits.maxReceipts reached: no further ETABS call is admitted");
+            }
+            var r = new Receipt(entries.Count + 1, s);
+            entries.Add(r);
+            return r.Sequence;
+        }
+    }
+
+    private void RefuseIfLatched()
+    {
+        if (latched)
+        {
+            refused++;
+            throw new EtabsCallRefusedException("an earlier refusal latched: no further ETABS call is admitted");
+        }
+    }
+
+    private (TableGuardReason Reason, string? Field)? Guard(string? tableKey, string[]? fields)
+    {
+        var row = tableKey is null ? null : tables.Find(tableKey);
+        if (row is null)
+        {
+            return (TableGuardReason.UnknownKey, null);
+        }
+        if (!writeFamilies.Contains(row.Family))
+        {
+            return (TableGuardReason.FamilyOutsideIntent, null);
+        }
+        if (fields is null || fields.Length == 0)
+        {
+            return (TableGuardReason.UnknownField, null); // no field list: nothing to check, so nothing passes
+        }
+        foreach (var f in fields)
+        {
+            if (f is null || !row.Fields.Contains(f, StringComparer.Ordinal))
+            {
+                return (TableGuardReason.UnknownField, f);
+            }
+        }
+        return null;
+    }
+
+    private void Completed(Receipt e, int? code)
+    {
+        switch (e.Site.Kind)
+        {
+            case CallSiteKind.TableEdit when editByTicket.Remove(e.Sequence, out var edit):
+                edits.Add(edit);
+                break;
+            case CallSiteKind.TableApply when code == 0:
+                foreach (var pending in edits.Where(x => !x.Applied && !x.Cancelled))
+                {
+                    pending.Applied = true;
+                    pending.AppliedAt = e.Sequence;
+                }
+                break;
+            case CallSiteKind.TableCancel when code == 0:
+                foreach (var pending in edits.Where(x => !x.Applied))
+                {
+                    pending.Cancelled = true;
+                }
+                break;
+            case CallSiteKind.TableRead when code == 0 && readKeyByTicket.Remove(e.Sequence, out var key) && key is not null:
+                foreach (var applied in edits.Where(x => x.Applied && x.AppliedAt < e.Sequence && string.Equals(x.Key, key, StringComparison.Ordinal)))
+                {
+                    applied.ReadBack = true;
+                }
+                break;
+        }
+    }
+
+    private CallSite Site(int site) =>
+        sites.TryGetValue(site, out var s) ? s : throw new InvalidOperationException($"unknown call site {site}");
+
+    private Receipt Entry(int ticket) =>
+        ticket >= 1 && ticket <= entries.Count ? entries[ticket - 1] : throw new InvalidOperationException($"unknown ticket {ticket}");
+
+    private sealed class EditState(string key, int fieldCount)
+    {
+        public string Key { get; } = key;
+
+        public int FieldCount { get; } = fieldCount;
+
+        public bool Applied { get; set; }
+
+        public int AppliedAt { get; set; }
+
+        public bool Cancelled { get; set; }
+
+        public bool ReadBack { get; set; }
+    }
+}

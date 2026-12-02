@@ -92,9 +92,12 @@ public sealed class CompileTests
     }
 
     /// <summary>
-    /// T8 (before the rewrite; the after-rewrite half is CM-1b's A2): two errors at known user lines are reported
-    /// at those lines, not shifted by the host prelude. Mutation it catches: shifted lines (prelude in the same
-    /// submission without a line directive).
+    /// T8: two errors at known user lines are reported at those lines (1) before the rewrite, not shifted by the
+    /// host prelude, and (2) AFTER the CM-1b rewrite: a script whose ETABS calls span lines (a member name with a
+    /// line break and a comment after it, a call whose arguments start on the next line) is instrumented and recompiled;
+    /// its 2 errors keep lines 3 and 5, and the 4 call sites carry their user lines [2, 2, 4, 5].
+    /// Mutations it catches: (1) the prelude in the same submission without a line directive; (2) the rewriter
+    /// drops the trivia of the tokens it removes (CallRewriter.SiteRewriter `moved`), which moves a line break.
     /// </summary>
     [Fact]
     public void diagnostics_use_the_users_line_numbers()
@@ -106,5 +109,16 @@ public sealed class CompileTests
         Assert.Equal(2, errors.Count);
         Assert.Equal([3, 5], errors.Select(e => e.Line));
         Assert.Equal([9, 9], errors.Select(e => e.Column));
+
+        // ---- (2) after the rewrite ----
+        const string spread = "int n = 0; string[] a = null;\nvar r = SapModel.FrameObj.GetNameList(\n    ref n, ref a) + undefinedOne;\nvar c = SapModel.FrameObj // the model's frames\n    .Count(); int b = undefinedTwo;\n";
+        var compiled = ScriptCompiler.Compile(spread, Harness.FakeEtabsDll, 50);
+        Assert.Equal([3, 5], compiled.Diagnostics.Where(d => d.Severity == "error").Select(d => d.Line));
+        var inst = CallRewriter.Instrument(compiled, MemberPolicy.Committed);
+        Assert.Equal([2, 2, 4, 5], inst.Sites.Select(s => s.Line));
+        var after = inst.Refusals.Where(r => r.Message.Contains("CS0103", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, after.Count);
+        Assert.Equal([3, 5], after.Select(e => e.Line));
+        Assert.Equal(spread.Count(ch => ch == '\n'), inst.RewrittenUserCode.Count(ch => ch == '\n'));
     }
 }
