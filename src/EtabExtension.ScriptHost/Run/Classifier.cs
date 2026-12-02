@@ -28,13 +28,17 @@ public sealed record RunFacts
 /// §6.5, first matching row wins: <c>compileFailed</c> (before attach only), <c>uncertain</c>, <c>mutated</c>,
 /// <c>readOnly</c>. Classes come from EXECUTED calls (D-CM1-1): entered calls and their completion receipts.
 /// <para>
-/// One run can hold several uncertain causes; the contract reports ONE. The host reports the first of
-/// <see cref="ReasonPrecedence"/> (the order in which the pipeline meets them, the run-time causes before the
-/// after-run checks). The card does not fix this order: it is an open point for review.
+/// One run can hold several uncertain causes; the contract reports ONE (CM1-C1 ruling 1):
+/// <list type="bullet">
+///   <item>A run-time table-guard trip ALWAYS reports <c>hostFailure</c> (CM1-M1), whatever else happened.</item>
+///   <item>Otherwise the first applicable entry of <see cref="ReasonPrecedence"/> is reported.</item>
+/// </list>
+/// The other facts stay in <c>observed</c>.
 /// </para>
 /// </summary>
 public static class Classifier
 {
+    /// <summary>Fixed DIAGNOSTIC priority among the remaining reasons, not the order in which they happened.</summary>
     public static readonly UncertainReason[] ReasonPrecedence =
     [
         UncertainReason.TargetChanged,
@@ -59,11 +63,11 @@ public static class Classifier
                 : (RunClass.CompileFailed, null);
         }
 
-        var reasons = new HashSet<UncertainReason>(facts.Reasons);
         if (facts.TableGuard is not null)
         {
-            reasons.Add(UncertainReason.HostFailure); // a run-time guard trip is a host fact, never compileFailed
+            return (RunClass.Uncertain, UncertainReason.HostFailure); // CM1-M1, before any other priority (ruling 1)
         }
+        var reasons = new HashSet<UncertainReason>(facts.Reasons);
         if (facts.Calls is { } c && (c.Threw > 0 || c.Incomplete > 0))
         {
             reasons.Add(UncertainReason.IncompleteCall); // an entered call with no trustworthy completion (CM1-L3)

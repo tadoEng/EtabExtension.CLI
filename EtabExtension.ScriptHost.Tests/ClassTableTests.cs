@@ -12,12 +12,12 @@ public sealed class ClassTableTests
 {
     private const string Grid = "Grid Definitions - Grid Lines";
 
-    private const string StoryWrite = """
+    internal const string StoryWrite = """
         string[] names = { "L1" }; double[] h = { 12 }; bool[] m = { true }; string[] sim = { "" }; bool[] sp = { false }; double[] sph = { 0 }; int[] col = { 0 };
         SapModel.Story.SetStories_2(0, 1, ref names, ref h, ref m, ref sim, ref sp, ref sph, ref col);
         """;
 
-    private const string RejectedEdit = """
+    internal const string RejectedEdit = """
         var db = SapModel.DatabaseTables;
         int v = 0; string[] f = { "Name" }; string[] d = { "A" };
         try { db.SetTableForEditingArray("No Such Table", ref v, ref f, 1, ref d); } catch (Exception) { Log.Info("caught"); }

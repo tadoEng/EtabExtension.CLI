@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using System.Runtime.Loader;
+using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
 
 namespace EtabExtension.ScriptHost.Etabs;
@@ -65,6 +66,27 @@ public sealed class HostComRefusedException : Exception
 }
 
 /// <summary>
+/// A reviewed host COM dispatch failed inside ETABS (or its interop): the ONLY origin of <c>comFailure</c>
+/// (Sol r1 P2-5 on #50). The original exception is <see cref="Exception.InnerException"/>, unchanged.
+/// </summary>
+public sealed class HostComDispatchException : Exception
+{
+    public HostComDispatchException()
+    {
+    }
+
+    public HostComDispatchException(string message)
+        : base(message)
+    {
+    }
+
+    public HostComDispatchException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>
 /// The ONLY file of the host that touches COM (§4, CM1-L8). Every host dispatch goes through
 /// <see cref="Dispatch"/> and the ONE <see cref="Table"/> of 7 reviewed entries; a name outside the table is
 /// refused (<see cref="DispatchByName"/>). The API DLL is loaded at run time from the request's path into the
@@ -90,10 +112,12 @@ public sealed class ComSession : IEtabsSession
     };
 
     private readonly Assembly etabs;
+    private readonly RunGate? run;
 
-    private ComSession(Assembly etabs, object sapModel)
+    private ComSession(Assembly etabs, object sapModel, RunGate? run)
     {
         this.etabs = etabs;
+        this.run = run;
         SapModel = sapModel;
     }
 
@@ -128,23 +152,26 @@ public sealed class ComSession : IEtabsSession
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(full);
     }
 
-    /// <summary>Step 8: <c>new Helper()</c> → <c>GetObjectProcess(ProgID, pid)</c> → <c>SapModel</c>. Nothing else.</summary>
-    public static ComSession Attach(string etabsApiDll, int pid)
+    /// <summary>
+    /// Step 8: <c>new Helper()</c> → <c>GetObjectProcess(ProgID, pid)</c> → <c>SapModel</c>. Nothing else. Each
+    /// dispatch is admitted by <paramref name="run"/> (none once the run is closed, CM1-C1 ruling 2).
+    /// </summary>
+    public static ComSession Attach(string etabsApiDll, int pid, RunGate? run = null)
     {
         var etabs = LoadApi(etabsApiDll);
-        var helper = Dispatch(etabs, HostComMember.HelperCtor, null, []) ?? throw new InvalidOperationException("Helper..ctor returned null");
-        var app = Dispatch(etabs, HostComMember.GetObjectProcess, helper, [EtabsProgId, pid]) ?? throw new InvalidOperationException($"GetObjectProcess found no ETABS for pid {pid}");
-        var model = Dispatch(etabs, HostComMember.SapModel, app, []) ?? throw new InvalidOperationException("cOAPI.SapModel is null");
-        return new ComSession(etabs, model);
+        var helper = NotNull(HostComMember.HelperCtor, Dispatch(etabs, HostComMember.HelperCtor, null, [], run));
+        var app = NotNull(HostComMember.GetObjectProcess, Dispatch(etabs, HostComMember.GetObjectProcess, helper, [EtabsProgId, pid], run));
+        var model = NotNull(HostComMember.SapModel, Dispatch(etabs, HostComMember.SapModel, app, [], run));
+        return new ComSession(etabs, model, run);
     }
 
     public string GetModelFilename() =>
-        Dispatch(etabs, HostComMember.GetModelFilename, SapModel, [true]) as string ?? string.Empty;
+        Dispatch(etabs, HostComMember.GetModelFilename, SapModel, [true], run) as string ?? string.Empty;
 
     public (int Status, UnitsEcho Units) GetPresentUnits()
     {
         var args = new object?[] { Enum(etabs, "eForce", 0), Enum(etabs, "eLength", 0), Enum(etabs, "eTemperature", 0) };
-        var status = (int)Dispatch(etabs, HostComMember.GetPresentUnits, SapModel, args)!;
+        var status = (int)NotNull(HostComMember.GetPresentUnits, Dispatch(etabs, HostComMember.GetPresentUnits, SapModel, args, run));
         return (status, new UnitsEcho(args[0]!.ToString()!, args[1]!.ToString()!, args[2]!.ToString()!));
     }
 
@@ -152,37 +179,47 @@ public sealed class ComSession : IEtabsSession
     {
         ArgumentNullException.ThrowIfNull(units);
         object?[] args = [Enum(etabs, "eForce", units.Force), Enum(etabs, "eLength", units.Length), Enum(etabs, "eTemperature", units.Temperature)];
-        return (int)Dispatch(etabs, HostComMember.SetPresentUnits, SapModel, args)!;
+        return (int)NotNull(HostComMember.SetPresentUnits, Dispatch(etabs, HostComMember.SetPresentUnits, SapModel, args, run));
     }
 
-    public bool GetModelIsLocked() => (bool)Dispatch(etabs, HostComMember.GetModelIsLocked, SapModel, [])!;
+    public bool GetModelIsLocked() => (bool)NotNull(HostComMember.GetModelIsLocked, Dispatch(etabs, HostComMember.GetModelIsLocked, SapModel, [], run));
 
     /// <summary>A dispatch requested by NAME: resolved through the table, refused outside it.</summary>
     public static object? DispatchByName(Assembly etabs, string qualified, object? target, object?[] args) =>
         TryResolve(qualified, out var member)
-            ? Dispatch(etabs, member, target, args)
+            ? Dispatch(etabs, member, target, args, run: null)
             : throw new HostComRefusedException($"{qualified} is not one of the {MembersCount} reviewed host COM members");
 
-    /// <summary>The ONE host COM dispatch site. COM exceptions surface unwrapped.</summary>
-    private static object? Dispatch(Assembly etabs, HostComMember member, object? target, object?[] args)
+    /// <summary>
+    /// The ONE host COM dispatch site. The run admits the dispatch first (a closed run throws
+    /// <see cref="RunClosedException"/>, and nothing is dispatched). A failure of the invoked member itself is a
+    /// <see cref="HostComDispatchException"/> carrying the original exception; a failure to resolve the member is
+    /// not a COM dispatch and surfaces as it is (<c>hostFailure</c>).
+    /// </summary>
+    private static object? Dispatch(Assembly etabs, HostComMember member, object? target, object?[] args, RunGate? run)
     {
         var e = Table[member];
         var type = etabs.GetType("ETABSv1." + e.Type, throwOnError: true)!;
+        MethodBase? invoked = e.Kind switch
+        {
+            HostComKind.Constructor => null,
+            HostComKind.PropertyGet => (type.GetProperty(e.Member) ?? throw Missing(e)).GetMethod ?? throw Missing(e),
+            _ => type.GetMethod(e.Member) ?? throw Missing(e),
+        };
+        run?.Admit();
         try
         {
-            return e.Kind switch
-            {
-                HostComKind.Constructor => Activator.CreateInstance(type),
-                HostComKind.PropertyGet => (type.GetProperty(e.Member) ?? throw Missing(e)).GetValue(target),
-                _ => (type.GetMethod(e.Member) ?? throw Missing(e)).Invoke(target, args),
-            };
+            return invoked is null ? Activator.CreateInstance(type) : invoked.Invoke(target, args);
         }
         catch (TargetInvocationException tie) when (tie.InnerException is not null)
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(tie.InnerException).Throw();
-            throw; // unreachable
+            throw new HostComDispatchException($"{e.Qualified} failed", tie.InnerException);
         }
     }
+
+    /// <summary>A reviewed dispatch that returned null where ETABS must answer: a failure of that dispatch.</summary>
+    private static object NotNull(HostComMember member, object? value) =>
+        value ?? throw new HostComDispatchException($"{Table[member].Qualified} returned null", new InvalidOperationException($"{Table[member].Qualified} returned null"));
 
     private static object Enum(Assembly etabs, string enumName, object value)
     {

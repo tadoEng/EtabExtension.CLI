@@ -49,13 +49,15 @@ public class FakeModel : DispatchProxy
             return CreateFor(m.ReturnType, trace);
         }
         var w = trace.World;
+        w?.MaybeLate(name);
         object? result = name switch
         {
             // the run pipeline's world (CM-1c): the host COM members and the injected hang / dialog
             "cSapModel.GetModelFilename" when w is not null => w.FileName,
             "cSapModel.GetPresentUnits_2" when w is not null => w.ReadUnits(a),
             "cSapModel.SetPresentUnits_2" when w is not null => w.WriteUnits(a),
-            "cSapModel.GetModelIsLocked" when w is not null => w.Locked,
+            "cSapModel.GetModelIsLocked" when w is not null => w.ReadLocked(),
+            "cFrameObj.SetSection" when w is not null && (string?)a[0] == "POPUP" => Popup(w),
             "cFrameObj.SetSection" when w is not null && (string?)a[0] == "HANG" => w.Block(dialog: false),
             "cFrameObj.SetSection" when w is not null && (string?)a[0] == "DIALOG" => w.Block(dialog: true),
             "cFrameObj.GetNameList" => Fill(a, 0, 2, 1, FrameNames, 0),
@@ -72,6 +74,12 @@ public class FakeModel : DispatchProxy
         };
         trace.Add($"ret:{name}({Show(a)})={result}");
         return result;
+
+        static object Popup(FakeWorld w)
+        {
+            w.Dialog = FakeWorld.SampleDialog; // the call returns at once and leaves a dialog open
+            return 0;
+        }
 
         object Boom()
         {

@@ -60,13 +60,13 @@ internal static partial class SourceTree
 public sealed class HostComSurfaceTests
 {
     /// <summary>The exact number of .cs files in the two src projects; a new file must be scanned on purpose.</summary>
-    public const int HostFileCount = 32;
+    public const int HostFileCount = 33;
 
     /// <summary>
     /// T22: (a) the dispatch table holds exactly the 7 reviewed entries and each of the 7 qualified names
     /// resolves to its own entry (7 controls); a dispatch requested for an 8th member (cFile.Save) is refused
     /// (1), and Helper..ctor dispatched by name works on the fake (control). (b) the executable code of the 2 src
-    /// projects (32 files, counted) has 0 COM dispatch sites outside ComSession.cs, and ComSession.cs has them.
+    /// projects (33 files, counted) has 0 COM dispatch sites outside ComSession.cs, and ComSession.cs has them.
     /// (c) 0 input-sending, focus or close calls and 0 EtabSharp references in those files; no project reference
     /// or package named EtabSharp.
     /// Mutations it catches: add an 8th entry to the dispatch table; dispatch by a caller-supplied member name

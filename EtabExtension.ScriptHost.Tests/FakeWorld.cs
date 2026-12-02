@@ -34,14 +34,49 @@ public sealed class FakeWorld : IDisposable
     public static readonly string ExePath = Path.Combine(AppContext.BaseDirectory, "ETABS.exe");
 
     private readonly ManualResetEventSlim release = new(false);
+#pragma warning disable CA2213 // left to the GC on purpose: an abandoned STA thread may still wait on it
+    private readonly ManualResetEventSlim late = new(false);
+#pragma warning restore CA2213
+    private readonly Dictionary<string, int> occurrences = [];
     private int setCalls;
+    private long skewTicks;
 
     public FakeWorld()
     {
         Trace = new Trace(new ScriptLog(1)) { World = this };
         FakeControl.Log = n => Trace.AddCall(n, "call:" + n);
-        FakeControl.Attach = (_, pid) => AttachThrows || pid != Pid ? throw new COMException("fake: no ETABS answers") : FakeModel.Create<cOAPI>(Trace);
+        FakeControl.Attach = (_, pid) =>
+        {
+            MaybeLate("cHelper.GetObjectProcess");
+            return AttachThrows || pid != Pid ? throw new COMException("fake: no ETABS answers") : FakeModel.Create<cOAPI>(Trace);
+        };
     }
+
+    /// <summary>The call that returns LATE (normally, after <see cref="ReleaseLate"/>): its member and its occurrence (1-based).</summary>
+    public (string Member, int Occurrence)? LateCall { get; set; }
+
+    /// <summary>Set when the late call has been entered (it is now blocked).</summary>
+    public ManualResetEventSlim LateEntered { get; } = new(false);
+
+    /// <summary>Set when the STA thread of the run ended (the abandoned thread too).</summary>
+    public ManualResetEventSlim StaExited { get; } = new(false);
+
+    /// <summary>The SetPresentUnits_2 call (1-based: 1 = set, 2 = restore) that throws a COM exception; null = none.</summary>
+    public int? SetThrowsAt { get; set; }
+
+    /// <summary>The unit SET opens a dialog and returns 0 (a returning call that leaves a dialog).</summary>
+    public bool DialogOnSet { get; set; }
+
+    /// <summary>Reading the lock state spends this much extra wall clock (the deadline jumps past its limit).</summary>
+    public TimeSpan? SkewOnLockRead { get; set; }
+
+    /// <summary>The dialog probe throws (a host failure that is not a COM dispatch).</summary>
+    public bool DialogProbeThrows { get; set; }
+
+    /// <summary>How often the watcher polls; long values leave only the completion check.</summary>
+    public TimeSpan WatchInterval { get; set; } = TimeSpan.FromMilliseconds(20);
+
+    public TimeSpan Skew => TimeSpan.FromTicks(Interlocked.Read(ref skewTicks));
 
     public Trace Trace { get; }
 
@@ -66,7 +101,38 @@ public sealed class FakeWorld : IDisposable
 
     public static DialogInfo SampleDialog => new("ETABS", "The model is locked.\nUnlock it?", "#32770", Pid);
 
-    public RunDependencies Dependencies => new(new ProcessProbe(this), new DialogProbe(this), TimeSpan.FromMilliseconds(20));
+    public RunDependencies Dependencies => new(new ProcessProbe(this), new DialogProbe(this), WatchInterval, () => Skew, () => StaExited.Set());
+
+    /// <summary>Blocks the configured late call until <see cref="ReleaseLate"/>; then the call goes on normally.</summary>
+    public void MaybeLate(string member)
+    {
+        int n;
+        lock (occurrences)
+        {
+            n = occurrences[member] = occurrences.GetValueOrDefault(member) + 1;
+        }
+        if (LateCall is { } c && c.Member == member && c.Occurrence == n)
+        {
+            LateEntered.Set();
+            late.Wait(TimeSpan.FromSeconds(60));
+        }
+    }
+
+    /// <summary>Lets the late call return, then waits (bounded) until the abandoned STA thread ended.</summary>
+    public void ReleaseLateAndWaitForSta()
+    {
+        late.Set();
+        Assert.True(StaExited.Wait(TimeSpan.FromSeconds(30)), "the STA thread did not end after the late call returned");
+    }
+
+    public bool ReadLocked()
+    {
+        if (SkewOnLockRead is { } skew)
+        {
+            Interlocked.Exchange(ref skewTicks, skew.Ticks);
+        }
+        return Locked;
+    }
 
     public object ReadUnits(object?[] a)
     {
@@ -79,6 +145,14 @@ public sealed class FakeWorld : IDisposable
     public object WriteUnits(object?[] a)
     {
         var i = Interlocked.Increment(ref setCalls) - 1;
+        if (SetThrowsAt == i + 1)
+        {
+            throw new COMException("fake: SetPresentUnits_2 failed");
+        }
+        if (DialogOnSet && i == 0)
+        {
+            Dialog = SampleDialog;
+        }
         var status = i < SetStatuses.Count ? SetStatuses[i] : 0;
         if (status == 0)
         {
@@ -101,9 +175,11 @@ public sealed class FakeWorld : IDisposable
     public void Dispose()
     {
         release.Set(); // the abandoned STA thread ends; the pipeline records nothing more once abandoned
+        late.Set();
         FakeControl.Log = null!;
         FakeControl.Attach = null!;
         release.Dispose();
+        // late, LateEntered and StaExited are left to the GC: an abandoned STA thread may still touch them
     }
 
     private sealed class ProcessProbe(FakeWorld w) : IProcessProbe
@@ -113,7 +189,9 @@ public sealed class FakeWorld : IDisposable
 
     private sealed class DialogProbe(FakeWorld w) : IDialogProbe
     {
-        public DialogInfo? Find(int pid) => pid == Pid ? w.Dialog : null;
+        public DialogInfo? Find(int pid) =>
+            w.DialogProbeThrows ? throw new InvalidOperationException("fake: the dialog probe failed")
+            : pid == Pid ? w.Dialog : null;
     }
 }
 

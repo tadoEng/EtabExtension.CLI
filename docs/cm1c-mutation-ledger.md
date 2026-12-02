@@ -19,10 +19,10 @@ FIXTURES, not mutations. They are labelled so in each test's summary.
 
 ## Totals
 
-- **Runs:** 19.
-- **Caught:** 19.
+- **Runs:** 32 (19 at CM-1c, 13 for the Sol r1 fold below).
+- **Caught:** 32.
 - **Surviving:** 0.
-- **Restored byte-exact:** 19 of 19.
+- **Restored byte-exact:** 32 of 32.
 
 **Coverage:**
 
@@ -60,3 +60,29 @@ FIXTURES, not mutations. They are labelled so in each test's summary.
   blocked call at the end of the 60 s cap. The class is then `incompleteCall`, so the test fails on the class.
 - **C17** fails on the test's own indexing (`lines[^1]` of an empty stdout), before the `rejected` assertion.
   It is still a red run: without the `rejected` line, no bad request passes this test.
+
+## Sol r1 fold (CM1-C1)
+
+Base: f85a674 plus the fold, before its commit. The same driver and method. The tests are `RunClosureTests` F1-F5.
+13 runs, 13 caught, 13 restored byte-exact.
+
+| # | Test | File (where) | Mutation | Verdict | First failure | sha256 (16) |
+| --- | --- | --- | --- | --- | --- | --- |
+| C20 | F1 `a_call_that_returns_after_the_run_closed_changes_nothing` | `ComSession.cs` (Dispatch) | host dispatch skips the run's admission | CAUGHT | attach: a COM call after the late return: [cOAPI.get_SapModel,cSapModel.GetModelFilename] | 792ccb53463afde6 |
+| C21 | F1 `a_call_that_returns_after_the_run_closed_changes_nothing` | `Receipts.cs` (Admit) | receipts admit a script call after the run closed | CAUGHT | script dispatch: a COM call after the late return: [cSapModel.get_FrameObj,cFrameObj.Count] | 88c7be31bc946fae |
+| C22 | F1 `a_call_that_returns_after_the_run_closed_changes_nothing` | `Receipts.cs` (IObserveSink.Done) | receipts accept a late completion | CAUGHT | Assert.Equal() Failure: Values differ Expected: Pending Actual: Returned | 88c7be31bc946fae |
+| C23 | F1 `a_call_that_returns_after_the_run_closed_changes_nothing` | `RunPipeline.cs` (Close) | the abandoned snapshot keeps unitsRestored | CAUGHT | Assert.Null() Failure: Value is not null Expected: null Actual: UnitsEcho { Force = kN, Length = m, Temperature = C } | 674f6e9c7706fd4e |
+| C24 | F1 `a_call_that_returns_after_the_run_closed_changes_nothing` | `StaRunner.cs` (Run) | the watcher returns without closing the run | CAUGHT | Assert.Null() Failure: Value is not null Expected: null Actual: UnitsEcho { Force = kN, Length = m, Temperature = C } | aa7d1ecab4803cb4 |
+| C25 | F2 `completion_and_the_script_start_are_checked_for_dialogs_and_the_deadline` | `RunPipeline.cs` (EtabsSteps) | drop the check before the script | CAUGHT | exit 0; class Uncertain/Dialog; attached True; phases [started,compiled,attaching,running,restored,done]; calls [Helper..ctor,cHelper.GetObjectProcess… | 674f6e9c7706fd4e |
+| C26 | F2 `completion_and_the_script_start_are_checked_for_dialogs_and_the_deadline` | `StaRunner.cs` (Run) | completion skips the dialog check | CAUGHT | exit 0; class Mutated/; attached True; phases [started,compiled,attaching,running,restored,done]; calls [Helper..ctor,cHelper.GetObjectProcess,cOAPI.g… | aa7d1ecab4803cb4 |
+| C27 | F2 `completion_and_the_script_start_are_checked_for_dialogs_and_the_deadline` | `StaRunner.cs` (Run) | completion skips the deadline check | CAUGHT | exit 0; class ReadOnly/; attached True; phases [started,compiled,attaching,running,restored,done]; calls [Helper..ctor,cHelper.GetObjectProcess,cOAPI.… | aa7d1ecab4803cb4 |
+| C28 | F3 `the_thrown_message_is_read_once_under_the_watcher` | `RunPipeline.cs` (CaptureThrown) | commit the thrown type only after its Message returned | CAUGHT | System.NullReferenceException : Object reference not set to an instance of an object. | 674f6e9c7706fd4e |
+| C29 | F3 `the_thrown_message_is_read_once_under_the_watcher` | `RunPipeline.cs` (CaptureThrown) | no fallback for a throwing Message getter | CAUGHT | exit 0; class Uncertain/HostFailure; attached True; phases [started,compiled,attaching,running,done]; calls [Helper..ctor,cHelper.GetObjectProcess,cOA… | 674f6e9c7706fd4e |
+| C30 | F4 `a_table_guard_trip_reports_host_failure_over_every_other_reason` | `Classifier.cs` (Classify) | rank the guard through ReasonPrecedence | CAUGHT | exit 0; class Uncertain/ComFailure; attached True; phases [started,compiled,attaching,running,done]; calls [Helper..ctor,cHelper.GetObjectProcess,cOAP… | 08bb10e770514eaa |
+| C31 | F4 `a_table_guard_trip_reports_host_failure_over_every_other_reason` | `Classifier.cs` (ReasonPrecedence) | move unitsNotSet ahead of comFailure | CAUGHT | exit 0; class Uncertain/UnitsNotSet; attached True; phases [started,compiled,attaching,done]; calls [Helper..ctor,cHelper.GetObjectProcess,cOAPI.get_S… | 08bb10e770514eaa |
+| C32 | F5 `only_a_failed_reviewed_com_dispatch_is_a_com_failure` | `RunPipeline.cs` (EtabsPhase) | every STA exception is comFailure | CAUGHT | exit 0; class Uncertain/ComFailure; attached True; phases [started,compiled,attaching,done]; calls [Helper..ctor,cHelper.GetObjectProcess,cOAPI.get_Sa… | 674f6e9c7706fd4e |
+
+- **C24** removes the watcher's close before returning. The run still closes right after, so no later fact can
+  enter. The snapshot is then not an abandoned one, and F1 sees `unitsRestored` kept.
+- **C28** fails on the test's dereference of `thrown`, which is null. That is the caught condition: no type is
+  recorded when the getter never returns.

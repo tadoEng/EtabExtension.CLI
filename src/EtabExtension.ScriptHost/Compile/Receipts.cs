@@ -73,7 +73,8 @@ public sealed class Receipt(int sequence, CallSite site)
 /// </summary>
 public sealed class Receipts : IObserveSink
 {
-    private readonly object gate = new();
+    private readonly object gate;
+    private readonly RunGate run;
     private readonly Dictionary<int, CallSite> sites;
     private readonly TablePolicy tables;
     private readonly IReadOnlySet<ApiFamily> writeFamilies;
@@ -85,9 +86,12 @@ public sealed class Receipts : IObserveSink
     private int refused;
     private bool latched;
 
-    public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts)
+    /// <param name="run">The run's terminal state (CM1-C1 ruling 2); a new one when the book stands alone (tests).</param>
+    public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts, RunGate? run = null)
     {
         ArgumentNullException.ThrowIfNull(sites);
+        this.run = run ?? new RunGate();
+        gate = this.run.Sync;
         ArgumentOutOfRangeException.ThrowIfLessThan(maxReceipts, 1);
         this.sites = sites.ToDictionary(s => s.Id);
         this.tables = tables;
@@ -189,6 +193,7 @@ public sealed class Receipts : IObserveSink
         lock (gate)
         {
             var s = Site(site);
+            RefuseIfClosed();
             RefuseIfLatched();
             var trip = Guard(tableKey, fields);
             if (trip is { } t)
@@ -218,6 +223,10 @@ public sealed class Receipts : IObserveSink
     {
         lock (gate)
         {
+            if (run.Terminal)
+            {
+                return; // a late completion after the run closed: the receipt stays pending in the snapshot
+            }
             var e = Entry(ticket);
             e.Outcome = ReceiptOutcome.Returned;
             e.Code = code;
@@ -229,6 +238,10 @@ public sealed class Receipts : IObserveSink
     {
         lock (gate)
         {
+            if (run.Terminal)
+            {
+                return; // a late completion after the run closed: the receipt stays pending in the snapshot
+            }
             var e = Entry(ticket);
             e.Outcome = ReceiptOutcome.Returned;
             Completed(e, null);
@@ -239,6 +252,10 @@ public sealed class Receipts : IObserveSink
     {
         lock (gate)
         {
+            if (run.Terminal)
+            {
+                return; // a late completion after the run closed: the receipt stays pending in the snapshot
+            }
             var e = Entry(ticket);
             e.Outcome = ReceiptOutcome.Threw;
             e.ExceptionType = exception?.GetType().FullName;
@@ -254,6 +271,7 @@ public sealed class Receipts : IObserveSink
         lock (gate)
         {
             var s = Site(site);
+            RefuseIfClosed();
             RefuseIfLatched();
             if (entries.Count >= maxReceipts)
             {
@@ -265,6 +283,23 @@ public sealed class Receipts : IObserveSink
             var r = new Receipt(entries.Count + 1, s);
             entries.Add(r);
             return r.Sequence;
+        }
+    }
+
+    /// <summary>One consistent copy of every receipt fact, taken under the run's lock (CM1-C1 ruling 2).</summary>
+    public ReceiptSnapshot Snapshot()
+    {
+        lock (gate)
+        {
+            return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard);
+        }
+    }
+
+    private void RefuseIfClosed()
+    {
+        if (run.Terminal)
+        {
+            throw new EtabsCallRefusedException("the run is closed: no further ETABS call is admitted");
         }
     }
 
@@ -356,3 +391,6 @@ public sealed class Receipts : IObserveSink
         public bool ReadBack { get; set; }
     }
 }
+
+/// <summary>The receipt facts of one run, frozen when the run closed.</summary>
+public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnlyList<ReturnCodeLine> ReturnCodes, IReadOnlyList<TableEdit> TableEdits, TableGuardTrip? TableGuard);
