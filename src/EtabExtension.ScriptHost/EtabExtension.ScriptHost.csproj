@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ScriptHost.exe (Code Mode, CM-1). A separate short-lived program beside the pinned etab-cli; it has
+       NO compile-time reference to ETABSv1, EtabSharp or the etab-cli project: the ETABS API DLL named
+       by the request is a Roslyn metadata reference, loaded at run time only by the run pipeline (CM-1c). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>ScriptHost</AssemblyName>
+    <RootNamespace>EtabExtension.ScriptHost</RootNamespace>
+    <Version>0.1.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ScriptHostBuildId Condition="'$(ScriptHostBuildId)' == '' and '$(Configuration)' != 'Release'">0.1.0+gdev</ScriptHostBuildId>
+    <NoWarn>$(NoWarn);CA1852;IDE0073;IDE0011</NoWarn>
+  </PropertyGroup>
+
+  <Target Name="RequireScriptHostBuildId" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(ScriptHostBuildId)' == ''">
+    <Error Text="A Release ScriptHost build needs -p:ScriptHostBuildId=&lt;id&gt; (CM-1 card section 4)." />
+  </Target>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="ScriptHostBuildId" Value="$(ScriptHostBuildId)" />
+    <InternalsVisibleTo Include="EtabExtension.ScriptHost.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EtabExtension.ScriptHost.Api\EtabExtension.ScriptHost.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Policy\denied-members.v23.json" LogicalName="denied-members.v23.json" />
+    <EmbeddedResource Include="Policy\member-policy.v23.json" LogicalName="member-policy.v23.json" />
+    <EmbeddedResource Include="Policy\table-policy.v23.json" LogicalName="table-policy.v23.json" />
+  </ItemGroup>
+
+</Project>

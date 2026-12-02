@@ -1,0 +1,122 @@
+// Copyright (c) Thanh Tu. All rights reserved.
+// Licensed under the MIT License.
+
+using System.Text.Json.Serialization;
+using EtabExtension.ScriptHost.Compile;
+
+namespace EtabExtension.ScriptHost.Contract;
+
+/// <summary>The run's honest class (§6.5).</summary>
+public enum RunClass
+{
+    CompileFailed,
+    ReadOnly,
+    Mutated,
+    Uncertain,
+}
+
+/// <summary>Why a run is <see cref="RunClass.Uncertain"/> (§5; 11 values).</summary>
+public enum UncertainReason
+{
+    Timeout,
+    Dialog,
+    DialogBeforeRun,
+    TargetChanged,
+    ModelFileChanged,
+    UnitsNotSet,
+    UnitsNotRestored,
+    ComFailure,
+    IncompleteCall,
+    HostFailure,
+}
+
+/// <summary><c>scripthost.result.v1</c> (CM-1 card §5, FROZEN at r2). Written once, temp + rename.</summary>
+public sealed record ScriptResult
+{
+    public const string SchemaId = "scripthost.result.v1";
+
+    public required string Schema { get; init; }
+    public required string RunId { get; init; }
+    public required string HostBuildId { get; init; }
+    public required string ScriptDigest { get; init; }
+    [JsonPropertyName("class")]
+    public required RunClass Class { get; init; }
+    public required UncertainReason? UncertainReason { get; init; }
+    public required bool Attached { get; init; }
+    public required IReadOnlyList<ResultDiagnostic> Diagnostics { get; init; }
+    public required IReadOnlyList<DeniedItem> Denied { get; init; }
+    public required string Stdout { get; init; }
+    public required bool StdoutTruncated { get; init; }
+    public required ThrownInfo? Thrown { get; init; }
+    public required Observed Observed { get; init; }
+    public required Claimed Claimed { get; init; }
+    public required bool TimedOut { get; init; }
+    public required Timing Timing { get; init; }
+    public required RequestLimits Limits { get; init; }
+}
+
+public sealed record ResultDiagnostic(int Line, int Column, string Severity, string Id, string Message);
+
+/// <summary>A pre-attach rejection (CM1-M1: <c>denied[]</c> is pre-attach only).</summary>
+public sealed record DeniedItem(string Symbol, DenyFamily Family, int Line, int Column);
+
+public sealed record ThrownInfo(string Type, string Message, int? Line);
+
+public sealed record Observed
+{
+    public required string? ModelFileBefore { get; init; }
+    public required string? ModelFileAfter { get; init; }
+    public required UnitsEcho? UnitsBefore { get; init; }
+    public required UnitsEcho? UnitsSet { get; init; }
+    public required UnitsEcho? UnitsRestored { get; init; }
+    public required DialogInfo? Dialog { get; init; }
+    public required bool? ModelIsLocked { get; init; }
+    public required UnitStatuses UnitStatuses { get; init; }
+    public required CallCounts Calls { get; init; }
+    public required TableGuardTrip? TableGuard { get; init; }
+    public required TraceInfo Trace { get; init; }
+    public required IReadOnlyList<ReturnCodeLine> ReturnCodes { get; init; }
+    public required IReadOnlyList<TableEdit> TableEdits { get; init; }
+
+    /// <summary>The observed block of a run that never attached: no host fact exists.</summary>
+    public static Observed NotAttached { get; } = new()
+    {
+        ModelFileBefore = null,
+        ModelFileAfter = null,
+        UnitsBefore = null,
+        UnitsSet = null,
+        UnitsRestored = null,
+        Dialog = null,
+        ModelIsLocked = null,
+        UnitStatuses = new UnitStatuses(null, null, null),
+        Calls = new CallCounts(0, 0, 0, 0, 0, 0, 0, 0),
+        TableGuard = null,
+        Trace = new TraceInfo(0, true, false),
+        ReturnCodes = [],
+        TableEdits = [],
+    };
+}
+
+public sealed record UnitsEcho(string Force, string Length, string Temperature);
+
+public sealed record DialogInfo(string Title, string Text, string ClassName, int Pid);
+
+public sealed record UnitStatuses(int? Get, int? Set, int? Restore);
+
+public sealed record CallCounts(int Entered, int Completed, int Threw, int Incomplete, int Refused, int Read, int Write, int NonZeroStatus);
+
+public sealed record TableGuardTrip(string Key, TableGuardReason Reason, string? Field, int Line, int Sequence);
+
+public sealed record TraceInfo(int Receipts, bool Complete, bool Truncated);
+
+public sealed record ReturnCodeLine(string Member, int Code, int Count, int FirstLine);
+
+public sealed record TableEdit(string Key, int FieldCount, bool Applied, bool ReadBackObserved);
+
+public sealed record Claimed(IReadOnlyList<ClaimItem> Claims, ExpectOutcome Expect);
+
+public sealed record ClaimItem(string What, string Value);
+
+public sealed record ExpectOutcome(int Matched, IReadOnlyList<ClaimItem> Mismatched);
+
+public sealed record Timing(long CompileMs, long AttachMs, long RunMs, long TotalMs);
