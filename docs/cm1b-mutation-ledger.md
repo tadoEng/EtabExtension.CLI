@@ -71,3 +71,21 @@ Passed!  - Failed:     0, Passed:    19, Skipped:     0, Total:    19, Duration:
   because it lives in a later submission (test case 1).
 - **B18:** the squatted wrapper class in the test has the right method signatures, so it compiles. Only the
   binding check (Verify (b)) refuses it.
+
+## Sol r1 fold (CM1-B1)
+
+Sol r1 on #49 found one P2: a failed table staging could later become `applied`. It also asked for a control on
+ruling 6 (the null receiver). Six more runs used the same method:
+
+| Run | Test | Function | Mutation | Verdict | How it failed | sha256 (16) |
+| --- | --- | --- | --- | --- | --- | --- |
+| B20 | `a_failed_table_staging_is_never_applied` | `Receipts.Completed (TableApply)` | apply every non-cancelled edit (drop the staged filter) | CAUGHT | the non-zero setter's edit is listed as applied and read back | 884dbd3a2d5bfaf2 |
+| B21 | `a_failed_table_staging_is_never_applied` | `Receipts.Completed (TableEdit)` | stage an edit whatever its setter returned | CAUGHT | the non-zero setter's edit is listed as applied and read back | 884dbd3a2d5bfaf2 |
+| B22 | `a_failed_table_staging_is_never_applied` | `Receipts.Threw` | stage an edit whose setter threw | CAUGHT | the throwing setter's edit is listed as applied and read back | 884dbd3a2d5bfaf2 |
+| B23 | `a_failed_table_staging_is_never_applied` | `Receipts.Completed (TableCancel)` | a successful cancel discards nothing | CAUGHT | the cancelled edit is listed as applied and read back | 884dbd3a2d5bfaf2 |
+| B24 | `a_null_receiver_is_entered_then_threw` | `CallRewriter.AppendWrapper` | test the receiver for null before the entry receipt | CAUGHT | no entry receipt for the null-receiver call (`Assert.Single` on an empty list) | 744121dc11daeae8 |
+| B25 | `a_null_receiver_is_entered_then_threw` | `CallRewriter.AppendWrapper` | wrap the exception instead of rethrowing it | CAUGHT | the script catches `wrapped`, not the original NullReferenceException message | 744121dc11daeae8 |
+
+After the fold, the full suite ran green on the restored tree: 21 passed, 0 failed.
+
+**Totals:** 26 runs, 26 caught, 0 surviving, 26 of 26 restored byte-exact.

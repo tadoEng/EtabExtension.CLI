@@ -75,8 +75,10 @@ Refusals, all before attach:
   before the call. The order of the checks is key, family in `writeFamilies`, then fields. A trip refuses the
   call, records `observed.tableGuard`, and latches: every later ETABS call of the run is refused and counted in
   `calls.refused`.
-- **Applied and read back.** An edit is `applied` when `ApplyEditedTables` returns 0. It is `readBackObserved`
-  when a later table read of the same key returns 0.
+- **Applied and read back.** Every edit attempt is listed. Only an edit whose setter returned 0 (staged) and
+  that no successful cancel discarded can become `applied`, through a later `ApplyEditedTables` returning 0;
+  this does not prove the imported values. `readBackObserved` needs a later read of the same key that returns 0.
+  A setter that returns non-zero or throws is never applied.
 - **Trace cap.** `limits.maxReceipts` caps the ENTRY receipts. At the cap the next call is refused,
   `trace.truncated` is set, and the same latch applies.
 
