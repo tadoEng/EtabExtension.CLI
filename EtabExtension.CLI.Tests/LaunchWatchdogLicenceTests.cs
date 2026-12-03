@@ -120,8 +120,10 @@ public sealed class LaunchWatchdogLicenceTests
         Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
         Assert.Contains("License Message", result.Error, StringComparison.Ordinal);
         Assert.True(dialogs.ScansInLaunchPhase >= 1, "the dialog must first have been left to the launcher");
-        Assert.True(dialogs.ScansAfterLaunchPhase >= 1);
-        Assert.Equal(LaunchLifecycle.Terminating, rig.Cell.CurrentAttempt!.Lifecycle);
+        // The reporting scan may have begun in the launch phase and been revalidated after it
+        // (R6), so no count of after-phase scans is asserted; the report itself is the proof.
+        // Card T11c: Terminating or, once the unconfirmed answer is in, Ended.
+        Assert.Contains(rig.Cell.CurrentAttempt!.Lifecycle, new[] { LaunchLifecycle.Terminating, LaunchLifecycle.Ended });
         Assert.Equal(0, dialogs.Dismissals);
     }
 

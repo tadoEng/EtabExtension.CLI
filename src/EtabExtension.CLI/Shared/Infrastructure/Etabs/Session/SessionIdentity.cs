@@ -223,11 +223,26 @@ public sealed class JsonSessionRecordStore : ISessionRecordStore, IDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// <c>File.Exists</c> and <c>Directory.Exists</c> answer false on a denied or failed lookup,
+    /// so they cannot confirm anything. The attribute read keeps the error: only "not found"
+    /// (of the file or of a directory on its path) is an absence; a record path that is a
+    /// directory, a denial, an I/O failure or an invalid path is not.
+    /// </remarks>
     public bool ConfirmedAbsent()
     {
         try
         {
-            return !File.Exists(FilePath) && !Directory.Exists(FilePath);
+            _ = File.GetAttributes(FilePath);
+            return false;
+        }
+        catch (FileNotFoundException)
+        {
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return true;
         }
 #pragma warning disable CA1031 // no answer is not an absence
         catch (Exception)
