@@ -443,7 +443,7 @@ public sealed class EtabsLaunchState
     {
         try
         {
-            return _records.Read() is not null;
+            return !_records.ConfirmedAbsent();
         }
 #pragma warning disable CA1031 // unreadable means retained, never clear
         catch (Exception)
@@ -800,7 +800,8 @@ public sealed class EtabsLaunchState
 
         if (record is null)
         {
-            return false;
+            // A null read is not an absence: an unreadable record is retained (R9).
+            return RecordPresent();
         }
 
         if (record.ManagedLaunchRecordId != LaunchRecordId)
@@ -815,7 +816,9 @@ public sealed class EtabsLaunchState
         }
 
         _records.Clear();
-        return false;
+
+        // Verified, never assumed: a Clear whose deletion failed leaves the record retained.
+        return RecordPresent();
     }
 
     private ManagedEtabsSessionRecord ToRecord(
@@ -983,7 +986,7 @@ public sealed class EtabsLaunchState
                 error ?? "The exact owned ETABS process did not confirm exit after forced termination.",
                 pid,
                 forced: true,
-                recordRetained: _records.Read() is not null);
+                recordRetained: RecordPresent());
         }
 
         var recordRetained = ClearRecordAfterConfirmedExit(lease);
@@ -1003,7 +1006,7 @@ public sealed class EtabsLaunchState
     /// </summary>
     private ManagedEtabsShutdownResult AnswerForAnEmptySlot(TimeSpan killWait)
     {
-        var retained = _records.Read() is not null;
+        var retained = RecordPresent();
         if (Volatile.Read(ref _workerStarted) == 0)
         {
             return retained
@@ -1021,9 +1024,9 @@ public sealed class EtabsLaunchState
             switch (_worker.Task.Result)
             {
                 case WorkerOutcome.NoProcess:
-                    return Succeeded(null, forced: false, recordRetained: _records.Read() is not null);
+                    return Succeeded(null, forced: false, recordRetained: RecordPresent());
                 case WorkerOutcome.KilledConfirmed:
-                    return Succeeded(null, forced: true, recordRetained: _records.Read() is not null);
+                    return Succeeded(null, forced: true, recordRetained: RecordPresent());
             }
         }
 
@@ -1033,7 +1036,7 @@ public sealed class EtabsLaunchState
             "owns that handle and its exit is unconfirmed.",
             Publication.Identity?.Pid,
             forced: false,
-            recordRetained: _records.Read() is not null);
+            recordRetained: RecordPresent());
     }
 
     private static bool SafeHasExited(HandleLease lease)

@@ -179,13 +179,13 @@ public sealed class ManagedEtabsShutdownMachine : IManagedEtabsShutdownMachine
                 owned.Identity.Pid,
                 processExitConfirmed: false,
                 forced: false,
-                recordRetained: record is not null,
+                recordRetained: RecordRetained(),
                 applicationExitReturnCode: null);
         }
 
         if (owned.HasExited)
         {
-            var recordRetained = ClearMatchingRecord(record, recordMatchesOwned);
+            var recordRetained = ClearMatchingRecord(recordMatchesOwned);
             owned.ReleaseOwnedProcessHandle();
 
             // Exit is already confirmed, so the passive reference cleanup still applies —
@@ -289,11 +289,11 @@ public sealed class ManagedEtabsShutdownMachine : IManagedEtabsShutdownMachine
                 owned.Identity.Pid,
                 processExitConfirmed: false,
                 forced,
-                recordRetained: record is not null,
+                recordRetained: RecordRetained(),
                 applicationExitReturnCode);
         }
 
-        var confirmedRecordRetained = ClearMatchingRecord(record, recordMatchesOwned);
+        var confirmedRecordRetained = ClearMatchingRecord(recordMatchesOwned);
         owned.ReleaseOwnedProcessHandle();
 
         // Passive COM-reference cleanup, never a substitute for the exit above: only after
@@ -318,17 +318,31 @@ public sealed class ManagedEtabsShutdownMachine : IManagedEtabsShutdownMachine
                 applicationExitReturnCode);
     }
 
-    private bool ClearMatchingRecord(
-        ManagedEtabsSessionRecord? record,
-        bool recordMatchesOwned)
+    private bool ClearMatchingRecord(bool recordMatchesOwned)
     {
         if (recordMatchesOwned)
         {
             _records.Clear();
-            return false;
         }
 
-        return record is not null;
+        // Verified after the Clear, never assumed: a failed deletion, or a record that exists
+        // but cannot be read, is retained (cloud-licence card R9).
+        return RecordRetained();
+    }
+
+    /// <summary>Whether a record is retained: anything but a confirmed absence.</summary>
+    private bool RecordRetained()
+    {
+        try
+        {
+            return !_records.ConfirmedAbsent();
+        }
+#pragma warning disable CA1031 // no answer is not an absence
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return true;
+        }
     }
 
     private static bool IdentityMatches(

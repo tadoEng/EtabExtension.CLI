@@ -157,12 +157,28 @@ internal sealed class FakeSpawner(FakeSpawnedProcess process, List<string> event
 
     public Exception? Failure { get; set; }
 
+    /// <summary>
+    /// When set, every start after the first spawns a FRESH process from it (a retry needs a
+    /// process that has not been killed); the first start still returns the rig's process.
+    /// </summary>
+    public Func<FakeSpawnedProcess>? Fresh { get; set; }
+
+    /// <summary>Every process handed out, in start order.</summary>
+    public List<FakeSpawnedProcess> Spawned { get; } = [];
+
     public ISpawnedEtabsProcess Start(string executablePath)
     {
         StartCount++;
         events.Add("process-start");
         BeforeReturn?.Invoke();
-        return Failure is null ? process : throw Failure;
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        var next = StartCount > 1 && Fresh is { } fresh ? fresh() : process;
+        Spawned.Add(next);
+        return next;
     }
 }
 
@@ -274,7 +290,15 @@ internal sealed class MemoryRecordStore(List<string>? events = null) : ISessionR
 
     public Exception? WriteException { get; set; }
 
-    public ManagedEtabsSessionRecord? Read() => Record;
+    /// <summary>A record exists but cannot be read: <c>Read</c> answers null, yet it is NOT absent.</summary>
+    public bool Unreadable { get; set; }
+
+    /// <summary>A <c>Clear</c> whose deletion fails silently, as the real store's does.</summary>
+    public bool ClearFails { get; set; }
+
+    public ManagedEtabsSessionRecord? Read() => Unreadable ? null : Record;
+
+    public bool ConfirmedAbsent() => !Unreadable && Record is null;
 
     public void Write(ManagedEtabsSessionRecord record)
     {
@@ -298,7 +322,10 @@ internal sealed class MemoryRecordStore(List<string>? events = null) : ISessionR
         lock (_gate)
         {
             ClearCount++;
-            _record = null;
+            if (!ClearFails)
+            {
+                _record = null;
+            }
         }
     }
 }

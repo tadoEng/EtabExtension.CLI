@@ -90,8 +90,12 @@ public static class LaunchFailureFinalizer
         }
 
         facts["phase"] = Phase;
-        facts["ownedExitConfirmed"] = cleanup?.Data.ProcessExitConfirmed ?? false;
-        facts["recordRetained"] = cleanup?.Data.RecordRetained ?? true;
+        // Unknown cleanup = ownedExitConfirmed:false / recordRetained:true (card C4). An exit
+        // that is not confirmed is unknown cleanup however the record looks now: a startup
+        // worker that still holds the handle writes its record later.
+        var exitConfirmed = cleanup?.Data.ProcessExitConfirmed ?? false;
+        facts["ownedExitConfirmed"] = exitConfirmed;
+        facts["recordRetained"] = !exitConfirmed || cleanup!.Data.RecordRetained;
         facts["ownedPid"] = cleanup?.Data.OwnedPid is { } pid ? JsonValue.Create(pid) : null;
         facts["processCreated"] = Wire(creation);
 

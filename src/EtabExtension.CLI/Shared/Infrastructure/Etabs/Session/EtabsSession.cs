@@ -536,7 +536,23 @@ public sealed class EtabsSession : IEtabsSession
                 if (creationFailure is null)
                 {
                     stage = "suppression confirmation after cSapModel.InitializeNewModel";
-                    creationFailure = ConfirmHiddenForBackgroundWork(launched);
+                    try
+                    {
+                        creationFailure = ConfirmHiddenForBackgroundWork(launched);
+                    }
+                    catch (Exception confirmationException)
+                    {
+                        // An unproven hidden state is terminal whether the proof answered "no"
+                        // or threw: the same cleanup and the same finalizer (card R9 (c)).
+                        creationFailure = (
+                            EtabsLaunchErrorCodes.HiddenStateNotEstablished,
+                            EtabsApiDiagnosticFormatter.AppendTerminalFacts(
+                                EtabsApiDiagnosticFormatter.InfrastructureException(
+                                    "Windows suppression confirmation",
+                                    confirmationException),
+                                "stage=after cSapModel.InitializeNewModel"),
+                            confirmationException);
+                    }
                 }
 
                 if (creationFailure is not null)
@@ -1724,7 +1740,7 @@ public sealed class EtabsSession : IEtabsSession
                 error ?? "The exact owned ETABS process did not confirm exit after forced termination.",
                 pid,
                 forced: true,
-                recordRetained: _records.Read() is not null);
+                recordRetained: !_records.ConfirmedAbsent());
         }
 
         var retained = launch.ClearRecordAfterConfirmedExit(() => owned.HasExited);

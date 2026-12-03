@@ -58,6 +58,13 @@ public sealed class LaunchFailureDetailTests
                     guard.StillVisible = [(nint)0x123];
                 }
             }, ProcessCreationEvidence.Created, true),
+            new("c: the second suppression proof throws", rig => rig.L.Guards.OnActivated = guard => guard.OnConfirmSuppressed = n =>
+            {
+                if (n == 2)
+                {
+                    throw new InvalidOperationException("window census failed");
+                }
+            }, ProcessCreationEvidence.Created, true),
             new("d: the commit's record write fails", rig => rig.L.Records.OnWrite = record =>
             {
                 if (record.Phase == ManagedEtabsRecordPhase.Ready)
@@ -88,12 +95,14 @@ public sealed class LaunchFailureDetailTests
         ("b", EtabsLaunchErrorCodes.LaunchFailed),
         ("c", EtabsLaunchErrorCodes.ModelInitializationFailed),
         ("c", EtabsLaunchErrorCodes.HiddenStateNotEstablished),
+        ("c", EtabsLaunchErrorCodes.HiddenStateNotEstablished),
         ("d", EtabsLaunchErrorCodes.RecoveryRecordWriteFailed),
         ("e", EtabsLaunchErrorCodes.LaunchAborted),
     ];
 
     // T13. Mutations caught: a boundary that throws without the finalizer (no detail, or no L1
-    // line, or a pair missing from the set), and invented facts (a detail that disagrees with the
+    // line, or a pair missing from the set; Sol r1 F1: a hidden-confirmation proof that THROWS
+    // escaping cleanup and the finalizer), and invented facts (a detail that disagrees with the
     // fakes' own end state - whether OUR process exited, whether a record is on disk, the pid).
     [Fact]
     public void EveryBoundaryAndLaunchCodeEndsWithOneDetailWhoseFactsAreTheActualCleanup()
@@ -154,8 +163,9 @@ public sealed class LaunchFailureDetailTests
             var notCreated = creation == ProcessCreationEvidence.NotCreated;
             var facts = $"{name} ({error.Code}): {detail.ToJsonString()}";
             Assert.True(LaunchFailureFinalizer.Wire(creation) == (string?)detail["processCreated"], facts);
-            Assert.True((notCreated || rig.L.Process.HasExited) == (bool)detail["ownedExitConfirmed"]!, facts);
-            Assert.True((rig.L.Records.Record is not null) == (bool)detail["recordRetained"]!, facts);
+            var exitConfirmed = notCreated || rig.L.Process.HasExited;
+            Assert.True(exitConfirmed == (bool)detail["ownedExitConfirmed"]!, facts);
+            Assert.True((!exitConfirmed || rig.L.Records.Record is not null) == (bool)detail["recordRetained"]!, facts);
             Assert.True((pidKnown ? Identity.Pid : (int?)null) == (int?)detail["ownedPid"], facts);
             Assert.Equal(0, rig.L.Census.TerminateExactCalls);
             if (error.Code == EtabsLaunchErrorCodes.StartBlocked)
@@ -164,15 +174,17 @@ public sealed class LaunchFailureDetailTests
             }
         }
 
+        // Two triggers reach (c, HIDDEN_STATE_NOT_ESTABLISHED) - a proof that answers "no" and
+        // one that throws - so the pairs are compared as a multiset.
         Assert.Equal(Expected.Length, runs.Count);
         Assert.Equal(Expected.Length, ran.Count);
-        Assert.Equal(ran.Count, ran.Distinct().Count());
         Assert.True(
-            Expected.ToHashSet().SetEquals(ran),
+            Expected.Order().SequenceEqual(ran.Order()),
             "ran: " + string.Join(", ", ran.Select(pair => $"({pair.Boundary}, {pair.Code})")));
     }
 
-    // T13a, four cases asserted. Mutation caught: a null owned pid written as "notCreated".
+    // T13a, four cases asserted. Mutations caught: a null owned pid written as "notCreated", and
+    // (Sol r1 F3) an unknown cleanup reported as recordRetained:false.
     [Fact]
     public void CreationEvidenceIsExplicitAndANullPidIsNeverNotCreated()
     {
@@ -219,9 +231,48 @@ public sealed class LaunchFailureDetailTests
         }
 
         Assert.True(!(bool)cases[3].Detail["ownedExitConfirmed"]!, cases[3].Detail.ToJsonString());
-        // recordRetained is not pinned here: with the worker still holding the start, a second
-        // terminator answers fail-closed ("retained") while the first waits, so either answer is
-        // an honest one.
+        // Unknown cleanup = ownedExitConfirmed:false / recordRetained:true (card C4): the worker
+        // that still holds the start writes its record later, whatever is on disk now.
+        Assert.True((bool)cases[3].Detail["recordRetained"]!, cases[3].Detail.ToJsonString());
+    }
+
+    // Sol r1 F3, four cases asserted, each with a CONFIRMED exit so the fact comes from the record
+    // alone. Mutations caught: a null Read() taken as absence (cases 1, 3), and a Clear() assumed
+    // to have succeeded (cases 2, 4: the launch state's and the shutdown machine's clears).
+    [Fact]
+    public void RecordRetainedIsFalseOnlyForAConfirmedAbsence()
+    {
+        var cases = new List<(string Name, SessionRig Rig)>();
+
+        var unreadableAtPreflight = NewRig(out _);
+        unreadableAtPreflight.L.Census.Preflight = [Identity with { Pid = 99 }];
+        unreadableAtPreflight.L.Records.Unreadable = true;
+        cases.Add(("a: an unreadable record at preflight", unreadableAtPreflight));
+
+        var failedClearInLauncher = NewRig(out _);
+        failedClearInLauncher.L.Attach.NullsBeforeSuccess = int.MaxValue;
+        failedClearInLauncher.L.Records.ClearFails = true;
+        cases.Add(("b: the launch state's Clear fails", failedClearInLauncher));
+
+        var unreadableInLauncher = NewRig(out _);
+        unreadableInLauncher.L.Attach.NullsBeforeSuccess = int.MaxValue;
+        unreadableInLauncher.L.Records.Unreadable = true;
+        cases.Add(("b: the record becomes unreadable", unreadableInLauncher));
+
+        var failedClearInSession = NewRig(out _);
+        failedClearInSession.L.Api.InitializeReturnCode = 1;
+        failedClearInSession.L.Records.ClearFails = true;
+        cases.Add(("c: the shutdown machine's Clear fails", failedClearInSession));
+
+        Assert.Equal(4, cases.Count);
+        foreach (var (name, rig) in cases)
+        {
+            var error = Assert.IsType<EtabsLaunchException>(Record.Exception(() => rig.Session.GetOrStartOwned()));
+            var (_, detail) = LaunchFailureFinalizer.SplitDetail(error.Message);
+            var facts = $"{name} ({error.Code}): {detail!.ToJsonString()}";
+            Assert.True((bool)detail["ownedExitConfirmed"]!, facts);
+            Assert.True((bool)detail["recordRetained"]!, facts);
+        }
     }
 
     // L1 for a boundary-(c) failure carries the session's stage and the exception identity.
