@@ -5,13 +5,14 @@ using System.Reflection;
 using System.Text.Json;
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
+using EtabExtension.ScriptHost.Run;
 
 namespace EtabExtension.ScriptHost;
 
 /// <summary>
 /// The verbs (§5). The agent never sees a command line. Exit codes: 0 = a result file was written;
 /// 2 = bad request (no result file; the LAST stdout line is <c>rejected</c>); 64 = usage; anything else = no result.
-/// CM-1a ships <c>version</c> and <c>check</c>; <c>run</c> (attach, instrumentation) lands with CM-1b / CM-1c.
+/// <c>run</c> is §6 steps 1-14 (CM-1c): <see cref="RunPipeline"/>.
 /// </summary>
 public static class Cli
 {
@@ -29,7 +30,11 @@ public static class Cli
         Run(args, stdout, stderr, MemberPolicy.Committed);
 
     /// <summary>Entry point with an injectable member policy (tests).</summary>
-    public static int Run(string[] args, TextWriter stdout, TextWriter stderr, MemberPolicy members)
+    public static int Run(string[] args, TextWriter stdout, TextWriter stderr, MemberPolicy members) =>
+        Run(args, stdout, stderr, members, RunDependencies.Real);
+
+    /// <summary>Entry point with an injectable member policy and run dependencies (tests: the probes).</summary>
+    public static int Run(string[] args, TextWriter stdout, TextWriter stderr, MemberPolicy members, RunDependencies deps)
     {
         if (args.Length == 1 && args[0] == "version")
         {
@@ -40,10 +45,7 @@ public static class Cli
         if (args.Length == 3 && args[0] == "check" && args[1] == "--request")
             return CheckVerb(args[2], stdout, stderr, members);
         if (args.Length == 3 && args[0] == "run" && args[1] == "--request")
-        {
-            stderr.WriteLine("run is not available in this build: the run pipeline lands with CM-1b / CM-1c");
-            return ExitUsage;
-        }
+            return RunVerb(args[2], stdout, stderr, members, deps);
         stderr.WriteLine("usage: ScriptHost version | check --request <file> | run --request <file>");
         return ExitUsage;
     }
@@ -58,27 +60,58 @@ public static class Cli
         tablePolicySha256 = TablePolicy.Committed.Sha256,
     };
 
-    private static int CheckVerb(string requestPath, TextWriter stdout, TextWriter stderr, MemberPolicy members)
+    /// <summary>Step 1 for both verbs: parse and validate, or close with <c>rejected</c> (exit 2).</summary>
+    private static ValidatedRequest? ReadRequest(string requestPath, RequestVerb verb, PhaseWriter phases, TextWriter stderr)
     {
-        var phases = new PhaseWriter(stdout);
         string? runId = null;
-        ValidatedRequest request;
         try
         {
             var text = File.ReadAllText(requestPath);
             runId = RequestValidator.TryReadRunId(text); // so a strict-parse failure still closes with its runId
             var raw = RequestValidator.Parse(text);
             runId = raw.RunId;
-            var (validated, problems) = RequestValidator.Validate(raw, RequestVerb.Check);
+            var (validated, problems) = RequestValidator.Validate(raw, verb);
             var unitProblems = IsAbsoluteDll(raw.EtabsApiDll) ? ScriptChecker.ValidateUnits(raw.Units, raw.EtabsApiDll) : [];
             if (validated is null || unitProblems.Count > 0)
-                return Reject(phases, stderr, runId, [.. problems, .. unitProblems]);
-            request = validated;
+            {
+                Reject(phases, stderr, runId, [.. problems, .. unitProblems]);
+                return null;
+            }
+            return validated;
         }
         catch (Exception e) when (e is JsonException or BadRequestException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return Reject(phases, stderr, runId, [e.Message]);
+            Reject(phases, stderr, runId, [e.Message]);
+            return null;
         }
+    }
+
+    private static int RunVerb(string requestPath, TextWriter stdout, TextWriter stderr, MemberPolicy members, RunDependencies deps)
+    {
+        var phases = new PhaseWriter(stdout);
+        if (ReadRequest(requestPath, RequestVerb.Run, phases, stderr) is not { } request)
+            return ExitBadRequest;
+
+        phases.Write("started", request.Raw.RunId);
+        try
+        {
+            var result = new RunPipeline(request, members, deps, phases).Execute();
+            ResultFile.WriteOnce(request.Raw.ResultPath, JsonSerializer.SerializeToUtf8Bytes(result, Json.Pretty));
+            phases.Write("done", request.Raw.RunId);
+            return ExitOk;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            stderr.WriteLine("host failure: " + e.Message); // no result file: CM-2 quarantines (uncertain after attaching)
+            return ExitHostFailure;
+        }
+    }
+
+    private static int CheckVerb(string requestPath, TextWriter stdout, TextWriter stderr, MemberPolicy members)
+    {
+        var phases = new PhaseWriter(stdout);
+        if (ReadRequest(requestPath, RequestVerb.Check, phases, stderr) is not { } request)
+            return ExitBadRequest;
 
         phases.Write("started", request.Raw.RunId);
         try
@@ -125,11 +158,16 @@ public sealed class PhaseWriter(TextWriter stdout)
     public static readonly string[] Phases = ["started", "compiled", "attaching", "running", "restored", "done", "rejected"];
     public const int PhasesCount = 7;
 
+    private readonly object gate = new();
+
     public void Write(string phase, string? runId)
     {
         if (!Phases.Contains(phase)) throw new ArgumentOutOfRangeException(nameof(phase), phase, "unknown phase");
-        stdout.WriteLine(JsonSerializer.Serialize(new { phase, runId }, Json.Strict));
-        stdout.Flush();
+        lock (gate) // the STA thread writes running / restored while the watcher thread writes the rest
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(new { phase, runId }, Json.Strict));
+            stdout.Flush();
+        }
     }
 }
 
