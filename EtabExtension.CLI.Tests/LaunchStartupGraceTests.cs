@@ -103,7 +103,10 @@ public sealed partial class LaunchStartupGraceTests
     {
         var rig = new LauncherRig();
         rig.Windows.Windows.Add((Identity.Pid, Licence));
-        var dialogs = new CountingDialogs(new EtabsDialogWindow(Licence.Handle, Licence.Title, []));
+        // The dialog lives as long as the process does (it dies with the killed handle).
+        var dialogs = new CountingDialogs(
+            new EtabsDialogWindow(Licence.Handle, Licence.Title, []),
+            () => !rig.Process.HasExited);
         var watchdog = new EtabsModalDialogWatchdog(
             dialogs,
             TimeSpan.FromMilliseconds(5),
@@ -308,13 +311,13 @@ public sealed partial class LaunchStartupGraceTests
     [GeneratedRegex(@"^startup readiness: mainWindowMs=(\d+); attachMs=(\d+); sapModelMs=(\d+); visibleMs=(\d+)$")]
     private static partial Regex ReadinessTimes();
 
-    private sealed class CountingDialogs(EtabsDialogWindow dialog) : IEtabsDialogWindowSource
+    private sealed class CountingDialogs(EtabsDialogWindow dialog, Func<bool> up) : IEtabsDialogWindowSource
     {
         private int _dismissals;
 
         public int Dismissals => Volatile.Read(ref _dismissals);
 
-        public IReadOnlyList<EtabsDialogWindow> FindModalDialogs(int pid) => [dialog];
+        public IReadOnlyList<EtabsDialogWindow> FindModalDialogs(int pid) => up() ? [dialog] : [];
 
         public bool TryDismiss(EtabsDialogWindow dialog)
         {

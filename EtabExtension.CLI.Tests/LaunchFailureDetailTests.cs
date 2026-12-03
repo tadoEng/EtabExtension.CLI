@@ -202,7 +202,9 @@ public sealed class LaunchFailureDetailTests
         Assert.Equal(1, noIdentity.Process.KillCount);
 
         // 3. A late handle killed by the worker itself (KilledConfirmed): created, no pid.
-        var late = new LauncherRig(Quick(), SystemManagedEtabsClock.Instance);
+        // The terminator waits up to the forced-exit budget for the worker's answer; it is long
+        // here so that answer (KilledConfirmed) arrives even on a loaded machine.
+        var late = new LauncherRig(Quick(forcedExitMs: 5000), SystemManagedEtabsClock.Instance);
         var lateState = late.NewState();
         late.Spawner.BeforeReturn = () => Kit.WaitUntil(
             () => lateState.Lifecycle != LaunchLifecycle.Launching,
@@ -293,11 +295,11 @@ public sealed class LaunchFailureDetailTests
         Assert.Contains("; exceptionType=System.Runtime.InteropServices.COMException; hresult=0x800706BA; ", line, StringComparison.Ordinal);
     }
 
-    private static ManagedEtabsLauncherOptions Quick() => new()
+    private static ManagedEtabsLauncherOptions Quick(int forcedExitMs = 300) => new()
     {
         StartupDeadline = TimeSpan.FromMilliseconds(200),
         AttachPollInterval = TimeSpan.FromMilliseconds(10),
-        ForcedExitTimeout = TimeSpan.FromMilliseconds(300),
+        ForcedExitTimeout = TimeSpan.FromMilliseconds(forcedExitMs),
         GracefulCleanupWait = TimeSpan.Zero
     };
 

@@ -14,9 +14,10 @@ namespace EtabExtension.CLI.Tests;
 /// Cloud-licence start card, slice S1, rule R6: the concurrent modal-dialog watchdog never
 /// bypasses the launch-phase grace, keeps no flag of its own, derives "launch phase" from the
 /// current attempt's lifecycle read before AND after each scan, and still reports every ordinary
-/// <c>#32770</c> in every phase. T11, T11a, T11b and T11c run through the dispatcher with the
-/// real watchdog over the real session and launcher; T11d, T11e and T11f drive the real watchdog
-/// over real launch states (see each test for why).
+/// <c>#32770</c> in every phase. T11 and T11a-T11f run through the dispatcher with the real
+/// watchdog, wired as the daemon wires it, over the real session and launcher; T11d, T11e and
+/// T11f are also kept as direct watchdog tests over real launch states (the spanning scan of
+/// T11e exists only there).
 /// </summary>
 public sealed class LaunchWatchdogLicenceTests
 {
@@ -80,21 +81,7 @@ public sealed class LaunchWatchdogLicenceTests
     [Fact]
     public async Task ALicenceDialogStillUpAtReadyIsReportedByTheNextScan()
     {
-        var rig = new LauncherRig();
-        var dialogs = new LicenceDialogSource(rig.Cell);
-        var once = 0;
-        rig.Windows.Dynamic = _ =>
-        {
-            if (Interlocked.Exchange(ref once, 1) == 0)
-            {
-                Kit.WaitUntil(() => dialogs.ScansInLaunchPhase >= 2, "launch-phase scans");
-            }
-
-            return [];
-        };
-        await using var dispatch = new LaunchDispatchRig(rig, dialogs, holdOpen: true);
-
-        var result = Assert.IsAssignableFrom<Result>(await dispatch.OpenAsync().WaitAsync(Kit.TestDeadline, TestContext.Current.CancellationToken));
+        var (result, rig, dialogs) = await ReadyScenario(ordinary: false);
 
         Assert.False(result.Success);
         Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
@@ -110,6 +97,135 @@ public sealed class LaunchWatchdogLicenceTests
     // revalidation after the scan (the held scan would suppress, and only a LATER scan report).
     [Fact]
     public async Task AScanHeldAcrossTheReadyTransitionIsNotSuppressed()
+    {
+        var (result, _, dialogs, held) = await ReadyDuringScanScenario(ordinary: false);
+
+        Assert.False(result.Success);
+        Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
+        Assert.Contains("License Message", result.Error, StringComparison.Ordinal);
+        Assert.Equal(held, dialogs.Scans); // the HELD scan reported; no later scan was needed
+        Assert.Equal(0, dialogs.Dismissals);
+    }
+
+    // T11c (abort). The launch is terminated while the dialog is up and its process will not
+    // exit, so the attempt sits in Terminating with its pid still published. Mutation caught: the
+    // phase read from a stale value (suppression would continue past the termination and the
+    // command would end with the launch failure instead of the dialog).
+    [Fact]
+    public async Task ATerminatedLaunchNoLongerSuppressesTheLicenceDialogAndNothingIsDismissed()
+    {
+        var (result, rig, dialogs) = await AbortScenario(ordinary: false);
+
+        Assert.False(result.Success);
+        Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
+        Assert.Contains("License Message", result.Error, StringComparison.Ordinal);
+        Assert.True(dialogs.ScansInLaunchPhase >= 1, "the dialog must first have been left to the launcher");
+        Assert.True(dialogs.ScansAfterLaunchPhase >= 1);
+        Assert.Equal(LaunchLifecycle.Terminating, rig.Cell.CurrentAttempt!.Lifecycle);
+        Assert.Equal(0, dialogs.Dismissals);
+    }
+
+    // T11d (clear) THROUGH THE DISPATCHER (Sol r1 F4). The dispatcher scans only a published pid,
+    // so "cleared" is reached inside a scan: it begins in the launch phase, the launch is ended
+    // with a confirmed exit (publication cleared, no attempt current) while the scan is held, and
+    // the released scan reports the licence dialog. Mutation caught: "no attempt" read as launch
+    // phase (the scan would suppress and the command keep waiting).
+    [Fact]
+    public async Task ThroughTheDispatcherAScanThatEndsWithThePublicationClearedGivesOrdinaryHandling()
+    {
+        var (result, rig, dialogs) = await ClearedScenario(ordinary: false);
+
+        Assert.False(result.Success);
+        Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
+        Assert.Contains("License Message", result.Error, StringComparison.Ordinal);
+        Assert.Null(rig.Cell.CurrentAttempt);
+        Assert.Null(rig.Cell.Identity);
+        Assert.True(dialogs.ScansInLaunchPhase >= 1, "the dialog must first have been left to the launcher");
+        Assert.Equal(0, dialogs.Dismissals);
+    }
+
+    // T11e (retry) THROUGH THE DISPATCHER (Sol r1 F4), with a fresh process for attempt 2. Attempt
+    // 1 is blocked by the licence window and ends START_BLOCKED (the dialog was left to the
+    // launcher, not reported); the session's next open starts attempt 2, whose launch phase also
+    // leaves it to the launcher, and succeeds. Two attempt identities seen. Mutation caught: a
+    // suppression keyed to the first attempt (or to no attempt) - attempt 2's open would end with
+    // ETABS_MODAL_DIALOG. The scan that SPANS the attempt change cannot be built through the
+    // dispatcher (a cleared publication gives it no pid to scan); the direct test below keeps it.
+    [Fact]
+    public async Task ThroughTheDispatcherARetriedLaunchIsANewAttemptWhoseLaunchPhaseIsLeftToTheLauncher()
+    {
+        var (first, second, rig, dialogs) = await RetryScenario(ordinary: false);
+
+        Assert.Equal(EtabsLaunchErrorCodes.StartBlocked, Assert.IsType<EtabsLaunchException>(first).Code);
+        Assert.True(Assert.IsAssignableFrom<Result>(second).Success, ((Result)second!).Error);
+        Assert.Equal(2, rig.Spawner.StartCount);
+        Assert.Equal(2, rig.Spawner.Spawned.Distinct().Count());
+        var attempts = dialogs.AttemptsSeen.Distinct().ToList();
+        Assert.Equal(2, attempts.Count);
+        Assert.All(attempts, attempt => Assert.True(dialogs.LaunchPhaseScansOf(attempt) >= 2));
+        Assert.Equal(0, dialogs.Dismissals);
+    }
+
+    // T11f THROUGH THE DISPATCHER (Sol r1 F4): each of the five situations above, with an ordinary
+    // #32770 raised once the situation is reached; it is reported in all five (count asserted).
+    // Mutation caught: ordinary-modal detection lost in any phase.
+    [Fact]
+    public async Task ThroughTheDispatcherAnOrdinaryDialogIsReportedInEverySituation()
+    {
+        var results = new List<(string Name, Result Result, int Dismissals)>();
+        var (ready, _, readyDialogs) = await ReadyScenario(ordinary: true);
+        results.Add(("a: Ready", ready, readyDialogs.Dismissals));
+        var (duringScan, _, scanDialogs, _) = await ReadyDuringScanScenario(ordinary: true);
+        results.Add(("b: Ready during the scan", duringScan, scanDialogs.Dismissals));
+        var (aborted, _, abortDialogs) = await AbortScenario(ordinary: true);
+        results.Add(("c: Terminating", aborted, abortDialogs.Dismissals));
+        var (cleared, _, clearDialogs) = await ClearedScenario(ordinary: true);
+        results.Add(("d: cleared", cleared, clearDialogs.Dismissals));
+        var (_, retried, _, retryDialogs) = await RetryScenario(ordinary: true);
+        results.Add(("e: retried attempt", Assert.IsAssignableFrom<Result>(retried), retryDialogs.Dismissals));
+
+        var reported = 0;
+        foreach (var (name, result, dismissals) in results)
+        {
+            Assert.False(result.Success, name);
+            Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
+            if (result.Error!.Contains(LicenceDialogSource.Ordinary.Title, StringComparison.Ordinal))
+            {
+                reported++;
+            }
+
+            Assert.Equal(0, dismissals);
+        }
+
+        Assert.Equal(5, reported);
+    }
+
+    private static async Task<(Result Result, LauncherRig Rig, LicenceDialogSource Dialogs)> ReadyScenario(bool ordinary)
+    {
+        var rig = new LauncherRig();
+        var dialogs = new LicenceDialogSource(rig.Cell);
+        if (ordinary)
+        {
+            dialogs.OrdinaryWhen = attempt => attempt?.Lifecycle == LaunchLifecycle.Ready;
+        }
+
+        var once = 0;
+        rig.Windows.Dynamic = _ =>
+        {
+            if (Interlocked.Exchange(ref once, 1) == 0)
+            {
+                Kit.WaitUntil(() => dialogs.ScansInLaunchPhase >= 2, "launch-phase scans");
+            }
+
+            return [];
+        };
+        await using var dispatch = new LaunchDispatchRig(rig, dialogs, holdOpen: true);
+
+        var result = Assert.IsAssignableFrom<Result>(await dispatch.OpenAsync().WaitAsync(Kit.TestDeadline, TestContext.Current.CancellationToken));
+        return (result, rig, dialogs);
+    }
+
+    private static async Task<(Result Result, LauncherRig Rig, LicenceDialogSource Dialogs, int Held)> ReadyDuringScanScenario(bool ordinary)
     {
         var rig = new LauncherRig();
         var dialogs = new LicenceDialogSource(rig.Cell);
@@ -134,27 +250,18 @@ public sealed class LaunchWatchdogLicenceTests
 
         letLaunchGo.Set();
         Kit.WaitUntil(() => rig.Cell.CurrentAttempt?.Lifecycle == LaunchLifecycle.Ready, "the attempt to become Ready");
+        dialogs.OrdinaryUp = ordinary;
         dialogs.ReleaseHeld();
         var result = Assert.IsAssignableFrom<Result>(await open.WaitAsync(Kit.TestDeadline, TestContext.Current.CancellationToken));
-
-        Assert.False(result.Success);
-        Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
-        Assert.Contains("License Message", result.Error, StringComparison.Ordinal);
-        Assert.Equal(held, dialogs.Scans); // the HELD scan reported; no later scan was needed
-        Assert.Equal(0, dialogs.Dismissals);
+        return (result, rig, dialogs, held);
     }
 
-    // T11c (abort). The launch is terminated while the dialog is up and its process will not
-    // exit, so the attempt sits in Terminating with its pid still published. Mutation caught: the
-    // phase read from a stale value (suppression would continue past the termination and the
-    // command would end with the launch failure instead of the dialog).
-    [Fact]
-    public async Task ATerminatedLaunchNoLongerSuppressesTheLicenceDialogAndNothingIsDismissed()
+    private static async Task<(Result Result, LauncherRig Rig, LicenceDialogSource Dialogs)> AbortScenario(bool ordinary)
     {
         var rig = new LauncherRig(
             new ManagedEtabsLauncherOptions
             {
-                StartupDeadline = TimeSpan.FromMilliseconds(300),
+                StartupDeadline = TimeSpan.FromMilliseconds(1500),
                 AttachPollInterval = TimeSpan.FromMilliseconds(10),
                 ForcedExitTimeout = TimeSpan.FromMilliseconds(200),
                 GracefulCleanupWait = TimeSpan.Zero
@@ -162,22 +269,125 @@ public sealed class LaunchWatchdogLicenceTests
             SystemManagedEtabsClock.Instance,
             new FakeSpawnedProcess(Identity) { RefusesToExit = true });
         var dialogs = new LicenceDialogSource(rig.Cell);
-        rig.Attach.OnAttach = () => rig.Process.Killed.Signalled("the supervisor to end the launch");
+        if (ordinary)
+        {
+            dialogs.OrdinaryWhen = attempt => attempt?.Lifecycle is LaunchLifecycle.Terminating or LaunchLifecycle.Ended;
+        }
+
+        rig.Attach.OnAttach = () =>
+        {
+            // The dialog is first left to the launcher (one launch-phase scan), then the
+            // supervisor ends the launch at the deadline.
+            Kit.WaitUntil(() => dialogs.ScansInLaunchPhase >= 1, "a launch-phase scan");
+            rig.Process.Killed.Signalled("the supervisor to end the launch");
+        };
         await using var dispatch = new LaunchDispatchRig(rig, dialogs);
 
         var result = Assert.IsAssignableFrom<Result>(await dispatch.OpenAsync().WaitAsync(Kit.TestDeadline, TestContext.Current.CancellationToken));
-
-        Assert.False(result.Success);
-        Assert.StartsWith("[ETABS_MODAL_DIALOG] ", result.Error, StringComparison.Ordinal);
-        Assert.Contains("License Message", result.Error, StringComparison.Ordinal);
-        Assert.True(dialogs.ScansInLaunchPhase >= 1, "the dialog must first have been left to the launcher");
-        Assert.True(dialogs.ScansAfterLaunchPhase >= 1);
-        Assert.Equal(LaunchLifecycle.Terminating, rig.Cell.CurrentAttempt!.Lifecycle);
-        Assert.Equal(0, dialogs.Dismissals);
+        return (result, rig, dialogs);
     }
 
-    // T11d (clear), against the watchdog directly: a cleared publication leaves the dispatcher no
-    // pid to scan at all, so the watched pid is given explicitly. Mutation caught: "no current
+    private static async Task<(Result Result, LauncherRig Rig, LicenceDialogSource Dialogs)> ClearedScenario(bool ordinary)
+    {
+        var rig = new LauncherRig();
+        var dialogs = new LicenceDialogSource(rig.Cell);
+        var attachEntered = new ManualResetEventSlim(false);
+        var releaseAttach = new ManualResetEventSlim(false);
+        var attachReturned = new ManualResetEventSlim(false);
+        var once = 0;
+        rig.Attach.OnAttach = () =>
+        {
+            if (Interlocked.Exchange(ref once, 1) == 0)
+            {
+                attachEntered.Set();
+                releaseAttach.Signalled("the test to release the attach");
+                attachReturned.Set();
+            }
+        };
+        await using var dispatch = new LaunchDispatchRig(rig, dialogs);
+
+        var open = dispatch.OpenAsync();
+        attachEntered.Signalled("the launch to reach the attach");
+        var attempt = rig.Cell.CurrentAttempt!;
+        Kit.WaitUntil(() => dialogs.ScansInLaunchPhase >= 1, "a launch-phase scan");
+        _ = dialogs.HoldNextScan();
+        dialogs.HoldEntered.Signalled("the held scan to start");
+        Assert.Equal(LaunchLifecycle.Launching, dialogs.HeldScanPhase);
+
+        // The launch is ended with a confirmed exit: the publication is cleared.
+        var shutdown = attempt.TerminateLaunch(TimeSpan.FromSeconds(5));
+        Assert.True(shutdown!.Success);
+        Assert.Null(rig.Cell.CurrentAttempt);
+        dialogs.OrdinaryUp = ordinary;
+        dialogs.ReleaseHeld();
+        var result = Assert.IsAssignableFrom<Result>(await open.WaitAsync(Kit.TestDeadline, TestContext.Current.CancellationToken));
+
+        // Let the abandoned launch see its abort, so nothing runs on behind the test.
+        releaseAttach.Set();
+        attachReturned.Signalled("the abandoned launch to leave the attach");
+        return (result, rig, dialogs);
+    }
+
+    private static async Task<(object? First, object? Second, LauncherRig Rig, LicenceDialogSource Dialogs)> RetryScenario(bool ordinary)
+    {
+        var rig = new LauncherRig();
+        rig.Spawner.Fresh = () => new FakeSpawnedProcess(Identity);
+        var dialogs = new LicenceDialogSource(rig.Cell);
+        EtabsLaunchState? firstAttempt = null;
+        if (ordinary)
+        {
+            dialogs.OrdinaryWhen = attempt => attempt is not null
+                && Volatile.Read(ref firstAttempt) is { } first
+                && !ReferenceEquals(attempt, first);
+        }
+
+        var licence = new StartupWindow(LicenceDialogSource.Licence.Handle, LicenceDialogSource.Licence.Title, "#32770");
+        var secondGone = false;
+        rig.Windows.Dynamic = _ =>
+        {
+            var attempt = rig.Cell.CurrentAttempt;
+            if (attempt is null)
+            {
+                return [];
+            }
+
+            if (Interlocked.CompareExchange(ref firstAttempt, attempt, null) is null)
+            {
+                // Attempt 1: seen by the watchdog in its launch phase, then blocked to the grace.
+                Kit.WaitUntil(() => dialogs.LaunchPhaseScansOf(attempt) >= 2, "attempt 1 launch-phase scans");
+                return [licence];
+            }
+
+            if (ReferenceEquals(attempt, firstAttempt))
+            {
+                return [licence];
+            }
+
+            if (!secondGone)
+            {
+                Kit.WaitUntil(() => dialogs.LaunchPhaseScansOf(attempt) >= (ordinary ? 1 : 2), "attempt 2 launch-phase scans");
+                secondGone = true;
+                dialogs.LicenceUp = ordinary;
+                return [licence];
+            }
+
+            return [];
+        };
+        await using var dispatch = new LaunchDispatchRig(rig, dialogs);
+
+        var first = await Record.ExceptionAsync(dispatch.OpenAsync);
+        var second = await dispatch.OpenAsync().WaitAsync(Kit.TestDeadline, TestContext.Current.CancellationToken);
+        if (ordinary)
+        {
+            dispatch.FinishLaunch();
+        }
+
+        return (first, second, rig, dialogs);
+    }
+
+    // T11d (clear), against the watchdog directly (kept beside the dispatcher scenario above): a
+    // cleared publication leaves the dispatcher no pid to scan at all, so the watched pid is given
+    // explicitly. Mutation caught: "no current
     // attempt" read as launch phase.
     [Fact]
     public void WithThePublicationClearedAndNoCurrentAttemptALicenceDialogGetsOrdinaryHandling()
@@ -369,6 +579,15 @@ internal sealed class LicenceDialogSource(LaunchPublicationCell cell) : IEtabsDi
 
     public volatile bool OrdinaryUp;
 
+    /// <summary>Raises the ordinary dialog for the scans whose current attempt satisfies it.</summary>
+    public Func<EtabsLaunchState?, bool>? OrdinaryWhen { get; set; }
+
+    private readonly ConcurrentDictionary<EtabsLaunchState, int> _launchPhaseByAttempt = new();
+
+    /// <summary>Scans taken in <paramref name="attempt"/>'s launch phase.</summary>
+    public int LaunchPhaseScansOf(EtabsLaunchState attempt) =>
+        _launchPhaseByAttempt.TryGetValue(attempt, out var scans) ? scans : 0;
+
     public void Dispose() => _release.Dispose();
 
     public int Scans => Volatile.Read(ref _scans);
@@ -411,6 +630,7 @@ internal sealed class LicenceDialogSource(LaunchPublicationCell cell) : IEtabsDi
         if (reading.InLaunchPhase)
         {
             Interlocked.Increment(ref _launchPhase);
+            _ = _launchPhaseByAttempt.AddOrUpdate(reading.Attempt!, 1, (_, scans) => scans + 1);
         }
         else if (reading.Attempt is not null)
         {
@@ -431,7 +651,7 @@ internal sealed class LicenceDialogSource(LaunchPublicationCell cell) : IEtabsDi
 
         // The ordinary dialog first: where both are reportable, the report names it.
         var found = new List<EtabsDialogWindow>();
-        if (OrdinaryUp)
+        if (OrdinaryUp || OrdinaryWhen?.Invoke(reading.Attempt) == true)
         {
             found.Add(Ordinary);
         }
@@ -488,12 +708,16 @@ internal sealed class LaunchDispatchRig : IAsyncDisposable
     public LaunchDispatchRig(LauncherRig launcher, LicenceDialogSource dialogs, bool holdOpen = false)
     {
         Session = new SessionRig(launcher);
+        // The daemon's wiring (EtabsModalDialogWatchdog(LaunchPublicationCell)): the default scan
+        // timeout, the session's cell, and the SAME window source for the startup-blocker branch
+        // as for the launcher. Only the poll and settle are shortened.
         Watchdog = new EtabsModalDialogWatchdog(
             dialogs,
             TimeSpan.FromMilliseconds(5),
             TimeSpan.FromMilliseconds(5),
-            TimeSpan.FromSeconds(10),
-            launcher.Cell);
+            scanTimeout: null,
+            launcher.Cell,
+            launcher.Windows);
         var session = new LaunchingSession(Session.Session);
         var declared = new ManagedEtabsStartIntentScope();
         _ = declared.Publish(ManagedEtabsStartIntent.VisibleByConsent);
