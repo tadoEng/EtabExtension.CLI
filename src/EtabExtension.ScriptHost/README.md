@@ -135,6 +135,22 @@ The mutation runs are in `docs/cm1b-mutation-ledger.md`.
 
 A Release build requires `-p:ScriptHostBuildId=<id>` and fails without it. Debug builds use `0.1.0+gdev`.
 
+`pwsh build-scripthost.ps1 -BuildId <id> [-OutputDir dist/scripthost] [-Runtime win-x64]` (repo root) is the release
+build (card §4):
+
+- It publishes Release, framework-dependent (it needs the .NET 10 runtime, D-CM1-4) and not single-file.
+- The output folder must be missing or empty. The script deletes nothing.
+- It writes `scripthost-files.sha256`: one `name  sha256` line per published file, the manifest excluded.
+  - Names are relative, with `/` separators, sorted ordinal.
+  - Hashes are lowercase hex.
+  - The file uses LF line ends and is UTF-8 without a BOM.
+- It runs the published `ScriptHost version` (no ETABS) and checks that it reports the same build id.
+- It prints the `scripthost.lock` inputs (card §10) in the shape of `sidecar.lock`: `build-id`, `sha256` (of
+  `ScriptHost.exe`), `files-sha256` (of the manifest), `contract`, and the three policy hashes. The lead writes the
+  lock in the app repo and adds `version` and `source-commit`.
+
+`BuildScriptTests` (B1-B5) publish once into a temporary folder. The ledger is `docs/cm1d-mutation-ledger.md`.
+
 ## Dependencies
 
 | Package | Version | Licence |

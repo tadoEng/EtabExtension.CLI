@@ -1,7 +1,8 @@
 # CM-1d mutation ledger (build script and lock inputs, card §4 and §10)
 
-Date: 2026-12-03. Base: f85a674 (#50, CM-1c). No ETABS was started, and no cargo ran. The only program run from a
-published folder is `ScriptHost version`.
+Date: 2026-12-03. The runs used f85a674 (#50, CM-1c) plus this work. The branch was then rebased onto ec61452 (the
+#50 Sol r1 fold), which touches neither the script nor the csproj target. No ETABS was started, and no cargo ran.
+The only program run from a published folder is `ScriptHost version`.
 
 ## Method
 
