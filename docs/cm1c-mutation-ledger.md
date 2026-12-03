@@ -19,10 +19,10 @@ FIXTURES, not mutations. They are labelled so in each test's summary.
 
 ## Totals
 
-- **Runs:** 32 (19 at CM-1c, 13 for the Sol r1 fold below).
-- **Caught:** 32.
+- **Runs:** 34 (19 at CM-1c, 13 for the Sol r1 fold, 2 for the Sol r2 fold below).
+- **Caught:** 34.
 - **Surviving:** 0.
-- **Restored byte-exact:** 32 of 32.
+- **Restored byte-exact:** 34 of 34.
 
 **Coverage:**
 
@@ -86,3 +86,13 @@ Base: f85a674 plus the fold, before its commit. The same driver and method. The 
   enter. The snapshot is then not an abandoned one, and F1 sees `unitsRestored` kept.
 - **C28** fails on the test's dereference of `thrown`, which is null. That is the caught condition: no type is
   recorded when the getter never returns.
+
+## Sol r2 fold (CM1-C2)
+
+The log and the claims share the run's lock and its terminal cutoff (host-only `BindRun`). The test is F6. Each
+guard was removed in turn and restored byte-exact.
+
+| # | Test | File (where) | Mutation | Verdict | First failure | sha256 (16) |
+| --- | --- | --- | --- | --- | --- | --- |
+| C33 | F6 `log_and_claims_share_the_run_cutoff_and_one_snapshot` | `ScriptLog.cs` (Append) | log appends ignore the terminal state | CAUGHT | Assert.Equal() Failure: Strings differ Expected: Â·Â·Â·"\nA46\nA47\nA48\nA49\nA50\nA51\n" Actual: Â·Â·Â·"\nA46\nA47\nA48\nA49\nA50\nA51\nA52 | 987cb6e8a5aa6876 |
+| C34 | F6 `log_and_claims_share_the_run_cutoff_and_one_snapshot` | `ScriptChecks.cs` (Claim) | claim additions ignore the terminal state | CAUGHT | Assert.Equal() Failure: Collections differ Expected: [Â·Â·Â·, ["B49"] = "49", ["B50"] = "50"] Actual: [Â·Â·Â·, ["B49"] = "49", ["B50"] = "50 | 33487857e0456130 |

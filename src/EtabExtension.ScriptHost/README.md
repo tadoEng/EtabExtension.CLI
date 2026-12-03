@@ -103,8 +103,8 @@ The mutation runs are in `docs/cm1b-mutation-ledger.md`.
   - On a dialog, a timeout or a probe failure while the STA still runs, it closes the run (`Compile/RunGate.cs`)
     BEFORE it returns. The STA thread is abandoned, never interrupted, and a COM call already dispatched may
     still finish in ETABS. A kill is not proof.
-- **One terminal run state** (CM1-C1 ruling 2). The watcher, the host dispatch admission in `ComSession`, the
-  receipt sink and the pipeline's facts share one `RunGate`.
+- **One terminal run state** (CM1-C1 ruling 2, CM1-C2). The watcher, the host dispatch admission in `ComSession`, the
+  receipt sink, the pipeline's facts, and the script's log and claims (a host-only `BindRun` hook) share one `RunGate`.
   - Closing it freezes every fact into one immutable snapshot under its lock, and the result is built only from
     that snapshot.
   - After it no host or script ETABS call is admitted, no phase line is written, and no late completion is

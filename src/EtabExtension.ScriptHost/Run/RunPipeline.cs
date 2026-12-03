@@ -60,6 +60,8 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
     public ScriptResult Execute()
     {
         var total = Stopwatch.StartNew();
+        log.BindRun(gate.Sync, () => !gate.Terminal); // one lock and one cutoff for log, claims and receipts (CM1-C2)
+        checks.BindRun(gate.Sync, () => !gate.Terminal);
         var outcome = ScriptChecker.Check(request, members, out var compiled);
         phases.Write("compiled", raw.RunId);
         if (!outcome.Passed || compiled is null)

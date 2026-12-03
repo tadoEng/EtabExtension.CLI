@@ -11,11 +11,22 @@ namespace EtabExtension.ScriptHost.Api;
 public sealed class ScriptLog
 {
     private readonly StringBuilder text = new();
-    private readonly object gate = new(); // the host snapshots it from another thread (CM1-C1 ruling 2)
     private readonly int maxChars;
+    private object gate = new(); // the run's lock once bound (CM1-C2): the host snapshots it from another thread
+    private Func<bool> open = () => true;
     private bool truncated;
 
     public ScriptLog(int maxChars) => this.maxChars = maxChars;
+
+    /// <summary>
+    /// Host-only hook (CM1-C2): appends take the run's lock and are ignored once the run is closed, so the log
+    /// and the claims share one terminal cutoff and one snapshot. Called before the script starts.
+    /// </summary>
+    internal void BindRun(object runLock, Func<bool> isOpen)
+    {
+        gate = runLock ?? throw new ArgumentNullException(nameof(runLock));
+        open = isOpen ?? throw new ArgumentNullException(nameof(isOpen));
+    }
 
     /// <summary>True once a line did not fit under the output cap.</summary>
     public bool Truncated
@@ -59,9 +70,9 @@ public sealed class ScriptLog
     {
         lock (gate)
         {
-            if (truncated)
+            if (truncated || !open())
             {
-                return;
+                return; // capped, or the run is closed: the finished line is not committed
             }
 
             var room = maxChars - text.Length;

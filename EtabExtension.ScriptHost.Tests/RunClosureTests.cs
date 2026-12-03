@@ -275,4 +275,78 @@ public sealed class RunClosureTests
             Assert.True(run.Class == (RunClass.Uncertain, UncertainReason.ComFailure), run.Describe());
         }
     }
+
+    /// <summary>
+    /// F6 (Sol r2 P2 on #50, CM1-C2): the log and the claims share the run's lock and its terminal cutoff, and one
+    /// snapshot. A writer thread writes, per step i, the log line A{i} and then the claim B{i}: 200 steps.
+    /// <list type="bullet">
+    ///   <item>At step 51 it writes A51 and signals. The run then closes, and its snapshot is taken inside
+    ///   <see cref="RunGate.Close"/>. The writer is released from inside that snapshot, so its claim B51 meets the
+    ///   held lock and then the closed state, and it goes on through step 199.</item>
+    ///   <item>The snapshot is exact: 52 lines (A0-A51) and 51 claims (B0-B50). Every B{i} in it has the A{i}
+    ///   written before it.</item>
+    ///   <item>After the writer ends, the log and the claims still equal the snapshot: the 148 log writes and the
+    ///   149 claim writes after the terminal state were excluded.</item>
+    ///   <item>A single-thread control: A, close, B. A is kept, and B is excluded from both.</item>
+    /// </list>
+    /// Mutations it catches: ScriptLog.Append ignores the terminal state; ScriptChecks.Claim ignores the terminal
+    /// state.
+    /// </summary>
+    [Fact]
+    public void log_and_claims_share_the_run_cutoff_and_one_snapshot()
+    {
+        const int Steps = 200;
+        const int CloseAt = 51;
+        var gate = new RunGate();
+        var log = new ScriptLog(1_000_000);
+        var checks = new ScriptChecks();
+        log.BindRun(gate.Sync, () => !gate.Terminal);
+        checks.BindRun(gate.Sync, () => !gate.Terminal);
+        using var wroteA = new ManualResetEventSlim(false);
+        using var snapshotting = new ManualResetEventSlim(false);
+        var writer = new Thread(() =>
+        {
+            for (var i = 0; i < Steps; i++)
+            {
+                log.Info($"A{i}");
+                if (i == CloseAt)
+                {
+                    wroteA.Set();
+                    snapshotting.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken); // released from inside the snapshot
+                }
+                checks.Claim($"B{i}", i);
+            }
+        });
+        writer.Start();
+        Assert.True(wroteA.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        (string Text, bool Truncated) logged = (string.Empty, false);
+        IReadOnlyList<KeyValuePair<string, string>> claimed = [];
+        Assert.True(gate.Close(() =>
+        {
+            snapshotting.Set(); // the writer's claim B51 now waits on this lock
+            logged = log.Snapshot();
+            claimed = checks.Claims;
+        }));
+        Assert.True(writer.Join(TimeSpan.FromSeconds(10)));
+
+        var lines = logged.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(Enumerable.Range(0, CloseAt + 1).Select(i => $"A{i}"), lines);
+        Assert.Equal(Enumerable.Range(0, CloseAt).Select(i => $"B{i}"), claimed.Select(c => c.Key));
+        Assert.All(claimed, c => Assert.Contains("A" + c.Key[1..], lines)); // never B{i} without its A{i}
+        Assert.Equal(logged.Text, log.Text); // log writes after the terminal state were excluded
+        Assert.Equal(claimed, checks.Claims); // claim writes after the terminal state were excluded
+
+        var gate2 = new RunGate();
+        var log2 = new ScriptLog(100);
+        var checks2 = new ScriptChecks();
+        log2.BindRun(gate2.Sync, () => !gate2.Terminal);
+        checks2.BindRun(gate2.Sync, () => !gate2.Terminal);
+        log2.Info("A");
+        checks2.Claim("A", 1);
+        Assert.True(gate2.Close(() => { }));
+        log2.Info("B");
+        checks2.Claim("B", 2);
+        Assert.Equal("A\n", log2.Text);
+        Assert.Equal(["A"], checks2.Claims.Select(c => c.Key));
+    }
 }
