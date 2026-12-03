@@ -810,6 +810,14 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
                 continue;
             }
 
+            // R3 fence and the deadline, after that scan and immediately before the Hide: a
+            // scan that outlived a terminator, or the deadline, never leads to a Hide.
+            RequireStillLaunching(state);
+            if (_clock.ElapsedSince(startedAt) >= _options.StartupDeadline)
+            {
+                throw StartTimeoutWithFailure(state, progress.LastFailure);
+            }
+
             progress.Stage = ManagedEtabsVisibility.HideOperation;
             var outcome = AskCsiToHide(api);
 

@@ -170,7 +170,7 @@ public sealed partial class LaunchStartupGraceTests
         _ = rig.Launcher.Launch(rig.NewState());
 
         var lines = rig.Diagnostics.ToString().Split(Environment.NewLine);
-        Assert.Equal(StartupWindowTrace.LineCap, lines.Count(line => line.StartsWith("startup window: ", StringComparison.Ordinal)));
+        Assert.Equal(StartupWindowTrace.LineCap, lines.Count(IsTraceLine));
         Assert.Single(lines, line => line.StartsWith("startup window trace capped", StringComparison.Ordinal));
         var readiness = Assert.Single(lines, line => line.StartsWith("startup readiness: ", StringComparison.Ordinal));
         var times = ReadinessTimes().Match(readiness);
@@ -179,6 +179,111 @@ public sealed partial class LaunchStartupGraceTests
         Assert.Contains(
             "startup window: title='Loading 1' class='" + WinForms + "' owner=1 enabled=1 msSinceStart=0",
             lines);
+    }
+
+    // Sol r1 F5 (L2), three transitions asserted. Mutations caught: removals not traced (a
+    // licence window that goes would leave no line), the empty-set transition not traced, and
+    // either kind of line outside the cap.
+    [Fact]
+    public void AWindowThatLeavesAndAnEmptySetAreTracedWithinTheCap()
+    {
+        var writer = new StringWriter();
+        var trace = new StartupWindowTrace(writer);
+
+        trace.Observe([Licence, Main], _ => false, TimeSpan.FromMilliseconds(100));
+        trace.Observe([Main], _ => false, TimeSpan.FromMilliseconds(200));
+        trace.Observe([], _ => false, TimeSpan.FromMilliseconds(300));
+
+        var lines = writer.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(
+            [
+                "startup window: title=' License Message' class='" + WinForms + "' owner=0 enabled=0 msSinceStart=100",
+                "startup window: title='ETABS  ' class='" + WinForms + "' owner=0 enabled=0 msSinceStart=100",
+                "startup window gone: title=' License Message' class='" + WinForms + "' owner=0 enabled=0 msSinceStart=200",
+                "startup window gone: title='ETABS  ' class='" + WinForms + "' owner=0 enabled=0 msSinceStart=300",
+                "startup window set empty: msSinceStart=300",
+            ],
+            lines);
+        Assert.Equal(5, trace.Lines);
+
+        // Removals and the empty set take lines of the cap like any other.
+        var capped = new StringWriter();
+        var full = new StartupWindowTrace(capped);
+        for (var n = 0; n < StartupWindowTrace.LineCap; n++)
+        {
+            full.Observe([new StartupWindow(0x1000 + n, $"w{n}", WinForms)], _ => true, TimeSpan.Zero);
+            full.Observe([], _ => true, TimeSpan.Zero);
+        }
+
+        var cappedLines = capped.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(StartupWindowTrace.LineCap, cappedLines.Count(IsTraceLine));
+        Assert.Equal(StartupWindowTrace.LineCap, full.Lines);
+        Assert.Single(cappedLines, line => line.StartsWith("startup window trace capped", StringComparison.Ordinal));
+    }
+
+    private static bool IsTraceLine(string line) =>
+        line.StartsWith("startup window: ", StringComparison.Ordinal)
+        || line.StartsWith("startup window gone: ", StringComparison.Ordinal)
+        || line.StartsWith("startup window set empty: ", StringComparison.Ordinal);
+
+    // Sol r1 F2. The pre-Hide scan is held; a shutdown takes the launch meanwhile; the scan is
+    // released with no blocker. Mutation caught: no lifecycle fence between that scan and the
+    // Hide (the Hide would run on a launch that is no longer ours).
+    [Fact]
+    public void AShutdownDuringThePreHideScanMeansNoHide()
+    {
+        var rig = new LauncherRig();
+        var state = rig.NewState();
+        var entered = new ManualResetEventSlim(false);
+        var release = new ManualResetEventSlim(false);
+        var held = 0;
+        rig.Windows.Dynamic = _ =>
+        {
+            if (rig.Api.VisibleCalls >= 1 && Interlocked.Exchange(ref held, 1) == 0)
+            {
+                entered.Set();
+                release.Signalled("the test to release the pre-Hide scan");
+            }
+
+            return [];
+        };
+
+        var launch = Task.Run(() => Record.Exception(() => rig.Launcher.Launch(state)));
+        entered.Signalled("the launch to reach the pre-Hide scan");
+        var shutdown = state.TerminateLaunch(TimeSpan.FromSeconds(5));
+        release.Set();
+        var error = Assert.IsType<EtabsLaunchException>(launch.Within("the launch to end"));
+
+        Assert.True(shutdown!.Success);
+        Assert.Equal(EtabsLaunchErrorCodes.LaunchAborted, error.Code);
+        Assert.Equal(1, rig.Api.VisibleCalls);
+        Assert.Equal(0, rig.Api.HideCalls);
+        Assert.Equal(0, rig.Api.ExitCount);
+    }
+
+    // Sol r1 F2. The deadline passes during the pre-Hide scan. Mutation caught: no deadline check
+    // between that scan and the Hide (a Hide after the deadline, and a launch that succeeds late).
+    [Fact]
+    public void TheDeadlinePassingDuringThePreHideScanMeansNoHide()
+    {
+        var rig = new LauncherRig();
+        var once = 0;
+        rig.Windows.Dynamic = _ =>
+        {
+            if (rig.Api.VisibleCalls >= 1 && Interlocked.Exchange(ref once, 1) == 0)
+            {
+                rig.Clock.Wait(Deadline);
+            }
+
+            return [];
+        };
+
+        var error = Assert.Throws<EtabsLaunchException>(() => rig.Launcher.Launch(rig.NewState()));
+
+        Assert.Equal(EtabsLaunchErrorCodes.StartTimeout, error.Code);
+        Assert.Equal(1, rig.Api.VisibleCalls);
+        Assert.Equal(0, rig.Api.HideCalls);
+        Assert.Equal(1, rig.Process.KillCount);
     }
 
     // L2: a window set that does not change writes nothing more, and a failed scan is written once.
