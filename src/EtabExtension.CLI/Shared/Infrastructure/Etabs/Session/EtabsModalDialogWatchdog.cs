@@ -541,7 +541,22 @@ public sealed class EtabsModalDialogWatchdog(
     /// </summary>
     private (IReadOnlyList<EtabsDialogWindow> Dialogs, StartupWindow? Blocker) FindDialogsOrBlocker(int pid)
     {
+        // Cloud-licence card R6: (attempt, phase) is read, the windows are scanned, and
+        // (attempt, phase) is read AGAIN. A licence/auth dialog is left to the launcher's grace
+        // only when both reads show the same attempt in its launch phase.
+        var before = cell?.ReadLaunchPhase() ?? default;
         var dialogs = windows.FindModalDialogs(pid);
+        var after = cell?.ReadLaunchPhase() ?? default;
+        var kept = LeaveLaunchPhaseLicenceDialogs(dialogs, before, after);
+        if (kept.Count != dialogs.Count
+            && !ReferenceEquals(Interlocked.Exchange(ref _licenceNotedFor, after.Attempt), after.Attempt))
+        {
+            Console.Error.WriteLine(
+                "ℹ ETABS licence dialog seen during the launch; left to the launcher's startup " +
+                "grace, not reported and not dismissed.");
+        }
+
+        dialogs = kept;
         if (dialogs.Count > 0
             || cell is not { StartupBlockerArmed: true }
             || startupWindows is null)
@@ -560,6 +575,32 @@ public sealed class EtabsModalDialogWatchdog(
         cell.SetMainWindow(assessment.Main);
         return (dialogs, assessment.Blocker);
     }
+
+    /// <summary>
+    /// R6.2/R6.3: drops the <c>#32770</c> candidates the startup rule classifies as a licence/auth
+    /// window, and ONLY those, and only when <paramref name="before"/> and <paramref name="after"/>
+    /// name the same attempt in its launch phase. Every other candidate is reported exactly as
+    /// before, in every phase; nothing left to the launcher is ever dismissed.
+    /// </summary>
+    internal static IReadOnlyList<EtabsDialogWindow> LeaveLaunchPhaseLicenceDialogs(
+        IReadOnlyList<EtabsDialogWindow> dialogs,
+        LaunchPhaseReading before,
+        LaunchPhaseReading after)
+    {
+        if (dialogs.Count == 0 || !LaunchPhaseReading.SameAttemptStillLaunching(before, after))
+        {
+            return dialogs;
+        }
+
+        return dialogs.Where(dialog => !IsLicenceDialog(dialog)).ToList();
+    }
+
+    // The attempt whose launch-phase licence dialog was last written to stderr (once per attempt).
+    private EtabsLaunchState? _licenceNotedFor;
+
+    private static bool IsLicenceDialog(EtabsDialogWindow dialog) =>
+        EtabsStartupBlockerRule.IsLicenseWindow(
+            new StartupWindow(dialog.Handle, dialog.Title, EtabsModalDialogRule.DialogClass));
 
     private ScanOutcome Scan(Func<int?> ownedPid)
     {

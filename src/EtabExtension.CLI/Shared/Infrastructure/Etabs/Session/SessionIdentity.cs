@@ -126,6 +126,15 @@ public interface ISessionRecordStore
     void Clear();
 
     /// <summary>
+    /// True only when NO record exists at all - a confirmed absence. A record that exists but
+    /// is unreadable or invalid (for which <see cref="Read"/> answers null) is NOT absent, and a
+    /// <see cref="Clear"/> whose deletion failed leaves it present (cloud-licence card R9: a
+    /// "not retained" fact is never inferred from a null read). A store without such a
+    /// distinction (a test double) answers from <see cref="Read"/>.
+    /// </summary>
+    bool ConfirmedAbsent() => Read() is null;
+
+    /// <summary>
     /// Takes this daemon's exclusive claim on the record directory for its whole life
     /// (card V3). Idempotent. A store without a claim to take (a test double) ignores it.
     /// Throws <see cref="RecordInUseException"/> or <see cref="RecordPathUnsafeException"/>.
@@ -210,6 +219,36 @@ public sealed class JsonSessionRecordStore : ISessionRecordStore, IDisposable
             throw new InvalidOperationException(
                 "The record directory lock is not held; only the lock holder may write or clear " +
                 $"'{FilePath}'.");
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <c>File.Exists</c> and <c>Directory.Exists</c> answer false on a denied or failed lookup,
+    /// so they cannot confirm anything. The attribute read keeps the error: only "not found"
+    /// (of the file or of a directory on its path) is an absence; a record path that is a
+    /// directory, a denial, an I/O failure or an invalid path is not.
+    /// </remarks>
+    public bool ConfirmedAbsent()
+    {
+        try
+        {
+            _ = File.GetAttributes(FilePath);
+            return false;
+        }
+        catch (FileNotFoundException)
+        {
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return true;
+        }
+#pragma warning disable CA1031 // no answer is not an absence
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return false;
         }
     }
 
