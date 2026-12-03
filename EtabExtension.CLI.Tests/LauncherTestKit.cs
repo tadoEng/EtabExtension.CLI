@@ -213,11 +213,24 @@ internal sealed class FakeStartupWindows : IEtabsStartupWindowSource
 
     public bool IsWindowEnabled(nint window) => MainEnabled;
 
+    /// <summary>When set, REPLACES <see cref="Windows"/>: the windows of a pid at this moment.</summary>
+    public Func<int, IReadOnlyList<StartupWindow>>? Dynamic { get; set; }
+
+    private int _scans;
+
+    public int Scans => Volatile.Read(ref _scans);
+
     public IReadOnlyList<StartupWindow> VisibleTopLevelWindows(int pid)
     {
+        Interlocked.Increment(ref _scans);
         if (Failure is not null)
         {
             throw Failure;
+        }
+
+        if (Dynamic is { } dynamic)
+        {
+            return dynamic(pid);
         }
 
         lock (_gate)
@@ -475,9 +488,41 @@ internal sealed class FakeRawApi : IEtabsRawApi
     public double WrappedApiVersion { get; private set; }
     public string? WrappedFullVersion { get; private set; }
 
+    private int _visibleCalls;
+    private int _sapModelReads;
+
+    /// <summary>Runs inside every <c>Visible()</c> read; a test blocks here to model a hung probe.</summary>
+    public Action? OnVisible { get; set; }
+
+    /// <summary>The exception the Nth (1-based) <c>Visible()</c> read throws, or null.</summary>
+    public Func<int, Exception?>? VisibleFault { get; set; }
+
+    /// <summary>The exception the Nth (1-based) <c>SapModel</c> read throws, or null.</summary>
+    public Func<int, Exception?>? SapModelFault { get; set; }
+
+    /// <summary>When set, the Nth (1-based) <c>SapModel</c> read reports this availability.</summary>
+    public Func<int, bool>? SapModelAvailable { get; set; }
+
+    /// <summary>The exception the Nth (1-based) <c>Hide()</c> call throws, or null.</summary>
+    public Func<int, Exception?>? HideFault { get; set; }
+
+    /// <summary>Hide calls that RETURNED (were issued), as opposed to calls made.</summary>
+    public int CompletedHides { get; private set; }
+
+    public int VisibleCalls => Volatile.Read(ref _visibleCalls);
+
+    public int SapModelReads => Volatile.Read(ref _sapModelReads);
+
     public bool Visible()
     {
         Events.Add("visible");
+        var call = Interlocked.Increment(ref _visibleCalls);
+        OnVisible?.Invoke();
+        if (VisibleFault?.Invoke(call) is { } fault)
+        {
+            throw fault;
+        }
+
         return IsVisible;
     }
 
@@ -485,6 +530,12 @@ internal sealed class FakeRawApi : IEtabsRawApi
     {
         Events.Add("hide");
         HideCalls++;
+        if (HideFault?.Invoke(HideCalls) is { } fault)
+        {
+            throw fault;
+        }
+
+        CompletedHides++;
         if (HideReturnCode != 0 || IgnoreHide)
         {
             return HideReturnCode;
@@ -520,15 +571,28 @@ internal sealed class FakeRawApi : IEtabsRawApi
         get
         {
             Events.Add("sap-model");
-            return HasSapModelValue;
+            var read = Interlocked.Increment(ref _sapModelReads);
+            if (SapModelFault?.Invoke(read) is { } fault)
+            {
+                throw fault;
+            }
+
+            return SapModelAvailable?.Invoke(read) ?? HasSapModelValue;
         }
     }
+
+    /// <summary>What <c>InitializeNewModel</c> returns.</summary>
+    public int InitializeReturnCode { get; set; }
+
+    /// <summary>Runs inside <c>InitializeNewModel</c>.</summary>
+    public Action? OnInitialize { get; set; }
 
     public int InitializeNewModel()
     {
         Events.Add("initialize");
         InitializeCount++;
-        return 0;
+        OnInitialize?.Invoke();
+        return InitializeReturnCode;
     }
 
     public int ApplicationExit(bool fileSave)
@@ -576,7 +640,8 @@ internal sealed class LauncherRig
         ManagedEtabsLauncherOptions? options = null,
         IManagedEtabsClock? clock = null,
         FakeSpawnedProcess? process = null,
-        Func<FakeCensus, IProcessInspector>? inspectorFactory = null)
+        Func<FakeCensus, IProcessInspector>? inspectorFactory = null,
+        IEtabsExecutableResolver? resolver = null)
     {
         Api = new FakeRawApi { Events = Events };
         Process = process ?? new FakeSpawnedProcess(Kit.Identity);
@@ -587,7 +652,7 @@ internal sealed class LauncherRig
         Guards.Events = Events;
         Launcher = new ManagedEtabsLauncher(
             inspectorFactory?.Invoke(Census) ?? Census,
-            new FakeResolver(Kit.Identity.ExecutablePath),
+            resolver ?? new FakeResolver(Kit.Identity.ExecutablePath),
             Attach,
             new FakeVersionProbe(Events),
             Diagnostics,
