@@ -277,6 +277,40 @@ public sealed class LaunchFailureDetailTests
         }
     }
 
+    // Sol r1 F3 (card R9 / C4), five cleanups asserted at the finalizer itself, because a launch
+    // cannot deterministically produce an unconfirmed exit whose answer says "no record".
+    // Mutation caught: an unknown cleanup that reports recordRetained from its own answer.
+    [Fact]
+    public void AnUnknownCleanupIsAlwaysReportedAsRetained()
+    {
+        var cases = new (string Name, ManagedEtabsShutdownResult? Cleanup, bool Exited, bool Retained)[]
+        {
+            ("unconfirmed, answer says no record", EtabsLaunchState.Failed("E", "x", 7, forced: true, recordRetained: false), false, true),
+            ("unconfirmed, answer says retained", EtabsLaunchState.Failed("E", "x", 7, forced: true, recordRetained: true), false, true),
+            ("no cleanup at all", null, false, true),
+            ("confirmed, no record", EtabsLaunchState.Succeeded(7, forced: true, recordRetained: false), true, false),
+            ("confirmed, record retained", EtabsLaunchState.Succeeded(7, forced: true, recordRetained: true), true, true),
+        };
+
+        foreach (var (name, cleanup, exited, retained) in cases)
+        {
+            var error = LaunchFailureFinalizer.Finalize(
+                EtabsLaunchErrorCodes.StartTimeout,
+                "ETABS did not become ready.",
+                detail: null,
+                innerException: null,
+                cleanup,
+                ProcessCreationEvidence.Created,
+                LaunchFailureContext.Of("test", TimeSpan.Zero, null),
+                TextWriter.Null);
+            var (_, detail) = LaunchFailureFinalizer.SplitDetail(error.Message);
+            Assert.True(exited == (bool)detail!["ownedExitConfirmed"]!, name);
+            Assert.True(retained == (bool)detail["recordRetained"]!, name);
+        }
+
+        Assert.Equal(5, cases.Length);
+    }
+
     // L1 for a boundary-(c) failure carries the session's stage and the exception identity.
     [Fact]
     public void TheSessionsL1LineNamesTheStageCodeAndExceptionIdentity()
