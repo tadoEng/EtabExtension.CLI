@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using EtabExtension.CLI.Features.GetStatus.Models;
 using EtabExtension.CLI.Shared.Common;
@@ -498,6 +499,7 @@ public sealed class EtabsSession : IEtabsSession
                 var state = new EtabsLaunchState(_records, _cell);
                 Volatile.Write(ref _launch, state);
                 state.MarkBegun();
+                _launchStartedAt = Stopwatch.GetTimestamp();
                 var launched = Launch(state);
                 _owned = launched;
 
@@ -511,32 +513,46 @@ public sealed class EtabsSession : IEtabsSession
                 }
                 catch (Exception recordWriteException)
                 {
-                    throw FailRecordWrite(state, launched, recordWriteException);
+                    throw FailRecordWrite(state, launched, recordWriteException, "provisional record");
                 }
 
                 if (state.Lifecycle != LaunchLifecycle.Launching)
                 {
-                    throw AbortedWhileLaunching(state);
+                    throw AbortedWhileLaunching(state, "after the launch returned");
                 }
 
                 // Readiness and hidden state are one gate, not two (CLI #20/#24): an
                 // unconfirmed hidden state ends the session on the same path a failed
                 // InitializeNewModel does, so "started hidden" can only follow a proof.
                 launched.MarkVisibilityStage("cSapModel.InitializeNewModel");
-                var creationFailure = Initialize(launched)
-                    ?? CompleteReadiness(launched)
-                    ?? ConfirmHiddenForBackgroundWork(launched);
+                var stage = "cSapModel.InitializeNewModel";
+                var creationFailure = Initialize(launched);
+                if (creationFailure is null)
+                {
+                    stage = "ETABSWrapper.WrapExisting";
+                    creationFailure = CompleteReadiness(launched);
+                }
+
+                if (creationFailure is null)
+                {
+                    stage = "suppression confirmation after cSapModel.InitializeNewModel";
+                    creationFailure = ConfirmHiddenForBackgroundWork(launched);
+                }
+
                 if (creationFailure is not null)
                 {
+                    // Boundary (c), cloud-licence card R9.
                     _ = state.TryTransition(LaunchLifecycle.Launching, LaunchLifecycle.Terminating);
                     var cleanup = _shutdownMachine.Shutdown(launched);
                     AfterShutdown(state, cleanup);
-                    _launchFailure = new EtabsLaunchException(
+                    _launchFailure = FinalizeLaunchFailure(
                         creationFailure.Value.Code,
                         WithTerminalFacts(
                             creationFailure.Value.Diagnostic,
                             cleanup),
-                        creationFailure.Value.Exception);
+                        creationFailure.Value.Exception,
+                        cleanup,
+                        stage);
                     throw _launchFailure;
                 }
 
@@ -593,7 +609,7 @@ public sealed class EtabsSession : IEtabsSession
     {
         if (!state.TryTransition(LaunchLifecycle.Launching, LaunchLifecycle.Committing))
         {
-            throw AbortedWhileLaunching(state);
+            throw AbortedWhileLaunching(state, "commit");
         }
 
         try
@@ -603,7 +619,7 @@ public sealed class EtabsSession : IEtabsSession
         catch (Exception recordWriteException)
         {
             _ = state.TryTransition(LaunchLifecycle.Committing, LaunchLifecycle.Terminating);
-            throw FailRecordWrite(state, launched, recordWriteException);
+            throw FailRecordWrite(state, launched, recordWriteException, "final record (commit)");
         }
 
         if (!state.TryTransition(LaunchLifecycle.Committing, LaunchLifecycle.Ready))
@@ -612,7 +628,7 @@ public sealed class EtabsSession : IEtabsSession
             // lease and answers; this side never reports Ready, and clears the record it
             // wrote only if that exit is confirmed (card Y1).
             _ = state.ClearRecordAfterConfirmedExit(() => launched.HasExited);
-            throw AbortedWhileLaunching(state);
+            throw AbortedWhileLaunching(state, "commit");
         }
 
         // Ready. A licence window was seen live ~13 s after the attach, so the startup
@@ -620,31 +636,59 @@ public sealed class EtabsSession : IEtabsSession
         state.ArmStartupBlocker();
     }
 
+    /// <summary>Boundary (d), cloud-licence card R9: a record write of the launch failed.</summary>
     private EtabsLaunchException FailRecordWrite(
         EtabsLaunchState state,
         IManagedEtabsApplication launched,
-        Exception recordWriteException)
+        Exception recordWriteException,
+        string stage)
     {
         _ = state.TryTransition(LaunchLifecycle.Launching, LaunchLifecycle.Terminating);
         var cleanup = _shutdownMachine.ShutdownAfterRecoveryRecordWriteFailure(launched);
         AfterShutdown(state, cleanup);
-        _launchFailure = new EtabsLaunchException(
+        _launchFailure = FinalizeLaunchFailure(
             EtabsLaunchErrorCodes.RecoveryRecordWriteFailed,
             WithTerminalFacts(
                 EtabsApiDiagnosticFormatter.InfrastructureException(
                     "ManagedEtabsSessionRecord.Write",
                     recordWriteException),
                 cleanup),
-            recordWriteException);
+            recordWriteException,
+            cleanup,
+            stage);
         return _launchFailure;
     }
+
+    // When the current launch began, for line L1 (cloud-licence card R10). Monotonic.
+    private long _launchStartedAt;
+
+    /// <summary>
+    /// A launch failure the SESSION decides, after the launcher returned an application - so a
+    /// process was created - through THE finalizer of cloud-licence card R9. The facts are the
+    /// cleanup this boundary actually ran.
+    /// </summary>
+    private EtabsLaunchException FinalizeLaunchFailure(
+        string code,
+        string prose,
+        Exception? exception,
+        ManagedEtabsShutdownResult? cleanup,
+        string stage) =>
+        LaunchFailureFinalizer.Finalize(
+            code,
+            prose,
+            detail: null,
+            exception,
+            cleanup,
+            ProcessCreationEvidence.Created,
+            LaunchFailureContext.Of(stage, Stopwatch.GetElapsedTime(_launchStartedAt), exception),
+            _diagnostics);
 
     /// <summary>
     /// A shutdown or the startup supervisor took the launch while this thread was still
     /// inside it. The terminator answered for the process; this side records that answer as
     /// the session's terminal state and fails the request.
     /// </summary>
-    private EtabsLaunchException AbortedWhileLaunching(EtabsLaunchState state)
+    private EtabsLaunchException AbortedWhileLaunching(EtabsLaunchState state, string stage)
     {
         var result = state.TerminationResult
             ?? state.TerminateLaunch(ManagedEtabsLauncher.TerminatorExitTimeout)
@@ -660,9 +704,13 @@ public sealed class EtabsSession : IEtabsSession
             _owned = null;
         }
 
-        return new EtabsLaunchException(
+        // Boundary (e), cloud-licence card R9.
+        return FinalizeLaunchFailure(
             state.TimedOut ? EtabsLaunchErrorCodes.StartTimeout : EtabsLaunchErrorCodes.LaunchAborted,
-            WithTerminalFacts("The managed ETABS launch was ended before it committed.", result));
+            WithTerminalFacts("The managed ETABS launch was ended before it committed.", result),
+            null,
+            result,
+            stage);
     }
 
     /// <summary>Settles the lifecycle and the publication after a shutdown answered.</summary>

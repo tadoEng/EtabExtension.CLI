@@ -65,8 +65,36 @@ public sealed class LaunchPublicationCell
 
     private nint _mainWindow;
     private int _blockerArmed;
+    private EtabsLaunchState? _attempt;
 
     internal void Set(LaunchPublication publication) => Volatile.Write(ref _current, publication);
+
+    /// <summary>
+    /// The launch attempt this cell currently describes, or null when none is (cloud-licence
+    /// card R6.1). It is the attempt OBJECT, so its lifecycle - the same compare-exchange word
+    /// that <c>EtabsSession.Commit</c> moves to Ready - is the only source of "launch phase".
+    /// No flag is kept beside it.
+    /// </summary>
+    public EtabsLaunchState? CurrentAttempt => Volatile.Read(ref _attempt);
+
+    /// <summary>
+    /// One read of (attempt identity, phase), derived from the attempt's authoritative
+    /// lifecycle: launch phase is Launching or Committing; Ready, Terminating, Ended, any
+    /// detach or suppressed state, or no attempt at all, is not.
+    /// </summary>
+    public LaunchPhaseReading ReadLaunchPhase()
+    {
+        var attempt = CurrentAttempt;
+        return new(
+            attempt,
+            attempt?.Lifecycle is LaunchLifecycle.Launching or LaunchLifecycle.Committing);
+    }
+
+    internal void SetAttempt(EtabsLaunchState attempt) => Volatile.Write(ref _attempt, attempt);
+
+    /// <summary>Forgets <paramref name="attempt"/> only while it is still the current one.</summary>
+    internal void ClearAttempt(EtabsLaunchState attempt) =>
+        _ = Interlocked.CompareExchange(ref _attempt, null, attempt);
 
     internal void Clear()
     {
@@ -90,6 +118,20 @@ public sealed class LaunchPublicationCell
     internal void ArmStartupBlocker() => Volatile.Write(ref _blockerArmed, 1);
 
     internal void DisarmStartupBlocker() => Volatile.Write(ref _blockerArmed, 0);
+}
+
+/// <summary>One read of the current launch attempt and whether it was in its launch phase (card R6).</summary>
+public readonly record struct LaunchPhaseReading(EtabsLaunchState? Attempt, bool InLaunchPhase)
+{
+    /// <summary>
+    /// True only when both readings name the SAME attempt and both saw it in its launch phase
+    /// (card R6.2): an attempt that changed, or a phase that left launch, during a scan is not.
+    /// </summary>
+    public static bool SameAttemptStillLaunching(LaunchPhaseReading before, LaunchPhaseReading after) =>
+        before.Attempt is not null
+        && ReferenceEquals(before.Attempt, after.Attempt)
+        && before.InLaunchPhase
+        && after.InLaunchPhase;
 }
 
 /// <summary>
@@ -122,7 +164,34 @@ public sealed class DetachAttempt
 }
 
 /// <summary>The first visible non-main window that was blocking a startup.</summary>
-public sealed record StartupBlockerEvidence(string Title, string ClassName);
+public sealed record StartupBlockerEvidence(string Title, string ClassName)
+{
+    /// <summary>
+    /// True when the window is a licence/sign-in window (rule A3 category i); the launch-phase
+    /// <c>ETABS_START_BLOCKED</c> then carries <c>reason: licenceSignIn</c> (card R7).
+    /// </summary>
+    public bool Licence { get; init; }
+
+    public static StartupBlockerEvidence Of(StartupWindow window) =>
+        new(window.Title, window.ClassName) { Licence = EtabsStartupBlockerRule.IsLicenseWindow(window) };
+}
+
+/// <summary>
+/// Whether this launch's <c>Process.Start</c> produced a process (card R9 <c>processCreated</c>).
+/// A null owned pid never means "not created": a kill can be confirmed before the identity is
+/// published, and a late handle the worker killed has no pid at all.
+/// </summary>
+public enum ProcessCreationEvidence
+{
+    /// <summary>Nothing says either way (for example the startup worker never reported).</summary>
+    Unknown = 0,
+
+    /// <summary><c>Process.Start</c> returned a handle, whether or not its pid was ever read.</summary>
+    Created = 1,
+
+    /// <summary>The launch failed before <c>Process.Start</c>, or <c>Process.Start</c> threw.</summary>
+    NotCreated = 2
+}
 
 /// <summary>The cleanup-relevant surface of an authoritative process handle.</summary>
 public interface IProcessHandle : IDisposable
@@ -334,6 +403,54 @@ public sealed class EtabsLaunchState
         ArgumentNullException.ThrowIfNull(cell);
         _records = records;
         _cell = cell;
+
+        // The newest attempt is the current one (card R6.1): the watchdog derives "launch phase"
+        // from THIS object's lifecycle.
+        cell.SetAttempt(this);
+    }
+
+    private int _creation;
+
+    /// <summary>
+    /// What is known about process creation for this attempt (card R9). Before any startup
+    /// worker ran nothing could have been created; afterwards only the worker's own report
+    /// counts, and a worker that never reported leaves it <see cref="ProcessCreationEvidence.Unknown"/>.
+    /// </summary>
+    public ProcessCreationEvidence ProcessCreation
+    {
+        get
+        {
+            var reported = (ProcessCreationEvidence)Volatile.Read(ref _creation);
+            return reported == ProcessCreationEvidence.Unknown && Volatile.Read(ref _workerStarted) == 0
+                ? ProcessCreationEvidence.NotCreated
+                : reported;
+        }
+    }
+
+    /// <summary>The worker's <c>Process.Start</c> returned a handle.</summary>
+    public void MarkProcessCreated() =>
+        _ = Interlocked.CompareExchange(ref _creation, (int)ProcessCreationEvidence.Created, 0);
+
+    /// <summary>The worker's <c>Process.Start</c> threw: nothing was created.</summary>
+    public void MarkProcessNotCreated() =>
+        _ = Interlocked.CompareExchange(ref _creation, (int)ProcessCreationEvidence.NotCreated, 0);
+
+    /// <summary>
+    /// Whether any record is on disk now. An unreadable store answers true: a record that
+    /// cannot be read is never assumed absent.
+    /// </summary>
+    public bool RecordPresent()
+    {
+        try
+        {
+            return _records.Read() is not null;
+        }
+#pragma warning disable CA1031 // unreadable means retained, never clear
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return true;
+        }
     }
 
     /// <summary>The generation of every record this attempt writes (card A4).</summary>
@@ -479,7 +596,11 @@ public sealed class EtabsLaunchState
     public ManagedEtabsShutdownResult? TerminationResult =>
         _termination.Task.IsCompletedSuccessfully ? _termination.Task.Result : null;
 
-    public void ClearPublication() => _cell.Clear();
+    public void ClearPublication()
+    {
+        _cell.Clear();
+        _cell.ClearAttempt(this);
+    }
 
     // ── records ─────────────────────────────────────────────────────────────
 
@@ -577,7 +698,8 @@ public sealed class EtabsLaunchState
             try
             {
                 _records.Write(ToRecord(identity, existing.Phase ?? ManagedEtabsRecordPhase.Ready)
-                    with { UserVisible = existing.UserVisible });
+                    with
+                { UserVisible = existing.UserVisible });
             }
             catch
             {
@@ -705,10 +827,10 @@ public sealed class EtabsLaunchState
         Path.GetFullPath(identity.ExecutablePath),
         LaunchRecordId,
         DateTimeOffset.UtcNow)
-    {
-        Phase = phase,
-        Document = Volatile.Read(ref _document)
-    };
+        {
+            Phase = phase,
+            Document = Volatile.Read(ref _document)
+        };
 
     // ── launch-phase termination (card W1, X1, X2, Y1, Y2, Y3) ─────────────
 
