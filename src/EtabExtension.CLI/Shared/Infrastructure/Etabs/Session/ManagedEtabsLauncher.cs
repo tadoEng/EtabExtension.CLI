@@ -279,7 +279,6 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
                     $"cleanup={cleanup?.Data.State}; " +
                     $"processExitConfirmed={cleanup?.Data.ProcessExitConfirmed}; " +
                     $"forced={cleanup?.Data.Forced}; " +
-                    $"recordRetained={cleanup?.Data.RecordRetained}; " +
                     $"ownedPid={cleanup?.Data.OwnedPid?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}");
             }
 
@@ -590,7 +589,7 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
             CaptureBlockerWithoutMainWindow(state);
             _diagnostics.WriteLine(
                 $"⚠ {EtabsLaunchErrorCodes.StartTimeout}: the ETABS start did not commit within " +
-                $"{_options.StartupDeadline.TotalSeconds:0.###}s; ending the process this attempt created.");
+                $"{_options.StartupDeadline.TotalSeconds:0.###}s; ending this launch attempt.");
             _ = state.TerminateLaunch(
                 _options.TerminatorExitTimeout,
                 TimeSpan.Zero,
@@ -675,8 +674,7 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
         return new EtabsLaunchException(
             EtabsLaunchErrorCodes.StartBlocked,
             $"ETABS is waiting on a window it cannot continue past: title='{boundedTitle}', " +
-            $"class='{boundedClass}'. It was left alone and the process this attempt created was " +
-            $"ended. The engineer must act (for example sign in to the ETABS licence).{EtabsTypedFailureCodes.DetailMarker}{detail}");
+            $"class='{boundedClass}'. The window was left alone.{EtabsTypedFailureCodes.DetailMarker}{detail}");
     }
 
     private EtabsLaunchException StartTimeout(EtabsLaunchState state)
@@ -701,8 +699,7 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
         return new EtabsLaunchException(
             EtabsLaunchErrorCodes.StartTimeout,
             "ETABS did not become ready within " +
-            $"{_options.StartupDeadline.TotalSeconds:0.###}s of starting; the process this " +
-            "attempt created was ended and nothing else was touched. Retry.")
+            $"{_options.StartupDeadline.TotalSeconds:0.###}s of starting.")
         {
             Cleanup = cleanup
         };

@@ -218,7 +218,11 @@ public sealed class LaunchFailureDetailTests
         stuck.Spawner.BeforeReturn = () => release.Signalled("the test to release the stuck start");
         try
         {
-            cases.Add(("worker never reports", DetailOf(stuck, stuck.NewState()), "unknown", null));
+            var error = FailureOf(stuck, stuck.NewState());
+            Assert.Equal(EtabsLaunchErrorCodes.StartTimeout, error.Code);
+            var (prose, detail) = LaunchFailureFinalizer.SplitDetail(error.Message);
+            AssertUnconfirmedCleanupProse(prose, stuck.Diagnostics.ToString());
+            cases.Add(("worker never reports", Assert.IsType<JsonObject>(detail), "unknown", null));
         }
         finally
         {
@@ -236,6 +240,28 @@ public sealed class LaunchFailureDetailTests
         // Unknown cleanup = ownedExitConfirmed:false / recordRetained:true (card C4): the worker
         // that still holds the start writes its record later, whatever is on disk now.
         Assert.True((bool)cases[3].Detail["recordRetained"]!, cases[3].Detail.ToJsonString());
+    }
+
+    [Fact]
+    public void AnUnconfirmedBlockedLaunchKeepsItsReasonWithoutClaimingCleanup()
+    {
+        var rig = new LauncherRig(process: new FakeSpawnedProcess(Identity) { RefusesToExit = true });
+        var licence = new StartupWindow(0x300, " License Message", "WindowsForms10");
+        rig.Windows.Windows.Add((Identity.Pid, licence));
+
+        var error = FailureOf(rig, rig.NewState());
+
+        Assert.Equal(EtabsLaunchErrorCodes.StartBlocked, error.Code);
+        var (prose, rawDetail) = LaunchFailureFinalizer.SplitDetail(error.Message);
+        AssertUnconfirmedCleanupProse(prose, rig.Diagnostics.ToString());
+        var detail = Assert.IsType<JsonObject>(rawDetail);
+        Assert.Equal("launch", (string?)detail["phase"]);
+        Assert.Equal(LaunchFailureFinalizer.ReasonLicenceSignIn, (string?)detail["reason"]);
+        Assert.False((bool)detail["dismissed"]!);
+        Assert.Equal("created", (string?)detail["processCreated"]);
+        Assert.Equal(Identity.Pid, (int?)detail["ownedPid"]);
+        Assert.False((bool)detail["ownedExitConfirmed"]!);
+        Assert.True((bool)detail["recordRetained"]!);
     }
 
     // Model the state visible immediately after the terminator wins the lifecycle CAS,
@@ -370,10 +396,24 @@ public sealed class LaunchFailureDetailTests
 
     private static JsonObject DetailOf(LauncherRig rig, EtabsLaunchState state)
     {
-        var error = Assert.IsType<EtabsLaunchException>(
-            Task.Run(() => Record.Exception(() => rig.Launcher.Launch(state))).Within("the launch to fail"));
-        var (_, detail) = LaunchFailureFinalizer.SplitDetail(error.Message);
+        var (_, detail) = LaunchFailureFinalizer.SplitDetail(FailureOf(rig, state).Message);
         return Assert.IsType<JsonObject>(detail);
+    }
+
+    private static EtabsLaunchException FailureOf(LauncherRig rig, EtabsLaunchState state) =>
+        Assert.IsType<EtabsLaunchException>(
+            Task.Run(() => Record.Exception(() => rig.Launcher.Launch(state))).Within("the launch to fail"));
+
+    private static void AssertUnconfirmedCleanupProse(string prose, string diagnostics)
+    {
+        foreach (var text in new[] { prose, Assert.Single(L1Lines(diagnostics)) })
+        {
+            Assert.Contains("cleanup=ProcessExitUnconfirmed", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("was ended", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("has stopped", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("retry", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("recordRetained=False", text, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private static SessionRig NewRig(out StringWriter sessionLog, IEtabsExecutableResolver? resolver = null)
