@@ -150,12 +150,14 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
         var startedAt = _clock.Timestamp;
         var progress = new LaunchProgress(new StartupWindowTrace(_diagnostics));
         string executablePath;
+        TimeSpan remaining;
         try
         {
             progress.Stage = "preflight census";
             CaptureCrossCheckBaseline();
             progress.Stage = "executable resolution";
             executablePath = _executableResolver.Resolve();
+            remaining = RequireStartupTimeBeforeSpawning(startedAt);
         }
         catch (Exception failure)
         {
@@ -173,11 +175,12 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
         // The supervisor is a real-time timer, independent of the (possibly blocked) calling
         // thread: when the deadline passes it wins Terminating and kills OUR handle, which
         // is also what releases a COM call stuck on a half-initialised instance (card R3:
-        // the readiness probe and the Hide run under it too).
+        // the readiness probe and the Hide run under it too). Preflight used part of the
+        // same deadline, so the supervisor gets only the time still available.
         using var supervisor = new Timer(
             _ => ExpireStartup(state),
             null,
-            _options.StartupDeadline,
+            remaining,
             Timeout.InfiniteTimeSpan);
 
         IEtabsRawApi? rawApi = null;
@@ -202,7 +205,18 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
             // Windows certifies AND the startup-consent interval closes, in one
             // indivisible step (CLI #24).
             progress.Stage = "window suppression certification";
-            RequireWindowsSuppressed(windowGuard, "after cHelper.GetObjectProcess");
+            RequireWindowsSuppressed(windowGuard, "after cHelper.GetObjectProcess", () =>
+            {
+                RequireStillLaunching(state);
+                var blocked = GracedBlockerPresent(state, identity.Pid, startedAt, progress);
+                RequireStillLaunching(state);
+                if (_clock.ElapsedSince(startedAt) >= _options.StartupDeadline)
+                {
+                    throw StartTimeout(state);
+                }
+
+                return blocked;
+            });
             progress.Stage = "startup window check";
             AwaitNoStartupBlocker(state, identity.Pid, startedAt, progress);
             RequireStillLaunching(state);
@@ -379,11 +393,26 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
         HandleLease Lease,
         ISpawnedEtabsProcess Process);
 
+    private TimeSpan RequireStartupTimeBeforeSpawning(long startedAt)
+    {
+        var remaining = _options.StartupDeadline - _clock.ElapsedSince(startedAt);
+        if (remaining <= TimeSpan.Zero)
+        {
+            throw new EtabsLaunchException(
+                EtabsLaunchErrorCodes.StartTimeout,
+                "The ETABS startup deadline expired before Process.Start. This attempt created no process.");
+        }
+
+        return remaining;
+    }
+
     private StartedProcess StartProcess(
         EtabsLaunchState state,
         string executablePath,
         long startedAt)
     {
+        // The supervisor may have been armed with very little time left.
+        _ = RequireStartupTimeBeforeSpawning(startedAt);
         state.MarkWorkerStarted();
         var worker = Task.Run(() => StartWorker(state, executablePath));
         var remaining = _options.StartupDeadline - _clock.ElapsedSince(startedAt);
@@ -665,7 +694,7 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
             var blocked = StartBlocked(evidence);
             return new EtabsLaunchException(blocked.Code, StripCode(blocked))
             {
-                Cleanup = cleanup ?? EtabsLaunchState.Succeeded(null, forced: false, recordRetained: false)
+                Cleanup = cleanup
             };
         }
 
@@ -675,7 +704,7 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
             $"{_options.StartupDeadline.TotalSeconds:0.###}s of starting; the process this " +
             "attempt created was ended and nothing else was touched. Retry.")
         {
-            Cleanup = cleanup ?? EtabsLaunchState.Succeeded(null, forced: false, recordRetained: false)
+            Cleanup = cleanup
         };
     }
 
@@ -1045,9 +1074,12 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
         return guard;
     }
 
-    private void RequireWindowsSuppressed(IManagedEtabsWindowGuard guard, string stage)
+    private void RequireWindowsSuppressed(
+        IManagedEtabsWindowGuard guard,
+        string stage,
+        Func<bool> pauseForStartupBlocker)
     {
-        var confirmation = guard.ConfirmSuppressedAndCloseConsentInterval();
+        var confirmation = guard.ConfirmSuppressedAndCloseConsentInterval(pauseForStartupBlocker);
         if (!confirmation.Confirmed)
         {
             throw new EtabsLaunchException(
@@ -1166,7 +1198,7 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
     /// raw exit requested first when an object exists, the record cleared after a confirmed
     /// exit and otherwise retained.
     /// </summary>
-    private ManagedEtabsShutdownResult CleanUpFailedStart(
+    private ManagedEtabsShutdownResult? CleanUpFailedStart(
         EtabsLaunchState state,
         IEtabsRawApi? rawApi,
         bool timedOut)
@@ -1175,8 +1207,12 @@ public sealed class ManagedEtabsLauncher : IManagedEtabsLauncher
         var graceful = applicationExitReturnCode == 0
             ? _options.GracefulCleanupWait
             : TimeSpan.Zero;
-        var result = state.TerminateLaunch(_options.TerminatorExitTimeout, graceful, timedOut)
-            ?? EtabsLaunchState.Succeeded(null, forced: false, recordRetained: false);
+        var result = state.TerminateLaunch(_options.TerminatorExitTimeout, graceful, timedOut);
+        if (result is null)
+        {
+            return null;
+        }
+
         var reported = result with
         {
             Data = result.Data with { ApplicationExitReturnCode = applicationExitReturnCode }

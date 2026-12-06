@@ -388,6 +388,7 @@ internal sealed class FakeWindowGuardFactory : IManagedEtabsWindowGuardFactory
     public List<FakeWindowGuard> Activated { get; } = [];
 
     public nint[] StillVisible { get; set; } = [];
+    public IManagedEtabsClock Clock { get; set; } = SystemManagedEtabsClock.Instance;
 
     /// <summary>Lets a test hook the guard it is about to be handed.</summary>
     public Action<FakeWindowGuard>? OnActivated { get; set; }
@@ -395,14 +396,14 @@ internal sealed class FakeWindowGuardFactory : IManagedEtabsWindowGuardFactory
     public IManagedEtabsWindowGuard Activate(IOwnedEtabsProcess ownedProcess)
     {
         Events.Add("window-guard-activate");
-        var guard = new FakeWindowGuard(ownedProcess, Events) { StillVisible = StillVisible };
+        var guard = new FakeWindowGuard(ownedProcess, Events, Clock) { StillVisible = StillVisible };
         OnActivated?.Invoke(guard);
         Activated.Add(guard);
         return guard;
     }
 }
 
-internal sealed class FakeWindowGuard(IOwnedEtabsProcess owned, List<string> events)
+internal sealed class FakeWindowGuard(IOwnedEtabsProcess owned, List<string> events, IManagedEtabsClock clock)
     : IManagedEtabsWindowGuard
 {
     public IOwnedEtabsProcess Owned { get; } = owned;
@@ -439,8 +440,14 @@ internal sealed class FakeWindowGuard(IOwnedEtabsProcess owned, List<string> eve
         State = ManagedEtabsVisibilityState.UserVisible;
     }
 
-    public ManagedEtabsWindowConfirmation ConfirmSuppressedAndCloseConsentInterval()
+    public ManagedEtabsWindowConfirmation ConfirmSuppressedAndCloseConsentInterval(
+        Func<bool>? pauseForStartupBlocker = null)
     {
+        while (pauseForStartupBlocker?.Invoke() == true)
+        {
+            clock.Wait(ManagedEtabsWindowPolicy.Default.PollInterval);
+        }
+
         var confirmation = ConfirmSuppressed();
         if (confirmation.Confirmed)
         {
@@ -677,6 +684,7 @@ internal sealed class LauncherRig
         Records = new MemoryRecordStore(Events);
         Census.Events = Events;
         Guards.Events = Events;
+        Guards.Clock = clock ?? Clock;
         Launcher = new ManagedEtabsLauncher(
             inspectorFactory?.Invoke(Census) ?? Census,
             resolver ?? new FakeResolver(Kit.Identity.ExecutablePath),

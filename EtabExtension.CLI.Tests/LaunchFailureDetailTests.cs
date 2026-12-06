@@ -238,6 +238,37 @@ public sealed class LaunchFailureDetailTests
         Assert.True((bool)cases[3].Detail["recordRetained"]!, cases[3].Detail.ToJsonString());
     }
 
+    // Model the state visible immediately after the terminator wins the lifecycle CAS,
+    // before it publishes launch-phase ownership or finishes cleaning up the handle.
+    [Fact]
+    public void AnAbortBeforeTerminationPublishesCleanupNeverClaimsTheProcessExited()
+    {
+        var rig = new LauncherRig(new ManagedEtabsLauncherOptions
+        {
+            ForcedExitTimeout = TimeSpan.FromMilliseconds(25),
+        });
+        var state = rig.NewState();
+        var transitionWon = false;
+        rig.Api.OnVisible = () =>
+        {
+            transitionWon = state.TryTransition(LaunchLifecycle.Launching, LaunchLifecycle.Terminating);
+        };
+
+        var error = Assert.Throws<EtabsLaunchException>(() => rig.Launcher.Launch(state));
+
+        Assert.True(transitionWon, "the fake must stop the launch while its probe is in flight");
+        Assert.Equal(EtabsLaunchErrorCodes.LaunchAborted, error.Code);
+        Assert.False(rig.Process.HasExited);
+        Assert.NotNull(rig.Records.Record);
+        Assert.Equal(0, rig.Api.HideCalls);
+
+        var (_, rawDetail) = LaunchFailureFinalizer.SplitDetail(error.Message);
+        var detail = Assert.IsType<JsonObject>(rawDetail);
+        Assert.Equal("created", (string?)detail["processCreated"]);
+        Assert.False((bool)detail["ownedExitConfirmed"]!, detail.ToJsonString());
+        Assert.True((bool)detail["recordRetained"]!, detail.ToJsonString());
+    }
+
     // Sol r1 F3, four cases asserted, each with a CONFIRMED exit so the fact comes from the record
     // alone. Mutations caught: a null Read() taken as absence (cases 1, 3), and a Clear() assumed
     // to have succeeded (cases 2, 4: the launch state's and the shutdown machine's clears).

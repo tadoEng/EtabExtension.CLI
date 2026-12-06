@@ -406,7 +406,12 @@ public interface IManagedEtabsWindowGuard : IDisposable
     /// same instant, and there is deliberately no public way to make that transition on its
     /// own.</para>
     /// </summary>
-    ManagedEtabsWindowConfirmation ConfirmSuppressedAndCloseConsentInterval();
+    /// <param name="pauseForStartupBlocker">
+    /// Optional launcher check before each poll, outside the census lock. Time while it
+    /// reports a graced blocker is excluded from the ordinary suppression deadline.
+    /// </param>
+    ManagedEtabsWindowConfirmation ConfirmSuppressedAndCloseConsentInterval(
+        Func<bool>? pauseForStartupBlocker = null);
 
     /// <summary>
     /// The explicit-reveal gate: observes until the exact-owned census reports at least one
@@ -804,11 +809,13 @@ public sealed class ManagedEtabsWindowGuard : IManagedEtabsWindowGuard
         "an owned ETABS top-level window is still materially on screen");
 
     /// <inheritdoc />
-    public ManagedEtabsWindowConfirmation ConfirmSuppressedAndCloseConsentInterval() => Confirm(
+    public ManagedEtabsWindowConfirmation ConfirmSuppressedAndCloseConsentInterval(
+        Func<bool>? pauseForStartupBlocker = null) => Confirm(
         wantVisible: false,
         closeConsentInterval: true,
         ManagedEtabsWindowErrorCodes.SuppressionNotConfirmed,
-        "an owned ETABS top-level window is still materially on screen");
+        "an owned ETABS top-level window is still materially on screen",
+        pauseForStartupBlocker);
 
     /// <inheritdoc />
     public ManagedEtabsWindowConfirmation ConfirmRevealed() => Confirm(
@@ -835,10 +842,13 @@ public sealed class ManagedEtabsWindowGuard : IManagedEtabsWindowGuard
         bool wantVisible,
         bool closeConsentInterval,
         string errorCode,
-        string summary)
+        string summary,
+        Func<bool>? pauseForStartupBlocker = null)
     {
         var started = _policy.Clock.Timestamp;
         var observations = 0;
+        long? pauseStarted = null;
+        var paused = TimeSpan.Zero;
         while (true)
         {
             if (_owned.HasExited)
@@ -853,6 +863,20 @@ public sealed class ManagedEtabsWindowGuard : IManagedEtabsWindowGuard
                         ManagedEtabsWindowErrorCodes.OwnedProcessGone,
                         $"ownedPid={_owned.Identity.Pid}",
                         "the owned ETABS process exited before its window state could be confirmed")));
+            }
+
+            // Let a typed launch failure reach the launcher, outside the window census catch.
+            if (pauseForStartupBlocker?.Invoke() == true)
+            {
+                pauseStarted ??= _policy.Clock.Timestamp;
+                _policy.Clock.Wait(_policy.PollInterval);
+                continue;
+            }
+
+            if (pauseStarted is { } pause)
+            {
+                paused += _policy.Clock.ElapsedSince(pause);
+                pauseStarted = null;
             }
 
             List<nint> visible;
@@ -904,7 +928,7 @@ public sealed class ManagedEtabsWindowGuard : IManagedEtabsWindowGuard
                 return new(Confirmed: true, observations, waited, visible, Diagnostic: null);
             }
 
-            if (waited >= _policy.ConfirmationDeadline)
+            if (waited - paused >= _policy.ConfirmationDeadline)
             {
                 return new(
                     Confirmed: false,

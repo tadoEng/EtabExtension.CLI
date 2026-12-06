@@ -96,6 +96,124 @@ public sealed partial class LaunchStartupGraceTests
         Assert.Equal(0, rig.Api.ExitCount);
     }
 
+    // The real guard first sees an ordinary material window. A licence window then arrives
+    // during its poll. When it clears, another ordinary observation still has to pass.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALicenceWindowAppearingDuringNativeConfirmationUsesTheLaunchGrace(bool clears)
+    {
+        var rig = new LauncherRig();
+        var surface = new LateLicenceSurface(rig.Clock, clears);
+        rig.Windows.Dynamic = _ => surface.StartupWindows();
+        var launcher = new ManagedEtabsLauncher(
+            rig.Census,
+            new FakeResolver(Identity.ExecutablePath),
+            rig.Attach,
+            new FakeVersionProbe(),
+            rig.Diagnostics,
+            surface,
+            rig.Clock,
+            rig.Spawner,
+            rig.Windows,
+            new ManagedEtabsLauncherOptions());
+
+        var failure = Record.Exception(() => launcher.Launch(rig.NewState()));
+
+        Assert.Equal(1, rig.Api.CompletedHides);
+        Assert.Equal(1, rig.Api.HideCalls);
+        Assert.Equal(1, rig.Attach.AttachCalls);
+        Assert.Equal(TimeSpan.Zero, surface.FirstNativePoll);
+        var firstSeen = Assert.IsType<TimeSpan>(surface.FirstLicencePoll);
+        Assert.Equal(ManagedEtabsWindowPolicy.Default.PollInterval, firstSeen);
+        var guard = Assert.IsType<ManagedEtabsWindowGuard>(surface.Guard);
+
+        if (clears)
+        {
+            Assert.Null(failure);
+            Assert.Equal(ManagedEtabsVisibilityState.BackgroundHidden, guard.State);
+            Assert.Equal(3, surface.NativePolls);
+            Assert.Equal(0, rig.Process.KillCount);
+            Assert.True(rig.Clock.Elapsed - firstSeen > ManagedEtabsWindowPolicy.Default.ConfirmationDeadline);
+            Assert.True(rig.Clock.Elapsed - firstSeen < Grace);
+        }
+        else
+        {
+            var error = Assert.IsType<EtabsLaunchException>(failure);
+            Assert.Equal(EtabsLaunchErrorCodes.StartBlocked, error.Code);
+            Assert.InRange(rig.Clock.Elapsed - firstSeen, Grace, Grace + ManagedEtabsWindowPolicy.Default.PollInterval);
+            var detail = DetailOf(error.Message);
+            Assert.Equal(LaunchFailureFinalizer.ReasonLicenceSignIn, (string?)detail["reason"]);
+            Assert.False((bool)detail["dismissed"]!);
+            Assert.Equal(1, surface.NativePolls);
+            Assert.Equal(1, rig.Process.KillCount);
+        }
+    }
+
+    private sealed class LateLicenceSurface(FakeClock clock, bool clears)
+        : IManagedEtabsWindowGuardFactory, ITopLevelWindows, IVirtualDesktop
+    {
+        private static readonly TimeSpan NativePoll = ManagedEtabsWindowPolicy.Default.PollInterval;
+        private static readonly TimeSpan LicenceDuration =
+            ManagedEtabsWindowPolicy.Default.ConfirmationDeadline + TimeSpan.FromSeconds(1);
+        private static readonly WindowBounds Window = new(10, 10, 120, 90);
+
+        public TimeSpan? FirstNativePoll { get; private set; }
+        public TimeSpan? FirstLicencePoll { get; private set; }
+        public int NativePolls { get; private set; }
+        public ManagedEtabsWindowGuard? Guard { get; private set; }
+        public WindowBounds Bounds => new(0, 0, 800, 600);
+
+        public IManagedEtabsWindowGuard Activate(IOwnedEtabsProcess ownedProcess)
+        {
+            var guard = new ManagedEtabsWindowGuard(
+                ownedProcess,
+                this,
+                new ManagedEtabsWindowPolicy(
+                    ManagedEtabsWindowPolicy.Default.ConfirmationDeadline,
+                    NativePoll,
+                    ManagedEtabsWindowPolicy.Default.BackstopSweepInterval,
+                    clock),
+                monitor: null,
+                desktop: this);
+            Guard = guard;
+            return guard;
+        }
+
+        public IReadOnlyList<StartupWindow> StartupWindows()
+        {
+            if (!LicenceIsUp())
+            {
+                return [];
+            }
+
+            FirstLicencePoll ??= clock.Elapsed;
+            return [Licence];
+        }
+
+        public IReadOnlyList<TopLevelWindow> Enumerate()
+        {
+            NativePolls++;
+            FirstNativePoll ??= clock.Elapsed;
+            if (LicenceIsUp())
+            {
+                return [new(Licence.Handle, Identity.Pid, true, Window)];
+            }
+
+            if (clock.Elapsed < FirstNativePoll.Value + LicenceDuration + NativePoll * 2)
+            {
+                return [new(Main.Handle, Identity.Pid, true, Window)];
+            }
+
+            return [];
+        }
+
+        private bool LicenceIsUp() =>
+            FirstNativePoll is { } first
+            && clock.Elapsed >= first + NativePoll
+            && (!clears || clock.Elapsed < first + NativePoll + LicenceDuration);
+    }
+
     // T9. Mutations caught: an endless grace (no START_BLOCKED), the licenceSignIn reason
     // dropped, and an auto-dismiss (the window would be gone, or a dismiss counted).
     [Fact]

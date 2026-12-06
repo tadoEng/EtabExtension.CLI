@@ -182,6 +182,43 @@ public sealed class LaunchReadinessProbeTests
         Assert.Null(rig.Records.Record);
     }
 
+    // R3: consuming the whole startup budget in preflight must not queue Process.Start.
+    // The unrelated record fact is reported without clearing or interpreting that record.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADeadlineConsumedInPreflightNeverStartsAProcess(bool hasUnreadableRecord)
+    {
+        var options = new ManagedEtabsLauncherOptions();
+        var clock = new FakeClock();
+        var resolver = new SlowResolver(clock, options.StartupDeadline);
+        var rig = new LauncherRig(options, clock, resolver: resolver);
+        rig.Records.Unreadable = hasUnreadableRecord;
+
+        var error = Assert.Throws<EtabsLaunchException>(() => rig.Launcher.Launch(rig.NewState()));
+
+        Assert.Equal(EtabsLaunchErrorCodes.StartTimeout, error.Code);
+        Assert.Equal(options.StartupDeadline, clock.Elapsed);
+        Assert.Equal(0, rig.Spawner.StartCount);
+        Assert.Equal(0, rig.Attach.AttachCalls);
+        Assert.Equal(0, rig.Process.KillCount);
+        Assert.Equal(0, rig.Records.ClearCount);
+        var (_, detail) = LaunchFailureFinalizer.SplitDetail(error.Message);
+        Assert.NotNull(detail);
+        Assert.Equal("notCreated", (string?)detail["processCreated"]);
+        Assert.Null(detail["ownedPid"]);
+        Assert.Equal(hasUnreadableRecord, (bool)detail["recordRetained"]!);
+    }
+
+    private sealed class SlowResolver(FakeClock clock, TimeSpan delay) : IEtabsExecutableResolver
+    {
+        public string Resolve()
+        {
+            clock.Wait(delay);
+            return Kit.Identity.ExecutablePath;
+        }
+    }
+
     // T12. Mutation caught: ApplicationExit on an object that never passed the probe (R8).
     [Fact]
     public void AFailedStartWithNoUsableObjectNeverCallsApplicationExitAndKillsOnlyItsOwnHandle()
