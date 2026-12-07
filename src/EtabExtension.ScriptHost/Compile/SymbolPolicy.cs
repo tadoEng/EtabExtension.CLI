@@ -134,7 +134,6 @@ public static class SymbolPolicy
     [
         ("cSapModel.InitializeNewModel", DenyFamily.EtabsFile),
         ("cSapModel.SetModelIsLocked", DenyFamily.EtabsModelLock),
-        ("cSapModel.SetPresentUnits", DenyFamily.EtabsUnits),
         ("cSapModel.SetPresentUnits_2", DenyFamily.EtabsUnits),
         ("cAnalyze.RunAnalysis", DenyFamily.EtabsAnalysisRun),
         ("cAnalyze.CreateAnalysisModel", DenyFamily.EtabsAnalysisRun),
@@ -148,7 +147,7 @@ public static class SymbolPolicy
         ("cDatabaseTables.ShowTablesInExcel", DenyFamily.EtabsExternalExecution),
         ("cPropFrame.ImportProp", DenyFamily.EtabsFile),
     ];
-    public const int DeniedEtabsMembersCount = 15;
+    public const int DeniedEtabsMembersCount = 14;
 
     /// <summary>The ETABS deny families of the generated manifest (7).</summary>
     public static readonly DenyFamily[] EtabsManifestFamilies =
@@ -167,7 +166,7 @@ public static class SymbolPolicy
 
     /// <summary>API families that can never be in a request's <c>writeFamilies</c> (bad request).</summary>
     public static readonly ApiFamily[] NeverWritable =
-        [ApiFamily.Analysis, ApiFamily.Design, ApiFamily.Application, ApiFamily.Results];
+        [ApiFamily.Analysis, ApiFamily.Design, ApiFamily.Results];
 
     /// <summary>The host's own COM surface (§6): the ONLY members the run pipeline (CM-1c) may dispatch.</summary>
     public static readonly string[] HostComMembers =

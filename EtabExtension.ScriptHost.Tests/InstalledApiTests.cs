@@ -17,7 +17,7 @@ public sealed class InstalledApiTests
     /// <summary>
     /// T20 [REAL-DLL]: a fresh generation of the deny manifest is byte-equal to the committed file; the DLL has
     /// 202 types = 143 interfaces + 58 enums + 1 class, all 143 interfaces mapped, the 15 denied types and the
-    /// 15 denied members exist; EVERY reviewed member-policy row names a real member whose return kind fits its
+    /// 14 denied members exist; EVERY reviewed member-policy row names a real member whose return kind fits its
     /// class; rows counted. Absent DLL = SKIPPED, which is NOT passed.
     /// Mutation it catches: a deny or policy row naming nothing real; an unmapped interface; a void member
     /// classed csiStatus.
@@ -50,11 +50,11 @@ public sealed class InstalledApiTests
             return meta.Type(m.Member[..dot]) is { } t && !t.GetMembers(m.Member[(dot + 1)..]).IsEmpty;
         });
         Assert.Equal(15, deniedTypes);
-        Assert.Equal(15, deniedMembers);
+        Assert.Equal(14, deniedMembers);
 
         var problems = PolicyGenerator.CheckMemberPolicy(InstalledDll, MemberPolicy.Committed);
         Assert.Empty(problems);
-        Assert.Equal(134, MemberPolicy.Committed.RowCount); // includes 12 additional reviewed reads
+        Assert.Equal(154, MemberPolicy.Committed.RowCount); // 26 additions minus 6 creation/deletion rows
 
         // the generator's own guard: a void member classed csiStatus and a row naming nothing are reported
         var broken = MemberPolicy.FromRows(

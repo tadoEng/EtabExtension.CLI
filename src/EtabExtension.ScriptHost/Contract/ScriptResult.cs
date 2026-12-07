@@ -30,10 +30,10 @@ public enum UncertainReason
     HostFailure,
 }
 
-/// <summary><c>scripthost.result.v1</c> (CM-1 card §5, FROZEN at r2). Written once, temp + rename.</summary>
+/// <summary><c>scripthost.result.v2</c> (additive per-family write outcomes). Written once, temp + rename.</summary>
 public sealed record ScriptResult
 {
-    public const string SchemaId = "scripthost.result.v1";
+    public const string SchemaId = "scripthost.result.v2";
 
     public required string Schema { get; init; }
     public required string RunId { get; init; }
@@ -77,6 +77,7 @@ public sealed record Observed
     public required TraceInfo Trace { get; init; }
     public required IReadOnlyList<ReturnCodeLine> ReturnCodes { get; init; }
     public required IReadOnlyList<TableEdit> TableEdits { get; init; }
+    public required IReadOnlyList<FamilyWriteCounts> FamiliesWritten { get; init; }
 
     /// <summary>The observed block of a run that never attached: no host fact exists.</summary>
     public static Observed NotAttached { get; } = new()
@@ -94,6 +95,7 @@ public sealed record Observed
         Trace = new TraceInfo(0, true, false),
         ReturnCodes = [],
         TableEdits = [],
+        FamiliesWritten = [],
     };
 }
 
@@ -112,6 +114,9 @@ public sealed record TraceInfo(int Receipts, bool Complete, bool Truncated);
 public sealed record ReturnCodeLine(string Member, int Code, int Count, int FirstLine);
 
 public sealed record TableEdit(string Key, int FieldCount, bool Applied, bool ReadBackObserved);
+
+/// <summary>Entered writes only: zero-status/normal completions succeed; nonzero statuses fail; thrown/pending calls are uncertain.</summary>
+public sealed record FamilyWriteCounts(ApiFamily Family, int Successful, int Failed, int Uncertain);
 
 public sealed record Claimed(IReadOnlyList<ClaimItem> Claims, ExpectOutcome Expect);
 

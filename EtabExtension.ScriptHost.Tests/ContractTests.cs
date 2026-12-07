@@ -39,7 +39,7 @@ public sealed class ContractTests
         var resultObjects = AssertEveryObjectRefusesAnUnknownField<ScriptResult>(resultJson);
         Assert.Equal(5, requestObjects); // root, target, units, expect[0], limits
         Assert.Equal(6, checkObjects); // root, diagnostics[0], denied[0], members[0], members[1], timing
-        Assert.Equal(21, resultObjects); // root + every nested record of the fully populated sample
+        Assert.Equal(22, resultObjects); // root + every nested record of the fully populated sample
 
         // ---- the 9 required check fields are pinned ----
         string[] required = ["schema", "runId", "hostBuildId", "scriptDigest", "passed", "diagnostics", "denied", "members", "timing"];
@@ -187,6 +187,7 @@ public sealed class ContractTests
             Trace = new TraceInfo(2, true, false),
             ReturnCodes = [new ReturnCodeLine("cFrameObj.GetNameList", 0, 1, 1)],
             TableEdits = [new TableEdit("Story Definitions", 2, false, false)],
+            FamiliesWritten = [new FamilyWriteCounts(ApiFamily.FrameObject, 2, 1, 1)],
         },
         Claimed = new Claimed([new ClaimItem("stories", "3")], new ExpectOutcome(0, [new ClaimItem("stories", "2")])),
         TimedOut = false,

@@ -216,7 +216,7 @@ public sealed partial class BuildScriptTests(PublishedHost published) : IClassFi
             ["build-id"] = PublishedHost.BuildId,
             ["sha256"] = BuildScript.Sha256Hex(Path.Combine(published.OutputDir, "ScriptHost.exe")),
             ["files-sha256"] = BuildScript.Sha256Hex(published.ManifestPath),
-            ["contract"] = "scripthost.v1",
+            ["contract"] = "scripthost.v2",
             ["denied-manifest-sha256"] = root.GetProperty("deniedManifestSha256").GetString()!,
             ["member-policy-sha256"] = root.GetProperty("memberPolicySha256").GetString()!,
             ["table-policy-sha256"] = root.GetProperty("tablePolicySha256").GetString()!,

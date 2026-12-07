@@ -12,7 +12,7 @@ ETABS; live certification is the lead's (card §9, A4 / A5).
 | --- | --- |
 | `ScriptHost version` | writes the build id and the policy counts and hashes as one JSON line |
 | `ScriptHost check --request <file>` | validates the request; compiles with the closed reference set; walks the resolved symbols; writes a closed `scripthost.check.v1` document to the request's `resultPath` (card amendment CM1-A1.1) |
-| `ScriptHost run --request <file>` | §6 steps 1-14: validate; compile, walk and instrument (any refusal is `compileFailed`, nothing attached); probe the target; attach; check the model file, a dialog and the units; run; restore; classify; writes one `scripthost.result.v1` file (exit 0) |
+| `ScriptHost run --request <file>` | §6 steps 1-14: validate; compile, walk and instrument (any refusal is `compileFailed`, nothing attached); probe the target; attach; check the model file, a dialog and the units; run; restore; classify; writes one `scripthost.result.v2` file (exit 0) |
 
 Any other command line is a usage error (exit 64).
 
@@ -34,14 +34,27 @@ Exit codes:
 
 | File | Contents | Made by |
 | --- | --- | --- |
-| `denied-members.v23.json` | 7 ETABS deny families, 254 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 134 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
+| `denied-members.v23.json` | 7 ETABS deny families, 253 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
+| `member-policy.v23.json` | 154 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
 | `table-policy.v23.json` | 8 table keys, 54 fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
 `cPropMaterial.GetTypeOAPI`) document only an `Int32` return, without zero-is-success semantics.
 Their return class is `data`; the other eight explicitly document a CSI status.
+
+The additional 26 build and read-back rows were reviewed by exact Cardex page title. They add
+9 writes and 17 reads: areaObject (5), frameObject (3), frameSection (4), pointObject (2), grid (3),
+label (3), loadPattern (3), and application (3). Counts return data; the other new methods explicitly
+document zero-success status returns. New navigation properties return data.
+
+All writes use the interface's existing family; no family was added. The application family now accepts
+write intent for the reviewed SetPresentUnits row. SetPresentUnits_2 remains host-only, as do model file,
+lock, lifecycle and analysis operations. Existing load-code reads are reused. No table policy changed.
+
+Six creation/deletion rows are excluded: `cLoadPatterns.Add`, `cLoadPatterns.Delete`,
+`cCaseModalEigen.SetCase`, `cCaseStaticLinear.SetCase`, `cCombo.Add`, and `cLoadCases.Delete`.
+Matching write intent does not admit them. The reviewed policy now contains 154 rows.
 
 Every count is pinned by `PolicyCountsTests`. The installed-API test (`InstalledApiTests`) regenerates the
 manifest and checks every row against the real DLL. That test is SKIPPED (which is not passed) when the
@@ -89,6 +102,25 @@ Refusals, all before attach:
   `trace.truncated` is set, and the same latch applies.
 
 The mutation runs are in `docs/cm1b-mutation-ledger.md`.
+
+## Result contract v2
+
+The advertised contract is now `scripthost.v2` and run results use `scripthost.result.v2`.
+Request and check schemas remain v1. The result change is additive; the version bump lets consumers with
+closed v1 deserializers reject the new shape explicitly.
+
+`observed.familiesWritten` contains one entry for each family with an entered script write, sorted in
+API-family enum order. Each entry has `family`, `successful`, `failed` and `uncertain` counts:
+
+- Successful: normal completion, with status zero for a CSI-status member.
+- Failed: a CSI-status member completed with a nonzero status.
+- Uncertain: threw, has no completion at closure, or has no required status.
+
+Reads, declared-but-unused intent, refused calls and the host's own unit setup/restore are excluded.
+A family with only failures or uncertain calls is still listed with zero successes. A run that never
+attached or only read has an empty array. Counts come from the receipt snapshot under the terminal run
+lock; late completions cannot increase success. Successful table calls report call outcomes, not proof
+of applied or read-back values; the existing table-edit facts retain those meanings.
 
 ## Run pipeline (CM-1c, card §6)
 
