@@ -31,8 +31,8 @@ public sealed class PolicyCountsTests
             EffectClasses: 8,
             ReturnClasses: 3,
             MemberPolicyRows: 163, // 154 + 10 reviewed rows - 1 previously unwritable analysis setter
-            TableKeys: 8,          // pinned at CM-1a acceptance
-            TableFields: 45);      // 54 minus 9 row-identity fields
+            TableKeys: 9,          // 8 existing keys + ASCE7-16 response spectrum
+            TableFields: 52);      // 45 existing fields + 7 reviewed ASCE7-16 inputs
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);
