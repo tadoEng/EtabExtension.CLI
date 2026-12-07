@@ -30,7 +30,7 @@ public sealed class PolicyCountsTests
             HostComMembers: 7,
             EffectClasses: 8,
             ReturnClasses: 3,
-            MemberPolicyRows: 122, // pinned at CM-1a acceptance (reviewed rows)
+            MemberPolicyRows: 134, // 122 reviewed rows + 12 Cardex-reviewed read-only members
             TableKeys: 8,          // pinned at CM-1a acceptance
             TableFields: 54);      // pinned at CM-1a acceptance
 

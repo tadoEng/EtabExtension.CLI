@@ -35,8 +35,13 @@ Exit codes:
 | File | Contents | Made by |
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 254 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 122 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
+| `member-policy.v23.json` | 134 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
 | `table-policy.v23.json` | 8 table keys, 54 fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
+
+The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
+(`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
+`cPropMaterial.GetTypeOAPI`) document only an `Int32` return, without zero-is-success semantics.
+Their return class is `data`; the other eight explicitly document a CSI status.
 
 Every count is pinned by `PolicyCountsTests`. The installed-API test (`InstalledApiTests`) regenerates the
 manifest and checks every row against the real DLL. That test is SKIPPED (which is not passed) when the
