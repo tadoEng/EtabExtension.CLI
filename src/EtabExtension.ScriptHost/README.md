@@ -34,8 +34,8 @@ Exit codes:
 
 | File | Contents | Made by |
 | --- | --- | --- |
-| `denied-members.v23.json` | 7 ETABS deny families, 253 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 154 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
+| `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
+| `member-policy.v23.json` | 163 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
 | `table-policy.v23.json` | 8 table keys, 54 fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
@@ -48,17 +48,55 @@ The additional 26 build and read-back rows were reviewed by exact Cardex page ti
 label (3), loadPattern (3), and application (3). Counts return data; the other new methods explicitly
 document zero-success status returns. New navigation properties return data.
 
-All writes use the interface's existing family; no family was added. The application family now accepts
+Those 26 build-member additions use their interfaces' existing families. The application family accepts
 write intent for the reviewed SetPresentUnits row. SetPresentUnits_2 remains host-only, as do model file,
-lock, lifecycle and analysis operations. Existing load-code reads are reused. No table policy changed.
+lifecycle and unreviewed analysis operations. Existing load-code reads are reused. No table policy changed.
 
 Six creation/deletion rows are excluded: `cLoadPatterns.Add`, `cLoadPatterns.Delete`,
 `cCaseModalEigen.SetCase`, `cCaseStaticLinear.SetCase`, `cCombo.Add`, and `cLoadCases.Delete`.
-Matching write intent does not admit them. The reviewed policy now contains 154 rows.
+Matching write intent does not admit them. That exclusion reduced the policy to 154 rows before check-analysis support.
 
 Every count is pinned by `PolicyCountsTests`. The installed-API test (`InstalledApiTests`) regenerates the
 manifest and checks every row against the real DLL. That test is SKIPPED (which is not passed) when the
 DLL is absent; set `SCRIPTHOST_ETABS_API_DLL` to point at another copy.
+
+Check-analysis support adds 10 rows and removes the previously unwritable `cAnalyze.SetActiveDOF`
+row, giving **154 -> 163 rows**. The existing linear-static `GetLoads` / `SetLoads` rows are reused.
+`analysis` is now a writable family for `cAnalyze.RunAnalysis` and `cSapModel.SetModelIsLocked`.
+The latter has an exact member-family override; all other `cSapModel` members keep `application`.
+The walker, instrumentation, metadata validation and write receipts share that ownership rule.
+`RunAnalysis` keeps effect `analysis`, with one exact reviewed callable exception to the normal
+`modelData` rule. Other analysis effects remain refused. The historical `etabsModelLock` deny-family
+name remains in the contract and generated manifest (now empty); it has no active offender.
+
+The new `results` reads are `BaseReact`, `Setup` and the two output-selection methods
+`DeselectAllCasesAndCombosForOutput` / `SetCaseSelectedForOutput`; `cSapModel.Results` is application
+navigation. Output selection changes the result query's selection, rather than model definitions,
+so these methods are reviewed as `modelData` / `read`, with documented CSI status returns.
+They require no write intent and do not enter `familiesWritten`; `results` remains never writable.
+`GetModelIsLocked` is an application `modelData` / `read` with return class `data` (Boolean).
+
+Response-spectrum `GetLoads` / `SetLoads` use the existing `loadCase` family. Their exact Cardex pages
+only document `Int32`, so return class is `data`; no zero-is-success meaning is inferred. The static-linear
+counterparts explicitly document zero-success status and remain `csiStatus`. Use the setters on existing
+cases: read the load arrays, change only the scale factors and write the other entries back unchanged.
+The typed setters replace whole load arrays; admission does not compare arguments or establish that
+only factors changed. No case creation or deletion is admitted. No table policy changed; the ASCE 7-16
+response-spectrum function table awaits verified live table and field keys.
+
+`RunAnalysis` makes **ETABS save the model at its current path**. This is ETABS behaviour, not a
+ScriptHost file write. A model path must already exist; script file-save operations remain refused.
+The host does not create a scratch copy for this call.
+
+There is no separate per-call deadline. `limits.wallClockSec` defaults to **300 seconds**, accepts
+1 through 600 seconds and covers attach, script execution (including the entire synchronous
+`RunAnalysis`) and final host checks. An analysis of around one minute fits the default budget,
+provided the other work also completes within it. The watcher checks every 250 ms and on completion;
+a visible dialog can end the wait sooner. On expiry it closes the run and returns `uncertain / timeout`,
+leaving an entered incomplete write uncertain in `familiesWritten`. It abandons the STA without
+interrupting a dispatched COM call; ETABS may still finish and save. Late completions cannot change
+the frozen result and later script calls are refused. Deadline code is unchanged; this is code review
+and fake-API coverage, not a live duration or dialog certification.
 
 A member without a reviewed row is refused as `etabsUnclassified`. A row without an access or a return
 class is refused the same way.

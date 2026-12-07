@@ -22,7 +22,7 @@ public sealed class PolicyCountsTests
             AllowedHostTypes: 4,
             DeniedSyntax: 12,
             DeniedEtabsTypes: 15,
-            DeniedEtabsMembers: 14,
+            DeniedEtabsMembers: 12,
             DenyFamilies: 19,
             TableGuardReasons: 3,
             ApiFamilies: 26,
@@ -30,7 +30,7 @@ public sealed class PolicyCountsTests
             HostComMembers: 7,
             EffectClasses: 8,
             ReturnClasses: 3,
-            MemberPolicyRows: 154, // 134 + 26 reviewed additions - 6 creation/deletion rows
+            MemberPolicyRows: 163, // 154 + 10 reviewed rows - 1 previously unwritable analysis setter
             TableKeys: 8,          // pinned at CM-1a acceptance
             TableFields: 54);      // pinned at CM-1a acceptance
 
@@ -63,14 +63,14 @@ public sealed class PolicyCountsTests
         Assert.Equal(26, ApiFamilies.Table.Select(r => r.Family).Distinct().Count());
         Assert.Equal(ApiFamilies.Table.Sum(r => r.Interfaces.Length), ApiFamilies.InterfaceCount);
 
-        // Every committed member-policy row is callable as written: modelData, an access and a return class,
+        // Every committed member-policy row is callable as written: a reviewed effect, an access and a return class,
         // and its family is the interface's family.
         Assert.All(MemberPolicy.Committed.Rows, r =>
         {
-            Assert.Equal(EffectClass.ModelData, r.Effect);
+            Assert.True(MemberPolicy.IsCallableEffect(r), r.Member);
             Assert.NotNull(r.Access);
             Assert.NotNull(r.Returns);
-            Assert.Equal(ApiFamilies.Of(r.Member[..r.Member.IndexOf('.', StringComparison.Ordinal)]), r.Family);
+            Assert.Equal(ApiFamilies.OfMember(r.Member), r.Family);
         });
 
         // Examined: 17 pinned numbers + 16 constant/table pairs.

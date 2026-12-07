@@ -67,7 +67,7 @@ public enum ApiFamily
     Application,
 }
 
-/// <summary>The closed list of documented effects of a member (CM1-L1); ONLY <see cref="ModelData"/> is callable.</summary>
+/// <summary>The closed list of documented effects of a member (CM1-L1); callable effects are reviewed by <see cref="MemberPolicy.IsCallableEffect"/>.</summary>
 public enum EffectClass
 {
     ModelData,

@@ -113,7 +113,7 @@ public static partial class PolicyGenerator
     /// Every problem of a reviewed policy against the real DLL: a row naming nothing real, a family that disagrees
     /// with <see cref="ApiFamilies"/>, a return class incompatible with the member's return kind
     /// (csiStatus needs an <c>int</c> method, void a <c>void</c> method, data a property or a non-void method),
-    /// a denied member with a row, a missing access or return class, or a non-modelData row.
+    /// a denied member with a row, a missing access or return class, or an unreviewed effect.
     /// </summary>
     public static IReadOnlyList<string> CheckMemberPolicy(string dll, MemberPolicy policy)
     {
@@ -129,10 +129,10 @@ public static partial class PolicyGenerator
                 problems.Add($"{row.Member}: no such member");
                 continue;
             }
-            if (ApiFamilies.Of(t.Name) != row.Family) problems.Add($"{row.Member}: family {row.Family} != table {ApiFamilies.Of(t.Name)}");
+            if (ApiFamilies.OfMember(row.Member) != row.Family) problems.Add($"{row.Member}: family {row.Family} != table {ApiFamilies.OfMember(row.Member)}");
             if (SymbolPolicy.DeniedEtabsTypeMap.ContainsKey(t.Name) || SymbolPolicy.DeniedEtabsMemberMap.ContainsKey(row.Member))
                 problems.Add($"{row.Member}: denied, must not have a callable row");
-            if (row.Effect != EffectClass.ModelData) problems.Add($"{row.Member}: effect {row.Effect} is not callable");
+            if (!MemberPolicy.IsCallableEffect(row)) problems.Add($"{row.Member}: effect {row.Effect} is not callable");
             if (row.Access is null) problems.Add($"{row.Member}: no access class");
             if (row.Returns is null)
             {
@@ -199,7 +199,7 @@ public static partial class PolicyGenerator
             var t = meta.Type(name[..dot]) ?? throw new InvalidDataException($"{name}: no such type");
             var sym = t.GetMembers(name[(dot + 1)..]).SingleOrDefault() ?? throw new InvalidDataException($"{name}: no such member");
             var flags = new List<string>();
-            var family = ApiFamilies.Of(t.Name);
+            var family = ApiFamilies.OfMember(name);
             if (family is null) flags.Add("unmapped interface");
             pages.TryGetValue(name, out var page);
             if (page.Id is null) flags.Add("no Cardex page");

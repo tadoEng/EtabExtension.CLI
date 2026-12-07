@@ -109,8 +109,8 @@ public static class CallRewriter
         {
             var key = Key(member);
             var row = members.Find(key);
-            var family = ApiFamilies.Of(member.ContainingType.Name);
-            if (row is not { Effect: EffectClass.ModelData, Access: { } access, Returns: { } returns } || family is null)
+            var family = ApiFamilies.OfMember(key);
+            if (row is not { Access: { } access, Returns: { } returns } || !MemberPolicy.IsCallableEffect(row) || family is null)
             {
                 refusals.Add(Refusal(UnsupportedShapeId, node, $"the ETABS member {key} has no callable policy row"));
                 continue;

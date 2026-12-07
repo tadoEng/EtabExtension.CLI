@@ -62,6 +62,7 @@ namespace ETABSv1
         cLoadCases LoadCases { get; }
         cCombo RespCombo { get; }
         cAnalyze Analyze { get; }
+        cAnalysisResults Results { get; }
         cDatabaseTables DatabaseTables { get; }
         cDesignConcrete DesignConcrete { get; }
         cDetailing Detailing { get; }
@@ -116,11 +117,35 @@ namespace ETABSv1
     {
         cCaseModalEigen ModalEigen { get; }
         cCaseStaticLinear StaticLinear { get; }
+        cCaseResponseSpectrum ResponseSpectrum { get; }
         int Delete(string Name);
     }
 
     public interface cCaseModalEigen { int SetCase(string Name); }
-    public interface cCaseStaticLinear { int SetCase(string Name); }
+    public interface cCaseStaticLinear
+    {
+        int SetCase(string Name);
+        int SetLoads(string Name, int NumberLoads, ref string[] LoadType, ref string[] LoadName, ref double[] SF);
+        int GetLoads(string Name, ref int NumberLoads, ref string[] LoadType, ref string[] LoadName, ref double[] SF);
+    }
+    public interface cCaseResponseSpectrum
+    {
+        int SetCase(string Name);
+        int SetLoads(string Name, int NumberLoads, ref string[] LoadName, ref string[] Func, ref double[] SF, ref string[] CSys, ref double[] Ang);
+        int GetLoads(string Name, ref int NumberLoads, ref string[] LoadName, ref string[] Func, ref double[] SF, ref string[] CSys, ref double[] Ang);
+    }
+    public interface cAnalysisResults
+    {
+        cAnalysisResultsSetup Setup { get; }
+        int BaseReact(ref int NumberResults, ref string[] LoadCase, ref string[] StepType, ref double[] StepNum,
+            ref double[] FX, ref double[] FY, ref double[] FZ, ref double[] MX, ref double[] ParamMy, ref double[] MZ,
+            ref double GX, ref double GY, ref double GZ);
+    }
+    public interface cAnalysisResultsSetup
+    {
+        int DeselectAllCasesAndCombosForOutput();
+        int SetCaseSelectedForOutput(string Name, bool Selected = true);
+    }
     public interface cCombo { int Add(string Name, int ComboType); }
     public enum eLoadPatternType { Dead = 1 }
 

@@ -6,7 +6,7 @@
     "sha256": "6a05fa1f58bbb66502bf1eda9a7ff70de3277d16d1e0abff59ee03d11998013b"
   },
   "familyCount": 7,
-  "memberCount": 253,
+  "memberCount": 251,
   "families": [
     {
       "family": "etabsFile",
@@ -272,22 +272,19 @@
     },
     {
       "family": "etabsAnalysisRun",
-      "count": 6,
+      "count": 5,
       "members": [
         "cAnalyze.CreateAnalysisModel",
         "cAnalyze.DeleteResults",
         "cAnalyze.MergeAnalysisResults",
         "cAnalyze.ModifyUndeformedGeometry",
-        "cAnalyze.ModifyUndeformedGeometryModeShape",
-        "cAnalyze.RunAnalysis"
+        "cAnalyze.ModifyUndeformedGeometryModeShape"
       ]
     },
     {
       "family": "etabsModelLock",
-      "count": 1,
-      "members": [
-        "cSapModel.SetModelIsLocked"
-      ]
+      "count": 0,
+      "members": []
     },
     {
       "family": "etabsUnits",

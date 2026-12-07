@@ -9,7 +9,7 @@ namespace EtabExtension.ScriptHost.Compile;
 
 /// <summary>
 /// One REVIEWED row per callable ETABSv1 member (CM1-L1, CM1-L4). The callable set IS the reviewed set:
-/// a member without a row, with an effect other than <see cref="EffectClass.ModelData"/>, or without an
+/// a member without a row, with an unreviewed effect, or without an
 /// access or return class is refused before attach. A status is never inferred from <c>Int32</c>.
 /// </summary>
 public sealed class MemberPolicy
@@ -33,6 +33,11 @@ public sealed class MemberPolicy
     public string Sha256 { get; }
 
     public IEnumerable<MemberPolicyRow> Rows => rows.Values;
+
+    /// <summary>Model data plus the exact reviewed check-analysis effect. Other analysis operations stay denied.</summary>
+    public static bool IsCallableEffect(MemberPolicyRow row) => row.Effect == EffectClass.ModelData
+        || row is { Member: "cAnalyze.RunAnalysis", Family: ApiFamily.Analysis,
+            Effect: EffectClass.Analysis, Access: MemberAccess.Write, Returns: ReturnClass.CsiStatus };
 
     public MemberPolicyRow? Find(string member) => rows.TryGetValue(member, out var r) ? r : null;
 

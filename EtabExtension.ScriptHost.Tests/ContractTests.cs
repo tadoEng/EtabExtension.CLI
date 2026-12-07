@@ -67,7 +67,7 @@ public sealed class ContractTests
             ("an unknown field", r => r["sandbox"] = true),
             ("units missing", r => r.Remove("units")),
             ("a wrong schema", r => r["schema"] = "scripthost.request.v0"),
-            ("a never-writable family", r => r["writeFamilies"] = new JsonArray("analysis")),
+            ("a never-writable family", r => r["writeFamilies"] = new JsonArray("design")),
             ("a unit that is not an eForce member", r => r["units"]!["force"] = "kips"),
         };
         foreach (var (name, perturb) in bad)
