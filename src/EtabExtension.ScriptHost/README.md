@@ -35,7 +35,7 @@ Exit codes:
 | File | Contents | Made by |
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 253 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 160 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
+| `member-policy.v23.json` | 154 reviewed rows (effect, access, return class), all `modelData` | hand-reviewed against Cardex `etabs-api-23.3` |
 | `table-policy.v23.json` | 8 table keys, 54 fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
@@ -51,6 +51,10 @@ document zero-success status returns. New navigation properties return data.
 All writes use the interface's existing family; no family was added. The application family now accepts
 write intent for the reviewed SetPresentUnits row. SetPresentUnits_2 remains host-only, as do model file,
 lock, lifecycle and analysis operations. Existing load-code reads are reused. No table policy changed.
+
+Six creation/deletion rows are excluded: `cLoadPatterns.Add`, `cLoadPatterns.Delete`,
+`cCaseModalEigen.SetCase`, `cCaseStaticLinear.SetCase`, `cCombo.Add`, and `cLoadCases.Delete`.
+Matching write intent does not admit them. The reviewed policy now contains 154 rows.
 
 Every count is pinned by `PolicyCountsTests`. The installed-API test (`InstalledApiTests`) regenerates the
 manifest and checks every row against the real DLL. That test is SKIPPED (which is not passed) when the

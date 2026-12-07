@@ -1,7 +1,7 @@
 {
   "schema": "scripthost.member-policy.v1",
   "etabsApi": "ETABS 23.3, ETABSv1 2.16.0.0; reviewed against Cardex corpus etabs-api-23.3 (corpus_sha256 d051f99102296feeccdaaf126964ec16af0386997b26382b9072e5cfba90b6ca)",
-  "rowCount": 160,
+  "rowCount": 154,
   "rows": [
     {
       "member": "cAnalyze.GetActiveDOF",
@@ -165,13 +165,6 @@
       "returns": "csiStatus"
     },
     {
-      "member": "cCaseModalEigen.SetCase",
-      "family": "loadCase",
-      "effect": "modelData",
-      "access": "write",
-      "returns": "csiStatus"
-    },
-    {
       "member": "cCaseModalEigen.SetNumberModes",
       "family": "loadCase",
       "effect": "modelData",
@@ -186,22 +179,8 @@
       "returns": "csiStatus"
     },
     {
-      "member": "cCaseStaticLinear.SetCase",
-      "family": "loadCase",
-      "effect": "modelData",
-      "access": "write",
-      "returns": "csiStatus"
-    },
-    {
       "member": "cCaseStaticLinear.SetLoads",
       "family": "loadCase",
-      "effect": "modelData",
-      "access": "write",
-      "returns": "csiStatus"
-    },
-    {
-      "member": "cCombo.Add",
-      "family": "combo",
       "effect": "modelData",
       "access": "write",
       "returns": "csiStatus"
@@ -459,13 +438,6 @@
       "returns": "csiStatus"
     },
     {
-      "member": "cLoadCases.Delete",
-      "family": "loadCase",
-      "effect": "modelData",
-      "access": "write",
-      "returns": "csiStatus"
-    },
-    {
       "member": "cLoadCases.GetNameList",
       "family": "loadCase",
       "effect": "modelData",
@@ -494,13 +466,6 @@
       "returns": "data"
     },
     {
-      "member": "cLoadPatterns.Add",
-      "family": "loadPattern",
-      "effect": "modelData",
-      "access": "write",
-      "returns": "csiStatus"
-    },
-    {
       "member": "cLoadPatterns.AutoSeismic",
       "family": "loadPattern",
       "effect": "modelData",
@@ -509,13 +474,6 @@
     },
     {
       "member": "cLoadPatterns.ChangeName",
-      "family": "loadPattern",
-      "effect": "modelData",
-      "access": "write",
-      "returns": "csiStatus"
-    },
-    {
-      "member": "cLoadPatterns.Delete",
       "family": "loadPattern",
       "effect": "modelData",
       "access": "write",

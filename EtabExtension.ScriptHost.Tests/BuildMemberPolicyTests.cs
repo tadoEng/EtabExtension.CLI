@@ -135,5 +135,38 @@ public sealed class BuildMemberPolicyTests
         Assert.Equal(2, examined);
     }
 
+    /// <summary>
+    /// Examines six refused calls, each with matching write intent.
+    /// Mutation: readmit template-owned creation/deletion.
+    /// </summary>
+    [Fact]
+    public void template_owned_creation_and_deletion_stay_refused_with_matching_intent()
+    {
+        var cases = new[]
+        {
+            ("cLoadPatterns.Add", "loadPattern", "SapModel.LoadPatterns.Add(\"N\", eLoadPatternType.Dead, 0, true);"),
+            ("cLoadPatterns.Delete", "loadPattern", "SapModel.LoadPatterns.Delete(\"N\");"),
+            ("cCaseModalEigen.SetCase", "loadCase", "SapModel.LoadCases.ModalEigen.SetCase(\"N\");"),
+            ("cCaseStaticLinear.SetCase", "loadCase", "SapModel.LoadCases.StaticLinear.SetCase(\"N\");"),
+            ("cCombo.Add", "combo", "SapModel.RespCombo.Add(\"N\", 0);"),
+            ("cLoadCases.Delete", "loadCase", "SapModel.LoadCases.Delete(\"N\");"),
+        };
+        using var h = new Harness();
+        var examined = 0;
+        foreach (var (member, family, code) in cases)
+        {
+            var run = h.Check(code, family);
+            Assert.Equal(0, run.Exit);
+            Assert.NotNull(run.Result);
+            Assert.DoesNotContain(run.Result.Diagnostics, d => d.Severity == "error");
+            Assert.False(run.Result.Passed, member + ": " + run.Describe());
+            Assert.Single(run.Result.Denied, d => d.Family == DenyFamily.EtabsUnclassified);
+            Assert.False(run.Attached);
+            examined++;
+        }
+        Assert.Equal(6, examined);
+        Assert.Equal(6, cases.Select(c => c.Item1).Distinct(StringComparer.Ordinal).Count());
+    }
+
     private static string JsonName(ApiFamily family) => char.ToLowerInvariant(family.ToString()[0]) + family.ToString()[1..];
 }

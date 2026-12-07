@@ -59,6 +59,8 @@ namespace ETABSv1
         cGridSys GridSys { get; }
         cSpandrelLabel SpandrelLabel { get; }
         cLoadPatterns LoadPatterns { get; }
+        cLoadCases LoadCases { get; }
+        cCombo RespCombo { get; }
         cAnalyze Analyze { get; }
         cDatabaseTables DatabaseTables { get; }
         cDesignConcrete DesignConcrete { get; }
@@ -106,7 +108,21 @@ namespace ETABSv1
     public interface cLoadPatterns
     {
         cAutoSeismic AutoSeismic { get; }
+        int Add(string Name, eLoadPatternType MyType, double SelfWTMultiplier = 0, bool AddAnalysisCase = true);
+        int Delete(string Name);
     }
+
+    public interface cLoadCases
+    {
+        cCaseModalEigen ModalEigen { get; }
+        cCaseStaticLinear StaticLinear { get; }
+        int Delete(string Name);
+    }
+
+    public interface cCaseModalEigen { int SetCase(string Name); }
+    public interface cCaseStaticLinear { int SetCase(string Name); }
+    public interface cCombo { int Add(string Name, int ComboType); }
+    public enum eLoadPatternType { Dead = 1 }
 
     public interface cFile
     {

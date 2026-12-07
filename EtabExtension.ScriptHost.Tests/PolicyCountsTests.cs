@@ -30,7 +30,7 @@ public sealed class PolicyCountsTests
             HostComMembers: 7,
             EffectClasses: 8,
             ReturnClasses: 3,
-            MemberPolicyRows: 160, // 134 reviewed rows + 26 reviewed build/read-back members
+            MemberPolicyRows: 154, // 134 + 26 reviewed additions - 6 creation/deletion rows
             TableKeys: 8,          // pinned at CM-1a acceptance
             TableFields: 54);      // pinned at CM-1a acceptance
 
