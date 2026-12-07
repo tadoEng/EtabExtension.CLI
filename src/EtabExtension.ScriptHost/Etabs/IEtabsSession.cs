@@ -6,7 +6,7 @@ using EtabExtension.ScriptHost.Contract;
 namespace EtabExtension.ScriptHost.Etabs;
 
 /// <summary>
-/// The host's view of ONE attached ETABS: the 7 reviewed host COM members (§6 "Host COM surface") and nothing
+/// The host's view of ONE attached ETABS: the 9 reviewed host COM members (§6 "Host COM surface") and nothing
 /// else. The script receives <see cref="SapModel"/> only, through the prelude cast; it never holds the
 /// application or helper objects (I-3).
 /// </summary>
@@ -14,6 +14,9 @@ public interface IEtabsSession
 {
     /// <summary>The model object handed to the script as <c>__sap</c>.</summary>
     object SapModel { get; }
+
+    /// <summary>Clear the attached model's pending table edits; returns the CSI status.</summary>
+    int CancelTableEditing();
 
     /// <summary><c>cSapModel.GetModelFilename(true)</c>: the full path of the open model.</summary>
     string GetModelFilename();

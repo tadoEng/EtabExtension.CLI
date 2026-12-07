@@ -17,8 +17,8 @@ reads; script-provided read results never supply the validation baseline.
 - Policy: nine identity fields are no longer editable, leaving 45 editable fields across eight keys.
 - Pipeline: two caught-refusal cases remain hostFailure, with zero writes; three delayed trusted-read
   cases time out and cannot dispatch setters after returning late.
-- COM audit: five exact trusted-read names are pinned; a write name is refused. Lifecycle dispatch
-  remains the existing seven-member surface, and all host COM dispatch remains in ComSession.cs.
+- COM audit: five exact trusted-read names are pinned; a write name is refused. The host surface has
+  nine members after r3 adds database navigation and startup cancel. All host COM dispatch remains in ComSession.cs.
 
 ## Copy / mutate / red / restore
 
@@ -45,7 +45,11 @@ its SHA-256. These 16 mutants were killed:
 | Lose the refusal host fact | caught edit-scope refusal remains hostFailure |
 | Admit after terminal closure | late trusted read cannot dispatch a setter |
 
-The table baseline is read immediately before staging, not at ApplyEditedTables. This protects
-multiple staged tables: the host does not cancel another pending edit or replace its baseline with
-script-supplied data. Existing status-based staging, cancel, apply and read-back receipts remain.
+The table baseline is read immediately before staging, not at ApplyEditedTables. At run start, the
+host cancels all pre-existing pending tables; failed cancellation refuses the run before script execution.
+Within the run, multiple checked stages can coexist. Apply requires a nonempty unconsumed ledger and
+no unsuccessful stage since successful cancel. Apply/cancel consume that ledger even on failure.
+Guard refusals remain latched; script cancel is allowed for cleanup without erasing the host failure.
+CSV-string and file setters remain outside admission. R3 regressions and mutations are recorded in
+`np-h2-staging-session-mutation-ledger.md`.
 This is fake-API and installed-metadata verification; it does not claim live ETABS certification.

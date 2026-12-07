@@ -72,6 +72,8 @@ public class FakeModel : DispatchProxy
             "cCaseStaticLinear.GetLoads" => ReadLoads(a, false),
             "cCaseResponseSpectrum.GetLoads" => ReadLoads(a, true),
             "cDatabaseTables.GetTableForEditingArray" => ReadTable(a),
+            "cDatabaseTables.CancelTableEditing" => trace.CancelTables(),
+            "cDatabaseTables.ApplyEditedTables" => trace.ApplyTables(),
             "cDatabaseTables.SetTableForEditingArray" when ((string[])a[4]!).Contains("NONZERO", StringComparer.Ordinal) => 7, // valid existing-row edit, NON-ZERO setter
             "cDatabaseTables.SetTableForEditingArray" when ((string[])a[4]!).Contains("THROW", StringComparer.Ordinal) => Boom(), // valid existing-row edit, throwing setter
             _ => m.ReturnType == typeof(void) ? null : m.ReturnType.IsValueType ? Activator.CreateInstance(m.ReturnType) : null,
@@ -156,6 +158,26 @@ public sealed class Trace(ScriptLog log)
     public int CaseTypeStatus { get; set; }
     public int LoadsReadStatus { get; set; }
     public bool ThrowOnLoadsRead { get; set; }
+    public int CancelStatus { get; set; }
+    public bool CancelThrows { get; set; }
+    public int ApplyStatus { get; set; }
+    public bool ApplyThrows { get; set; }
+    public int PendingUncheckedTables { get; set; }
+    public int AppliedUncheckedTables { get; private set; }
+
+    public int CancelTables()
+    {
+        if (CancelThrows) throw new COMException("fake cancel failed");
+        if (CancelStatus == 0) PendingUncheckedTables = 0;
+        return CancelStatus;
+    }
+
+    public int ApplyTables()
+    {
+        AppliedUncheckedTables += PendingUncheckedTables;
+        if (ApplyThrows) throw new COMException("fake apply failed");
+        return ApplyStatus;
+    }
 
     public List<string> Items { get; } = [];
 

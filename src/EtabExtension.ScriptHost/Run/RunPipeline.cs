@@ -161,6 +161,12 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
     {
         var sw = Stopwatch.StartNew();
         var session = ComSession.Attach(raw.EtabsApiDll, pid, gate);
+        // Own the staging session before any model operation or script call.
+        if (request.WriteFamilies.Contains(ApiFamily.Tables) && session.CancelTableEditing() != 0)
+        {
+            gate.Commit(() => reasons.Add(UncertainReason.ComFailure));
+            return;
+        }
         var before = session.GetModelFilename();
         gate.Commit(() =>
         {

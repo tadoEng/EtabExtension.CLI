@@ -3,7 +3,7 @@
 `ScriptHost.exe` compiles a C# script against the user's installed `ETABSv1.dll`. Before any attach, it
 refuses everything outside the reviewed policy. **CM-1a** is the compiler and the policy. **CM-1b** adds the
 call-site instrumentation and the host receipts. **CM-1c** adds the `run` verb: the process and dialog probes,
-the attach through the 7 host COM members, the STA runner and the classifier. Everything is proved on a fake
+the attach through the 9 host COM members, the STA runner and the classifier. Everything is proved on a fake
 ETABS; live certification is the lead's (card §9, A4 / A5).
 
 ## Verbs
@@ -132,6 +132,17 @@ Refusals, all before attach:
 
 `Receipts` is the host's receipt book for one run:
 
+- **Host-owned staging session.** Every run whose `writeFamilies` admits `tables` first attaches,
+  obtains `DatabaseTables`, and calls `CancelTableEditing`, before any other model operation or script call.
+  This clears pending GUI/earlier-run tables, including unrelated tables alongside a valid wind edit.
+  Nonzero status or a dispatch exception stops the run as `uncertain / comFailure` with zero script calls.
+  Apply requires at least one successful checked stage in the per-run ledger and no failed, throwing,
+  refused or incomplete stage since the last successful cancel. A later valid stage cannot repair a failed
+  stage. Apply and cancel consume the ledger even on nonzero/throwing completion; such failures require a
+  successful script cancel before further apply. A second apply without a new stage refuses before dispatch.
+  Script cancel may clean up after a guard refusal, but never clears the host failure or its existing latch.
+  Host startup cancel is excluded from script receipts. CSV-string setters remain unadmitted; file setters
+  remain denied.
 - **Run-time edit guards.** Generated setter wrappers call `__Observe.EnterChecked` before the entry receipt
   and dispatch. `Receipts` checks the table key, family intent and nonempty field list first; then
   `EditScopeGuard` makes a fresh host `GetTableForEditingArray` read of that same key (empty GroupName).
@@ -144,7 +155,7 @@ Refusals, all before attach:
   ETABS' interactive editing flow; it stages no supplied edit. Host validation reads are excluded from
   script receipts and read-back evidence.
   A table trip records `observed.tableGuard` (including `rowIdentityChanged` or `trustedReadFailed`) and
-  latches every later ETABS call. Load-scope trips latch identically. Both are host failures even if caught
+  latches later ETABS calls except table cancel for cleanup. Load-scope trips latch identically. Both are host failures even if caught
   by the script; refused setters contribute no write receipt or `familiesWritten` count.
 - **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
   UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows
@@ -184,7 +195,7 @@ of applied or read-back values; the existing table-edit facts retain those meani
 | Step | What the host does | If it fails |
 | --- | --- | --- |
 | 7 | process probe: the pid is alive with the request's start time and exe path; the API DLL exists beside the exe | `uncertain / targetChanged`, `attached == false`, 0 COM calls |
-| 8 | flushes `attaching`, starts the wall clock, then `new Helper()` → `GetObjectProcess(ProgID, pid)` → `SapModel` | `uncertain / comFailure` (a failed dispatch) or `hostFailure` (anything else) |
+| 8 | flushes `attaching`, starts the wall clock, then `new Helper()` → `GetObjectProcess(ProgID, pid)` → `SapModel`; when `tables` is admitted, obtains `DatabaseTables` and checks `CancelTableEditing` before any other model operation | `uncertain / comFailure` (a failed dispatch or nonzero startup cancel) or `hostFailure` (anything else) |
 | 9 | the open model is `expectedModelPath` (full path, letter case ignored) | `uncertain / modelFileChanged`, the script does not run |
 | 10 | no dialog of the pid is open | `uncertain / dialogBeforeRun` |
 | 11 | reads the units, sets the requested ones; both statuses checked | `uncertain / unitsNotSet`, the script does not run |
@@ -211,7 +222,7 @@ of applied or read-back values; the existing table-edit facts retain those meani
   - A getter that never returns leaves `(not read: …)`.
   - Building the result calls nothing on the exception.
 - **COM surface.** `Etabs/ComSession.cs` is the only file that touches COM. The lifecycle pipeline retains
-  the 7 entries in `SymbolPolicy.HostComMembers`. Edit validation has a separate, closed, read-only list of
+  the 9 entries in `SymbolPolicy.HostComMembers` (the original seven plus database navigation and startup cancel). Edit validation has a separate, closed, read-only list of
   5 members: cSapModel.LoadCases, cLoadCases.GetTypeOAPI, both case GetLoads, and
   cDatabaseTables.GetTableForEditingArray. Each read checks the terminal gate outside its lock, so a
   blocked read cannot block timeout closure. A late read cannot admit a setter or update the frozen result.

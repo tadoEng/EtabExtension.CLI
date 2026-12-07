@@ -86,6 +86,9 @@ public sealed class Receipts : IObserveSink
     private readonly Dictionary<int, string?> readKeyByTicket = [];
     private int refused;
     private bool latched;
+    // Successful, checked, unconsumed stages. A failed attempt poisons apply until a successful cancel.
+    private readonly List<EditState> stages = [];
+    private bool stageFailed;
 
     /// <param name="run">The run's terminal state (CM1-C1 ruling 2); a new one when the book stands alone (tests).</param>
     public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts, RunGate? run = null, object? model = null)
@@ -229,6 +232,7 @@ public sealed class Receipts : IObserveSink
             RefuseIfLatched();
             if (trip is { } t)
             {
+                if (s.Kind == CallSiteKind.TableEdit) stageFailed = true;
                 latched = true;
                 ScopeGuardFailed = true;
                 refused++;
@@ -296,7 +300,10 @@ public sealed class Receipts : IObserveSink
             if (editByTicket.Remove(ticket, out var edit))
             {
                 edits.Add(edit); // it reached ETABS: listed; a throwing setter never staged, so it can never be applied
+                stageFailed = true;
             }
+            if (e.Site.Kind is CallSiteKind.TableApply or CallSiteKind.TableCancel)
+                ClearStages(failed: true);
         }
     }
 
@@ -306,7 +313,14 @@ public sealed class Receipts : IObserveSink
         {
             var s = Site(site);
             RefuseIfClosed();
-            RefuseIfLatched();
+            // A cancel may clean up a refused stage, but cannot erase the run's guard failure/latch.
+            if (s.Kind != CallSiteKind.TableCancel) RefuseIfLatched();
+            if (s.Kind == CallSiteKind.TableApply && (stageFailed || stages.Count == 0 || editByTicket.Count != 0))
+            {
+                ScopeGuardFailed = true;
+                refused++;
+                throw new EtabsCallRefusedException("apply requires successful, checked, unconsumed table stages and no failed stage since cancel");
+            }
             if (entries.Count >= maxReceipts)
             {
                 Truncated = true;
@@ -389,19 +403,22 @@ public sealed class Receipts : IObserveSink
             case CallSiteKind.TableEdit when editByTicket.Remove(e.Sequence, out var edit):
                 edit.Staged = code == 0; // only a setter that returned 0 staged anything (Sol r1 P2)
                 edits.Add(edit);
+                if (edit.Staged) stages.Add(edit);
+                else stageFailed = true;
                 break;
-            case CallSiteKind.TableApply when code == 0:
-                foreach (var pending in edits.Where(x => x.Staged && !x.Applied && !x.Cancelled))
+            case CallSiteKind.TableApply:
+                foreach (var pending in stages)
                 {
-                    pending.Applied = true;
-                    pending.AppliedAt = e.Sequence;
+                    if (code == 0)
+                    {
+                        pending.Applied = true;
+                        pending.AppliedAt = e.Sequence;
+                    }
                 }
+                ClearStages(failed: code != 0);
                 break;
-            case CallSiteKind.TableCancel when code == 0:
-                foreach (var pending in edits.Where(x => x.Staged && !x.Applied))
-                {
-                    pending.Cancelled = true;
-                }
+            case CallSiteKind.TableCancel:
+                ClearStages(failed: code != 0);
                 break;
             case CallSiteKind.TableRead when code == 0 && readKeyByTicket.Remove(e.Sequence, out var key) && key is not null:
                 foreach (var applied in edits.Where(x => x.Applied && x.AppliedAt < e.Sequence && string.Equals(x.Key, key, StringComparison.Ordinal)))
@@ -410,6 +427,13 @@ public sealed class Receipts : IObserveSink
                 }
                 break;
         }
+    }
+
+    private void ClearStages(bool failed)
+    {
+        foreach (var pending in stages.Where(x => !x.Applied)) pending.Cancelled = true;
+        stages.Clear();
+        stageFailed = failed;
     }
 
     private CallSite Site(int site) =>

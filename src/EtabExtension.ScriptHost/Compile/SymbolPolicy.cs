@@ -176,8 +176,10 @@ public static class SymbolPolicy
         "cSapModel.GetPresentUnits_2",
         "cSapModel.SetPresentUnits_2",
         "cSapModel.GetModelIsLocked",
+        "cSapModel.DatabaseTables",
+        "cDatabaseTables.CancelTableEditing",
     ];
-    public const int HostComMembersCount = 7;
+    public const int HostComMembersCount = 9;
 
     // ---- lookups ----
 

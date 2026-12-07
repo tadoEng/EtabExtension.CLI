@@ -27,7 +27,7 @@ public sealed class PolicyCountsTests
             TableGuardReasons: 5,
             ApiFamilies: 26,
             EtabsInterfaces: 143,
-            HostComMembers: 7,
+            HostComMembers: 9,
             EffectClasses: 8,
             ReturnClasses: 3,
             MemberPolicyRows: 163, // 154 + 10 reviewed rows - 1 previously unwritable analysis setter
