@@ -109,8 +109,8 @@ public static class CallRewriter
         {
             var key = Key(member);
             var row = members.Find(key);
-            var family = ApiFamilies.Of(member.ContainingType.Name);
-            if (row is not { Effect: EffectClass.ModelData, Access: { } access, Returns: { } returns } || family is null)
+            var family = ApiFamilies.OfMember(key);
+            if (row is not { Access: { } access, Returns: { } returns } || !MemberPolicy.IsCallableEffect(row) || family is null)
             {
                 refusals.Add(Refusal(UnsupportedShapeId, node, $"the ETABS member {key} has no callable policy row"));
                 continue;
@@ -309,7 +309,7 @@ public static class CallRewriter
             enter = site.Kind switch
             {
                 CallSiteKind.TableEdit when keyParam is not null && fieldsParam is not null && byParameter.TryGetValue(keyParam, out var k) && byParameter.TryGetValue(fieldsParam, out var f)
-                    => $"{HookType}.EnterTableEdit({site.Id}, {k}, {f})",
+                    => $"{HookType}.Enter({site.Id})",
                 CallSiteKind.TableRead when keyParam is not null && byParameter.TryGetValue(keyParam, out var k)
                     => $"{HookType}.EnterTableRead({site.Id}, {k})",
                 CallSiteKind.TableEdit or CallSiteKind.TableRead => string.Empty,
@@ -319,6 +319,12 @@ public static class CallRewriter
             {
                 why = "the table key or field list is not a supplied argument";
                 return false;
+            }
+            if (site.Kind == CallSiteKind.TableEdit || site.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
+            {
+                // Pack in declaration order even when the script writes named arguments in another order.
+                var inputs = inv.TargetMethod.Parameters.Select(p => byParameter[p.Name]);
+                enter = $"{HookType}.EnterChecked({site.Id}, r, new object[] {{ {string.Join(", ", inputs)} }})";
             }
             dispatch = $"r.@{member.Name}({string.Join(", ", dispatchArgs)})";
         }

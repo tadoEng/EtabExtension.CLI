@@ -67,7 +67,7 @@ public enum ApiFamily
     Application,
 }
 
-/// <summary>The closed list of documented effects of a member (CM1-L1); ONLY <see cref="ModelData"/> is callable.</summary>
+/// <summary>The closed list of documented effects of a member (CM1-L1); callable effects are reviewed by <see cref="MemberPolicy.IsCallableEffect"/>.</summary>
 public enum EffectClass
 {
     ModelData,
@@ -95,12 +95,14 @@ public enum MemberAccess
     Write,
 }
 
-/// <summary>The 3 reasons of a run-time table-guard trip (<c>observed.tableGuard.reason</c>, CM1-M1), set by <see cref="Receipts"/>.</summary>
+/// <summary>The 5 reasons of a run-time table-guard trip (<c>observed.tableGuard.reason</c>, CM1-M1), set by <see cref="Receipts"/>.</summary>
 public enum TableGuardReason
 {
     UnknownKey,
     UnknownField,
     FamilyOutsideIntent,
+    RowIdentityChanged,
+    TrustedReadFailed,
 }
 
 /// <summary>The 12 items of <c>DeniedSyntax</c> (§6.2).</summary>

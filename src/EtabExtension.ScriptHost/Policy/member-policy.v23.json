@@ -1,8 +1,36 @@
 {
   "schema": "scripthost.member-policy.v1",
   "etabsApi": "ETABS 23.3, ETABSv1 2.16.0.0; reviewed against Cardex corpus etabs-api-23.3 (corpus_sha256 d051f99102296feeccdaaf126964ec16af0386997b26382b9072e5cfba90b6ca)",
-  "rowCount": 154,
+  "rowCount": 163,
   "rows": [
+    {
+      "member": "cAnalysisResults.BaseReact",
+      "family": "results",
+      "effect": "modelData",
+      "access": "read",
+      "returns": "csiStatus"
+    },
+    {
+      "member": "cAnalysisResults.Setup",
+      "family": "results",
+      "effect": "modelData",
+      "access": "read",
+      "returns": "data"
+    },
+    {
+      "member": "cAnalysisResultsSetup.DeselectAllCasesAndCombosForOutput",
+      "family": "results",
+      "effect": "modelData",
+      "access": "read",
+      "returns": "csiStatus"
+    },
+    {
+      "member": "cAnalysisResultsSetup.SetCaseSelectedForOutput",
+      "family": "results",
+      "effect": "modelData",
+      "access": "read",
+      "returns": "csiStatus"
+    },
     {
       "member": "cAnalyze.GetActiveDOF",
       "family": "analysis",
@@ -11,9 +39,9 @@
       "returns": "csiStatus"
     },
     {
-      "member": "cAnalyze.SetActiveDOF",
+      "member": "cAnalyze.RunAnalysis",
       "family": "analysis",
-      "effect": "modelData",
+      "effect": "analysis",
       "access": "write",
       "returns": "csiStatus"
     },
@@ -170,6 +198,20 @@
       "effect": "modelData",
       "access": "write",
       "returns": "csiStatus"
+    },
+    {
+      "member": "cCaseResponseSpectrum.GetLoads",
+      "family": "loadCase",
+      "effect": "modelData",
+      "access": "read",
+      "returns": "data"
+    },
+    {
+      "member": "cCaseResponseSpectrum.SetLoads",
+      "family": "loadCase",
+      "effect": "modelData",
+      "access": "write",
+      "returns": "data"
     },
     {
       "member": "cCaseStaticLinear.GetLoads",
@@ -921,6 +963,13 @@
       "returns": "data"
     },
     {
+      "member": "cSapModel.GetModelIsLocked",
+      "family": "application",
+      "effect": "modelData",
+      "access": "read",
+      "returns": "data"
+    },
+    {
       "member": "cSapModel.GetPresentUnits",
       "family": "application",
       "effect": "modelData",
@@ -1003,6 +1052,20 @@
       "effect": "modelData",
       "access": "read",
       "returns": "data"
+    },
+    {
+      "member": "cSapModel.Results",
+      "family": "application",
+      "effect": "modelData",
+      "access": "read",
+      "returns": "data"
+    },
+    {
+      "member": "cSapModel.SetModelIsLocked",
+      "family": "analysis",
+      "effect": "modelData",
+      "access": "write",
+      "returns": "csiStatus"
     },
     {
       "member": "cSapModel.SetPresentUnits",

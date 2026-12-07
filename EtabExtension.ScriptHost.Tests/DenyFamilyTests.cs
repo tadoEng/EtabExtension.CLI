@@ -8,14 +8,13 @@ namespace EtabExtension.ScriptHost.Tests;
 /// <summary>The walk refuses by RESOLVED symbol, before any attach (§6.1-§6.3; CM1-M1).</summary>
 public sealed class DenyFamilyTests
 {
-    /// <summary>NEGATIVE FIXTURES: one planted offender per deny family (19).</summary>
+    /// <summary>NEGATIVE FIXTURES: one planted offender per active deny family (18).</summary>
     public static readonly (DenyFamily Family, string Code, string[] WriteFamilies)[] Offenders =
     [
         (DenyFamily.EtabsFile, "SapModel.File.Save(\"x.edb\");", []),
         (DenyFamily.EtabsApplication, "ETABSv1.cHelper h = null;", []),
         (DenyFamily.EtabsDesign, "SapModel.DesignConcrete.StartDesign();", []),
-        (DenyFamily.EtabsAnalysisRun, "SapModel.Analyze.RunAnalysis();", []),
-        (DenyFamily.EtabsModelLock, "SapModel.SetModelIsLocked(false);", []),
+        (DenyFamily.EtabsAnalysisRun, "SapModel.Analyze.CreateAnalysisModel();", []),
         (DenyFamily.EtabsUnits, "SapModel.SetPresentUnits_2(eForce.kip, eLength.ft, eTemperature.F);", []),
         (DenyFamily.EtabsExternalExecution, "string[] k = { \"Story Definitions\" }; SapModel.DatabaseTables.ShowTablesInExcel(ref k, 0);", ["tables"]),
         (DenyFamily.EtabsUnclassified, "string g = \"\"; SapModel.FrameObj.GetGUID(\"F1\", ref g);", ["frameObject"]),
@@ -33,7 +32,7 @@ public sealed class DenyFamilyTests
     ];
 
     /// <summary>
-    /// T2 (spec test 23): 19 scripts, the 19 deny families, all refused before attach.
+    /// T2 (spec test 23): 18 scripts, the 18 active deny families, all refused before attach.
     /// Mutation it catches: remove one family's branch in SymbolWalker.
     /// </summary>
     [Fact]
@@ -50,8 +49,8 @@ public sealed class DenyFamilyTests
             Assert.False(run.Attached);
             examined++;
         }
-        Assert.Equal(19, examined);
-        Assert.Equal(Enum.GetValues<DenyFamily>().Length, Offenders.Select(o => o.Family).Distinct().Count());
+        Assert.Equal(18, examined);
+        Assert.Equal(Enum.GetValues<DenyFamily>().Where(f => f != DenyFamily.EtabsModelLock).Order(), Offenders.Select(o => o.Family).Distinct().Order());
     }
 
     /// <summary>
@@ -69,7 +68,7 @@ public sealed class DenyFamilyTests
             ("GetType()", "var t = SapModel.GetType();", DenyFamily.Reflection),
             ("var f = SapModel.File", "var f = SapModel.File;", DenyFamily.EtabsFile),
             ("List<cFile>", "var l = new List<ETABSv1.cFile>();", DenyFamily.EtabsFile),
-            ("method group of RunAnalysis", "Func<int> run = SapModel.Analyze.RunAnalysis;", DenyFamily.EtabsAnalysisRun),
+            ("method group of RunAnalysis", "Func<int> run = SapModel.Analyze.RunAnalysis;", DenyFamily.Other),
             ("global::System.IO.File", "var e = global::System.IO.File.Exists(\"x\");", DenyFamily.FileSystem),
             ("naming __Observe", "var n = nameof(EtabExtension.ScriptHost.Api.__Observe);", DenyFamily.Other),
         };

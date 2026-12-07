@@ -13,8 +13,8 @@ public sealed class TableGuardTests
 
     private static string Edit(string key, string fields, string after = "", int records = 1) => $$"""
         var db = SapModel.DatabaseTables;
-        int v = 0; string[] f = { {{fields}} }; string[] d = { "A", "X" };
-        try { db.SetTableForEditingArray("{{key}}", ref v, ref f, {{records}}, ref d); Log.Info("edited"); }
+        int v = 0; string[] f = { {{fields}} }; string[] d = { {{(fields.Contains("Ordinate", StringComparison.Ordinal) ? records == 99 ? "\"A\", \"NONZERO\"" : records == 98 ? "\"A\", \"THROW\"" : "\"A\", \"X\"" : "\"A\"")}} };
+        try { db.SetTableForEditingArray("{{key}}", ref v, ref f, 1, ref d); Log.Info("edited"); }
         catch (Exception) { Log.Info("caught"); }
         {{after}}
         int n = 0; string[] s = null;
@@ -133,22 +133,22 @@ public sealed class TableGuardTests
 
     /// <summary>
     /// Sol r1 P2 (CM1-B1): only a setter that returned 0 stages an edit, and only a staged, non-cancelled edit can
-    /// become applied. Each case edits a mapped key, then applies (0) and reads back (0): (1) a NON-ZERO setter
+    /// become applied. Each case edits a mapped key, then attempts apply/read-back: (1) a NON-ZERO setter
     /// (status 7) and (2) a THROWING setter (caught by the script) stay listed with applied == false and
     /// readBackObserved == false; (3) control: a setter returning 0 is applied and read back; (4) control: a
-    /// successful cancel after a successful setter discards it, so the later apply does not apply it. 4 cases.
-    /// Mutations it catches: apply every non-cancelled edit (drop the Staged filter in Completed / TableApply);
-    /// stage regardless of the setter's status (Staged = true); cancel discards nothing.
+    /// successful cancel after a successful setter discards it. R3 refuses apply before dispatch in cases
+    /// 1, 2 and 4; only control 3 reaches apply/read-back. 4 cases.
+    /// Mutations it catches: admit apply after failed/throwing staging; ignore cancellation.
     /// </summary>
     [Fact]
     public void a_failed_table_staging_is_never_applied()
     {
         var cases = new (string Name, string Code, TableEdit Expected)[]
         {
-            ("non-zero setter", Edit(Grid, "\"Name\"", Apply + ReadBack, records: 99), new TableEdit(Grid, 1, false, false)),
-            ("throwing setter", Edit(Grid, "\"Name\"", Apply + ReadBack, records: 98), new TableEdit(Grid, 1, false, false)),
-            ("staged (control)", Edit(Grid, "\"Name\"", Apply + ReadBack), new TableEdit(Grid, 1, true, true)),
-            ("cancelled (control)", Edit(Grid, "\"Name\"", Cancel + Apply + ReadBack), new TableEdit(Grid, 1, false, false)),
+            ("non-zero setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 99), new TableEdit(Grid, 2, false, false)),
+            ("throwing setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 98), new TableEdit(Grid, 2, false, false)),
+            ("staged (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack), new TableEdit(Grid, 2, true, true)),
+            ("cancelled (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Cancel + Apply + ReadBack), new TableEdit(Grid, 2, false, false)),
         };
         foreach (var (name, code, expected) in cases)
         {
@@ -156,7 +156,7 @@ public sealed class TableGuardTests
             Assert.True(run.Instrumented is { Refused: false }, $"{name}: {run.Describe()}");
             Assert.Null(run.Receipts!.TableGuard);
             Assert.Contains("cDatabaseTables.SetTableForEditingArray", run.Trace.Calls); // every attempt reached the fake
-            Assert.Contains("cDatabaseTables.ApplyEditedTables", run.Trace.Calls);
+            Assert.Equal(expected.Applied ? 1 : 0, run.Trace.Calls.Count(c => c == "cDatabaseTables.ApplyEditedTables"));
             Assert.Equal([expected], run.Receipts.TableEdits);
         }
         Assert.Equal(4, cases.Length);

@@ -55,30 +55,30 @@ internal static partial class SourceTree
     }
 }
 
-/// <summary>T22 (CM1-L8): the host's COM surface is the 7 reviewed members, dispatched in ONE file through ONE table.</summary>
+/// <summary>T22 (CM1-L8): nine lifecycle members and five trusted edit reads; COM dispatch stays in one file.</summary>
 [Collection(FakeEtabsGroup.Name)]
 public sealed class HostComSurfaceTests
 {
     /// <summary>The exact number of .cs files in the two src projects; a new file must be scanned on purpose.</summary>
-    public const int HostFileCount = 33;
+    public const int HostFileCount = 34;
 
     /// <summary>
-    /// T22: (a) the dispatch table holds exactly the 7 reviewed entries and each of the 7 qualified names
-    /// resolves to its own entry (7 controls); a dispatch requested for an 8th member (cFile.Save) is refused
+    /// T22: (a) the dispatch table holds exactly the 9 reviewed entries and each of the 9 qualified names
+    /// resolves to its own entry (9 controls); a dispatch requested for an unreviewed member (cFile.Save) is refused
     /// (1), and Helper..ctor dispatched by name works on the fake (control). (b) the executable code of the 2 src
-    /// projects (33 files, counted) has 0 COM dispatch sites outside ComSession.cs, and ComSession.cs has them.
+    /// projects (34 files, counted) has 0 COM dispatch sites outside ComSession.cs, and ComSession.cs has them.
     /// (c) 0 input-sending, focus or close calls and 0 EtabSharp references in those files; no project reference
     /// or package named EtabSharp.
-    /// Mutations it catches: add an 8th entry to the dispatch table; dispatch by a caller-supplied member name
+    /// Mutations it catches: add an unreviewed entry to the dispatch table; dispatch by a caller-supplied member name
     /// without the table (DispatchByName skips TryResolve).
     /// </summary>
     [Fact]
-    public void host_com_dispatch_stays_inside_the_seven_member_allow_list()
+    public void host_com_dispatch_stays_inside_the_nine_member_allow_list()
     {
         // (a)
         Assert.Equal(ComSession.MembersCount, ComSession.Table.Count);
-        Assert.Equal(7, Enum.GetValues<HostComMember>().Length);
-        var expected = Compile.SymbolPolicy.HostComMembers; // the counted list T1 pins (7)
+        Assert.Equal(9, Enum.GetValues<HostComMember>().Length);
+        var expected = Compile.SymbolPolicy.HostComMembers; // the counted list T1 pins (9)
         Assert.Equal(Compile.SymbolPolicy.HostComMembersCount, expected.Length);
         foreach (var name in expected)
         {
@@ -90,6 +90,12 @@ public sealed class HostComSurfaceTests
         Assert.False(ComSession.TryResolve("cFile.Save", out _));
         Assert.Throws<HostComRefusedException>(() => ComSession.DispatchByName(etabs, "cFile.Save", null, []));
         Assert.IsType<ETABSv1.Helper>(ComSession.DispatchByName(etabs, "Helper..ctor", null, []));
+
+        // Five trusted edit reads, plus one refused write name; neither list admits a host save.
+        Assert.Equal(["cCaseResponseSpectrum.GetLoads", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray", "cLoadCases.GetTypeOAPI", "cSapModel.LoadCases"],
+            ComSession.GuardReadMembers.Order(StringComparer.Ordinal));
+        Assert.Equal(5, ComSession.GuardReadMembers.Count);
+        Assert.Throws<HostComRefusedException>(() => ComSession.GuardRead(new object(), "cFile.Save", [], new Compile.RunGate()));
 
         // (b)
         var files = SourceTree.HostFiles();

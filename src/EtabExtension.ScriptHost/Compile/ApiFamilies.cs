@@ -72,6 +72,11 @@ public static class ApiFamilies
     /// <summary>Number of interfaces in the table.</summary>
     public static int InterfaceCount => ByInterface.Count;
 
+    /// <summary>Member-specific ownership for the reviewed model-lock operation; other members retain their interface family.</summary>
+    public static ApiFamily? OfMember(string member) => member == "cSapModel.SetModelIsLocked"
+        ? ApiFamily.Analysis
+        : Of(member[..member.IndexOf('.', StringComparison.Ordinal)]);
+
     /// <summary>All mapped interface names.</summary>
     public static IEnumerable<string> Interfaces => ByInterface.Keys;
 

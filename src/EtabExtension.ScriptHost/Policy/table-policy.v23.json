@@ -2,7 +2,7 @@
   "schema": "scripthost.table-policy.v1",
   "etabsApi": "ETABS 23.3, ETABSv1 2.16.0.0; table keys and field keys as ETABS reports them (GetAllFieldsInTable)",
   "keyCount": 8,
-  "fieldCount": 54,
+  "fieldCount": 45,
   "tables": [
     {
       "tableKey": "Analysis Options - Automatic Mesh Settings for Floors",
@@ -25,7 +25,6 @@
       "tableKey": "Area Assignments - Wall Auto Mesh Options",
       "family": "areaObject",
       "fields": [
-        "UniqueName",
         "MeshOption",
         "Restraints"
       ]
@@ -34,8 +33,6 @@
       "tableKey": "Functions - Response Spectrum - User Defined",
       "family": "function",
       "fields": [
-        "Name",
-        "Period",
         "Value",
         "DampRatio"
       ]
@@ -44,9 +41,6 @@
       "tableKey": "Grid Definitions - Grid Lines",
       "family": "grid",
       "fields": [
-        "Name",
-        "LineType",
-        "ID",
         "Ordinate",
         "BubbleLoc",
         "Visible"
@@ -56,7 +50,6 @@
       "tableKey": "Load Pattern Definitions - Auto Seismic - User Coefficient",
       "family": "loadPattern",
       "fields": [
-        "Name",
         "IsAuto",
         "XDir",
         "XDirPlusE",
@@ -75,7 +68,6 @@
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-16",
       "family": "loadPattern",
       "fields": [
-        "Name",
         "IsAuto",
         "Exposure",
         "TopStory",
@@ -100,7 +92,6 @@
       "tableKey": "P-Delta Option Definition",
       "family": "options",
       "fields": [
-        "LoadPattern",
         "ScaleFactor",
         "RelConTol",
         "AutoMethod"

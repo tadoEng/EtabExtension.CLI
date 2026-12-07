@@ -1,0 +1,240 @@
+// Copyright (c) Thanh Tu. All rights reserved.
+// Licensed under the MIT License.
+
+using EtabExtension.ScriptHost.Compile;
+using EtabExtension.ScriptHost.Contract;
+using System.Text.Json.Nodes;
+
+namespace EtabExtension.ScriptHost.Tests;
+
+public sealed class EditScopeGuardTests
+{
+    internal static string Loads(bool rs, string name = "", int count = 1, string change = "")
+    {
+        name = name.Length == 0 ? rs ? "EXISTING_RS" : "EXISTING" : name;
+        var declarations = rs
+            ? "string[] l = { \"U1\" }, f = { \"DBE\" }, c = { \"Global\" }; double[] s = { 4.5 }, a = { 0 };"
+            : "string[] t = { \"Load\" }, l = { \"EXISTING_PATTERN\" }; double[] s = { 4.5 };";
+        var call = rs
+            ? $"SapModel.LoadCases.ResponseSpectrum.SetLoads(\"{name}\", {count}, ref l, ref f, ref s, ref c, ref a);"
+            : $"SapModel.LoadCases.StaticLinear.SetLoads(\"{name}\", {count}, ref t, ref l, ref s);";
+        return declarations + change + "try { " + call + " } catch { } try { SapModel.GetModelIsLocked(); } catch { }";
+    }
+
+    private static void Refused(FakeRun run, string setter, int reads)
+    {
+        Assert.False(run.Instrumented!.Refused, run.Describe());
+        Assert.Equal(0, run.Trace.Calls.Count(c => c == setter));
+        Assert.Equal(reads, run.Trace.Calls.Count(c => c == setter.Replace(".SetLoads", ".GetLoads", StringComparison.Ordinal)));
+        Assert.Equal(0, run.Receipts!.Calls.Write);
+        Assert.Equal(2, run.Receipts.Calls.Refused); // setter plus the later, caught call: latch is host-owned
+        Assert.True(run.Receipts.ScopeGuardFailed);
+    }
+
+    private static void Both(string name, int count, string change, Action<Trace>? setup, int reads)
+    {
+        var examined = 0;
+        foreach (var rs in new[] { false, true })
+        {
+            var run = Instrumented.Run(Loads(rs, name, count, change), ["loadCase"], configure: setup);
+            Refused(run, rs ? "cCaseResponseSpectrum.SetLoads" : "cCaseStaticLinear.SetLoads", reads);
+            Assert.Equal(1, run.Trace.Calls.Count(c => c == "cLoadCases.GetTypeOAPI"));
+            examined++;
+        }
+        Assert.Equal(2, examined);
+    }
+
+    [Fact(DisplayName = "readmit missing case")]
+    public void readmit_missing_case() => Both("MISSING", 1, "", null, 0);
+
+    [Fact(DisplayName = "readmit wrong case type")]
+    public void readmit_wrong_case_type() => Both("WRONG", 1, "", null, 0);
+
+    [Fact(DisplayName = "ignore failed trusted case-type read")]
+    public void failed_type_read() => Both("", 1, "", t => t.CaseTypeStatus = 7, 0);
+
+    [Fact(DisplayName = "ignore failed trusted load read")]
+    public void failed_load_read() => Both("", 1, "", t => t.LoadsReadStatus = 7, 1);
+
+    [Fact(DisplayName = "ignore throwing trusted load read")]
+    public void throwing_load_read() => Both("", 1, "", t => t.ThrowOnLoadsRead = true, 1);
+
+    [Fact(DisplayName = "readmit NumberLoads change")]
+    public void readmit_number_loads_change() => Both("", 2, "", null, 1);
+
+    [Fact(DisplayName = "readmit non-SF load entry change")]
+    public void readmit_non_sf_load_entry_change()
+    {
+        var examined = 0;
+        foreach (var rs in new[] { false, true })
+        foreach (var change in rs ? new[] { "l[0] = \"U2\";", "f[0] = \"OTHER\";", "c[0] = \"LOCAL\";", "a[0] = 90;" }
+                                  : new[] { "t[0] = \"Accel\";", "l[0] = \"OTHER\";" })
+        {
+            var run = Instrumented.Run(Loads(rs, change: change), ["loadCase"]);
+            Refused(run, rs ? "cCaseResponseSpectrum.SetLoads" : "cCaseStaticLinear.SetLoads", 1);
+            examined++;
+        }
+        Assert.Equal(6, examined);
+    }
+
+    [Fact(DisplayName = "readmit malformed load arrays")]
+    public void malformed_load_arrays()
+    {
+        var examined = 0;
+        foreach (var change in new[] { "s = null;", "s = new double[2];" })
+        {
+            Both("", 1, change, null, 1);
+            examined += 2;
+        }
+        Assert.Equal(4, examined);
+    }
+
+    [Fact(DisplayName = "readmit mutable table row keys")]
+    public void readmit_mutable_table_row_keys()
+    {
+        var keys = new (string Table, string[] Fields)[]
+        {
+            ("Grid Definitions - Grid Lines", ["Name", "LineType", "ID"]),
+            ("Area Assignments - Wall Auto Mesh Options", ["UniqueName"]),
+            ("Functions - Response Spectrum - User Defined", ["Name", "Period"]),
+            ("Load Pattern Definitions - Auto Seismic - User Coefficient", ["Name"]),
+            (Wind, ["Name"]),
+            ("P-Delta Option Definition", ["LoadPattern"]),
+        };
+        var examined = 0;
+        foreach (var (table, fields) in keys)
+        foreach (var field in fields)
+        {
+            Assert.DoesNotContain(field, TablePolicy.Committed.Find(table)!.Fields);
+            examined++;
+        }
+        Assert.Equal(9, examined);
+    }
+
+    [Fact(DisplayName = "accepted factor-only edit")]
+    public void accepted_factor_only_edit()
+    {
+        var examined = 0;
+        foreach (var rs in new[] { false, true })
+        {
+            var run = Instrumented.Run(Loads(rs), ["loadCase"]);
+            Assert.Null(run.Thrown);
+            Assert.False(run.Receipts!.ScopeGuardFailed);
+            Assert.Equal(1, run.Trace.Calls.Count(c => c.EndsWith(".SetLoads", StringComparison.Ordinal)));
+            Assert.Equal(1, run.Trace.Calls.Count(c => c.EndsWith(".GetLoads", StringComparison.Ordinal)));
+            Assert.Equal(1, run.Receipts.Calls.Write);
+            Assert.Equal(0, run.Receipts.Calls.Refused);
+            examined++;
+        }
+        Assert.Equal(2, examined);
+    }
+
+    private const string Wind = "Load Pattern Definitions - Auto Wind - ASCE 7-16";
+    private static FakeRun Table(string data, int count = 2, int readStatus = 0, bool repeated = false, string fields = "\"Name\", \"WindSpeed\", \"ExpType\"") => Instrumented.Run($$"""
+        var db = SapModel.DatabaseTables;
+        int v = 0; string[] f = { {{fields}} }; string[] d = { {{data}} };
+        try { db.SetTableForEditingArray("{{Wind}}", ref v, ref f, {{count}}, ref d); } catch { }
+        try { int fe = 0, e = 0, w = 0, i = 0; string log = ""; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }
+        """, ["tables", "loadPattern"], configure: t =>
+        {
+            t.TableFields = ["Name", "WindSpeed", "ExpType"];
+            t.TableData = repeated ? ["A", "100", "C", "A", "150", "C", "B", "200", "D"] : ["A", "100", "C", "B", "200", "D"];
+            t.TableRecords = repeated ? 3 : 2;
+            t.TableReadStatus = readStatus;
+        });
+
+    private static void TableRefused(FakeRun run, TableGuardReason reason)
+    {
+        Assert.False(run.Instrumented!.Refused, run.Describe());
+        Assert.Equal(1, run.Trace.Calls.Count(c => c == "cDatabaseTables.GetTableForEditingArray"));
+        Assert.Equal(0, run.Trace.Calls.Count(c => c == "cDatabaseTables.SetTableForEditingArray"));
+        Assert.Equal(0, run.Trace.Calls.Count(c => c == "cDatabaseTables.ApplyEditedTables"));
+        Assert.Equal(reason, run.Receipts!.TableGuard!.Reason);
+        Assert.Equal(0, run.Receipts.Calls.Write);
+        Assert.Equal(2, run.Receipts.Calls.Refused);
+        Assert.Empty(run.Receipts.TableEdits);
+    }
+
+    [Fact(DisplayName = "readmit table row addition")]
+    public void readmit_table_row_addition() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\", \"C\", \"300\", \"B\"", 3), TableGuardReason.RowIdentityChanged);
+
+    [Fact(DisplayName = "readmit table row deletion")]
+    public void readmit_table_row_deletion() => TableRefused(Table("\"A\", \"110\", \"C\"", 1), TableGuardReason.RowIdentityChanged);
+
+    [Fact(DisplayName = "duplicate row")]
+    public void duplicate_row() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\", \"B\", \"220\", \"D\"", 3, repeated: true), TableGuardReason.RowIdentityChanged);
+
+    [Fact(DisplayName = "change a non-allowed field")]
+    public void change_a_non_allowed_field() => TableRefused(Table("\"RENAMED\", \"110\", \"C\", \"B\", \"210\", \"D\""), TableGuardReason.RowIdentityChanged);
+
+    [Fact(DisplayName = "failed trusted table read")]
+    public void failed_trusted_table_read() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\"", readStatus: 7), TableGuardReason.TrustedReadFailed);
+
+    [Fact(DisplayName = "accepted allowed-field edit")]
+    public void accepted_allowed_field_edit()
+    {
+        // Reorder rows and columns: identity is a multiset, never positional or a set of distinct values.
+        var run = Table("\"D\", \"210\", \"B\", \"C\", \"110\", \"A\"", fields: "\"ExpType\", \"WindSpeed\", \"Name\"");
+        Assert.Null(run.Thrown);
+        Assert.Null(run.Receipts!.TableGuard);
+        Assert.Equal(1, run.Trace.Calls.Count(c => c == "cDatabaseTables.GetTableForEditingArray"));
+        Assert.Equal(1, run.Trace.Calls.Count(c => c == "cDatabaseTables.SetTableForEditingArray"));
+        Assert.Equal(1, run.Trace.Calls.Count(c => c == "cDatabaseTables.ApplyEditedTables"));
+        Assert.Equal(2, run.Receipts.Calls.Write);
+        Assert.Equal(0, run.Receipts.Calls.Refused);
+        Assert.True(Assert.Single(run.Receipts.TableEdits).Applied);
+    }
+}
+
+[Collection(FakeEtabsGroup.Name)]
+public sealed class EditScopePipelineTests
+{
+    private const string TableCode = """
+        int v = 0; string[] fields = { "Name", "Ordinate" }, data = { "CHANGED", "X" };
+        try { SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref v, ref fields, 1, ref data); } catch { }
+        try { SapModel.GetModelIsLocked(); } catch { }
+        """;
+
+    [Fact(DisplayName = "caught edit-scope refusal remains hostFailure")]
+    public void caught_scope_refusal_remains_host_failure()
+    {
+        var examined = 0;
+        foreach (var table in new[] { false, true })
+        {
+            using var h = new RunHarness();
+            var run = h.Run(table ? TableCode : EditScopeGuardTests.Loads(false, "WRONG"), table ? ["tables", "grid"] : ["loadCase"]);
+            Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.HostFailure), run.Class);
+            Assert.Equal(0, run.Result!.Observed.Calls.Write);
+            Assert.Equal(2, run.Result.Observed.Calls.Refused);
+            Assert.Empty(run.Result.Observed.FamiliesWritten);
+            Assert.Null(run.Result.Thrown);
+            examined++;
+        }
+        Assert.Equal(2, examined);
+    }
+
+    [Fact(DisplayName = "late trusted read cannot dispatch a setter")]
+    public void late_trusted_read_cannot_dispatch_a_setter()
+    {
+        var examined = 0;
+        foreach (var member in new[] { "cLoadCases.GetTypeOAPI", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray" })
+        {
+            using var h = new RunHarness();
+            var table = member.StartsWith("cDatabaseTables", StringComparison.Ordinal);
+            h.World.LateCall = (member, 1);
+            var req = h.Request(table ? TableCode : EditScopeGuardTests.Loads(false), table ? ["tables", "grid"] : ["loadCase"]);
+            req["limits"] = new JsonObject { ["wallClockSec"] = 1 };
+            var run = h.Run(req);
+            Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.Timeout), run.Class);
+            Assert.True(h.World.LateEntered.IsSet);
+            Assert.Equal(0, run.Result!.Observed.Calls.Write);
+            Assert.Empty(run.Result.Observed.FamiliesWritten);
+            var before = h.World.Trace.Snapshot().Calls;
+            h.World.ReleaseLateAndWaitForSta();
+            Assert.Equal(before, h.World.Trace.Snapshot().Calls);
+            Assert.Equal(0, before.Count(c => c.EndsWith(".SetLoads", StringComparison.Ordinal) || c.EndsWith(".SetTableForEditingArray", StringComparison.Ordinal)));
+            examined++;
+        }
+        Assert.Equal(3, examined);
+    }
+}

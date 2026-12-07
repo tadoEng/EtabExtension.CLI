@@ -199,8 +199,8 @@ public sealed class SymbolWalker
         }
 
         var row = members.Find(key);
-        var family = ApiFamilies.Of(owner.Name);
-        var callable = row is { Effect: EffectClass.ModelData, Access: not null, Returns: not null } && family is not null;
+        var family = ApiFamilies.OfMember(key);
+        var callable = row is { Access: not null, Returns: not null } && MemberPolicy.IsCallableEffect(row) && family is not null;
         named.TryAdd(key, new NamedMember(key, family, row?.Access, row?.Returns, callable));
 
         if (!IsDirectCallOrRead(member, node))
@@ -213,7 +213,7 @@ public sealed class SymbolWalker
             Deny("ETABSv1." + key, DenyFamily.EtabsUnclassified, loc);
             return;
         }
-        if (row.Effect != EffectClass.ModelData)
+        if (!MemberPolicy.IsCallableEffect(row))
         {
             Deny("ETABSv1." + key, FamilyOfEffect(row.Effect), loc);
             return;

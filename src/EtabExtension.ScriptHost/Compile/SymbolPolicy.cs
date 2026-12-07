@@ -133,9 +133,7 @@ public static class SymbolPolicy
     public static readonly (string Member, DenyFamily Family)[] DeniedEtabsMembers =
     [
         ("cSapModel.InitializeNewModel", DenyFamily.EtabsFile),
-        ("cSapModel.SetModelIsLocked", DenyFamily.EtabsModelLock),
         ("cSapModel.SetPresentUnits_2", DenyFamily.EtabsUnits),
-        ("cAnalyze.RunAnalysis", DenyFamily.EtabsAnalysisRun),
         ("cAnalyze.CreateAnalysisModel", DenyFamily.EtabsAnalysisRun),
         ("cAnalyze.DeleteResults", DenyFamily.EtabsAnalysisRun),
         ("cAnalyze.MergeAnalysisResults", DenyFamily.EtabsAnalysisRun),
@@ -147,7 +145,7 @@ public static class SymbolPolicy
         ("cDatabaseTables.ShowTablesInExcel", DenyFamily.EtabsExternalExecution),
         ("cPropFrame.ImportProp", DenyFamily.EtabsFile),
     ];
-    public const int DeniedEtabsMembersCount = 14;
+    public const int DeniedEtabsMembersCount = 12;
 
     /// <summary>The ETABS deny families of the generated manifest (7).</summary>
     public static readonly DenyFamily[] EtabsManifestFamilies =
@@ -158,7 +156,7 @@ public static class SymbolPolicy
     public const int EtabsManifestFamiliesCount = 7;
 
     public const int DenyFamiliesCount = 19;
-    public const int TableGuardReasonsCount = 3;
+    public const int TableGuardReasonsCount = 5;
     public const int ApiFamiliesCount = 26;
     public const int EtabsInterfacesCount = 143;
     public const int EffectClassesCount = 8;
@@ -166,7 +164,7 @@ public static class SymbolPolicy
 
     /// <summary>API families that can never be in a request's <c>writeFamilies</c> (bad request).</summary>
     public static readonly ApiFamily[] NeverWritable =
-        [ApiFamily.Analysis, ApiFamily.Design, ApiFamily.Results];
+        [ApiFamily.Design, ApiFamily.Results];
 
     /// <summary>The host's own COM surface (§6): the ONLY members the run pipeline (CM-1c) may dispatch.</summary>
     public static readonly string[] HostComMembers =
@@ -178,8 +176,10 @@ public static class SymbolPolicy
         "cSapModel.GetPresentUnits_2",
         "cSapModel.SetPresentUnits_2",
         "cSapModel.GetModelIsLocked",
+        "cSapModel.DatabaseTables",
+        "cDatabaseTables.CancelTableEditing",
     ];
-    public const int HostComMembersCount = 7;
+    public const int HostComMembersCount = 9;
 
     // ---- lookups ----
 
