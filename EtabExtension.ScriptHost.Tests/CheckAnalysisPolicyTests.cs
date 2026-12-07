@@ -38,7 +38,7 @@ public sealed class CheckAnalysisPolicyTests
             ("cCaseResponseSpectrum.SetLoads", ApiFamily.LoadCase, MemberAccess.Write, ReturnClass.Data,
                 """
                 string[] l = { "U1" }, f = { "DBE" }, c = { "Global" }; double[] s = { 1 }, a = { 0 };
-                SapModel.LoadCases.ResponseSpectrum.SetLoads("EXISTING", 1, ref l, ref f, ref s, ref c, ref a);
+                SapModel.LoadCases.ResponseSpectrum.SetLoads("EXISTING_RS", 1, ref l, ref f, ref s, ref c, ref a);
                 """),
             ("cCaseResponseSpectrum.GetLoads", ApiFamily.LoadCase, MemberAccess.Read, ReturnClass.Data,
                 """

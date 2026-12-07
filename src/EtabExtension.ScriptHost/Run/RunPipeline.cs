@@ -232,7 +232,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             }
 
             // step 12: the script, with the host receipts installed on ITS flow
-            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate);
+            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate, session.SapModel);
             gate.Commit(() =>
             {
                 receipts = book;
@@ -392,7 +392,9 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
     {
         var f = frozen ?? throw new InvalidOperationException("the result is built only from a closed run");
         var calls = f.Receipts?.Calls;
-        var facts = new RunFacts { Attached = attached, Reasons = new HashSet<UncertainReason>([.. f.Reasons, .. watcher]), Calls = calls, TableGuard = f.Receipts?.TableGuard };
+        var reasons = new HashSet<UncertainReason>([.. f.Reasons, .. watcher]);
+        if (f.Receipts?.ScopeGuardFailed == true) reasons.Add(UncertainReason.HostFailure);
+        var facts = new RunFacts { Attached = attached, Reasons = reasons, Calls = calls, TableGuard = f.Receipts?.TableGuard };
         var (cls, reason) = Classifier.Classify(facts);
         return new ScriptResult
         {

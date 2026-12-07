@@ -13,8 +13,8 @@ public sealed class TableGuardTests
 
     private static string Edit(string key, string fields, string after = "", int records = 1) => $$"""
         var db = SapModel.DatabaseTables;
-        int v = 0; string[] f = { {{fields}} }; string[] d = { "A", "X" };
-        try { db.SetTableForEditingArray("{{key}}", ref v, ref f, {{records}}, ref d); Log.Info("edited"); }
+        int v = 0; string[] f = { {{fields}} }; string[] d = { {{(fields.Contains("Ordinate", StringComparison.Ordinal) ? records == 99 ? "\"A\", \"NONZERO\"" : records == 98 ? "\"A\", \"THROW\"" : "\"A\", \"X\"" : "\"A\"")}} };
+        try { db.SetTableForEditingArray("{{key}}", ref v, ref f, 1, ref d); Log.Info("edited"); }
         catch (Exception) { Log.Info("caught"); }
         {{after}}
         int n = 0; string[] s = null;
@@ -145,10 +145,10 @@ public sealed class TableGuardTests
     {
         var cases = new (string Name, string Code, TableEdit Expected)[]
         {
-            ("non-zero setter", Edit(Grid, "\"Name\"", Apply + ReadBack, records: 99), new TableEdit(Grid, 1, false, false)),
-            ("throwing setter", Edit(Grid, "\"Name\"", Apply + ReadBack, records: 98), new TableEdit(Grid, 1, false, false)),
-            ("staged (control)", Edit(Grid, "\"Name\"", Apply + ReadBack), new TableEdit(Grid, 1, true, true)),
-            ("cancelled (control)", Edit(Grid, "\"Name\"", Cancel + Apply + ReadBack), new TableEdit(Grid, 1, false, false)),
+            ("non-zero setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 99), new TableEdit(Grid, 2, false, false)),
+            ("throwing setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 98), new TableEdit(Grid, 2, false, false)),
+            ("staged (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack), new TableEdit(Grid, 2, true, true)),
+            ("cancelled (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Cancel + Apply + ReadBack), new TableEdit(Grid, 2, false, false)),
         };
         foreach (var (name, code, expected) in cases)
         {

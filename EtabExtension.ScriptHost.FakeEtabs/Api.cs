@@ -113,8 +113,11 @@ namespace ETABSv1
         int Delete(string Name);
     }
 
+    public enum eLoadCaseType { LinearStatic = 1, Modal = 3, ResponseSpectrum = 4 }
+
     public interface cLoadCases
     {
+        int GetTypeOAPI(string Name, ref eLoadCaseType CaseType, ref int SubType);
         cCaseModalEigen ModalEigen { get; }
         cCaseStaticLinear StaticLinear { get; }
         cCaseResponseSpectrum ResponseSpectrum { get; }

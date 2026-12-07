@@ -309,7 +309,7 @@ public static class CallRewriter
             enter = site.Kind switch
             {
                 CallSiteKind.TableEdit when keyParam is not null && fieldsParam is not null && byParameter.TryGetValue(keyParam, out var k) && byParameter.TryGetValue(fieldsParam, out var f)
-                    => $"{HookType}.EnterTableEdit({site.Id}, {k}, {f})",
+                    => $"{HookType}.Enter({site.Id})",
                 CallSiteKind.TableRead when keyParam is not null && byParameter.TryGetValue(keyParam, out var k)
                     => $"{HookType}.EnterTableRead({site.Id}, {k})",
                 CallSiteKind.TableEdit or CallSiteKind.TableRead => string.Empty,
@@ -319,6 +319,12 @@ public static class CallRewriter
             {
                 why = "the table key or field list is not a supplied argument";
                 return false;
+            }
+            if (site.Kind == CallSiteKind.TableEdit || site.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
+            {
+                // Pack in declaration order even when the script writes named arguments in another order.
+                var inputs = inv.TargetMethod.Parameters.Select(p => byParameter[p.Name]);
+                enter = $"{HookType}.EnterChecked({site.Id}, r, new object[] {{ {string.Join(", ", inputs)} }})";
             }
             dispatch = $"r.@{member.Name}({string.Join(", ", dispatchArgs)})";
         }

@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 163 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 8 table keys, 54 fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
+| `table-policy.v23.json` | 8 table keys, 45 editable fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -78,11 +78,15 @@ They require no write intent and do not enter `familiesWritten`; `results` remai
 
 Response-spectrum `GetLoads` / `SetLoads` use the existing `loadCase` family. Their exact Cardex pages
 only document `Int32`, so return class is `data`; no zero-is-success meaning is inferred. The static-linear
-counterparts explicitly document zero-success status and remain `csiStatus`. Use the setters on existing
-cases: read the load arrays, change only the scale factors and write the other entries back unchanged.
-The typed setters replace whole load arrays; admission does not compare arguments or establish that
-only factors changed. No case creation or deletion is admitted. No table policy changed; the ASCE 7-16
-response-spectrum function table awaits verified live table and field keys.
+counterparts explicitly document zero-success status and remain `csiStatus`.
+Both setters pass a host guard before their entry receipt and dispatch. The host freshly reads
+`LoadCases.GetTypeOAPI` and the matching `GetLoads`, requires an existing LinearStatic or ResponseSpectrum
+case respectively, equal `NumberLoads`, well-formed arrays, and exact ordered equality of every non-`SF`
+entry (static: LoadType/LoadName; spectrum: LoadName/Func/CSys/Ang). Only SF values may differ.
+Any nonzero trusted-read return, exception, missing output or wrong case type refuses the setter and
+latches later calls. These conservative checks do not reclassify the script-visible RS return class.
+No case creation or deletion is admitted. The ASCE 7-16 response-spectrum function table still awaits
+verified live table and field keys.
 
 `RunAnalysis` makes **ETABS save the model at its current path**. This is ETABS behaviour, not a
 ScriptHost file write. A model path must already exist; script file-save operations remain refused.
@@ -128,10 +132,24 @@ Refusals, all before attach:
 
 `Receipts` is the host's receipt book for one run:
 
-- **Run-time table guard.** `SetTableForEditingArray` passes the ACTUAL key and fields through the table policy
-  before the call. The order of the checks is key, family in `writeFamilies`, then fields. A trip refuses the
-  call, records `observed.tableGuard`, and latches: every later ETABS call of the run is refused and counted in
-  `calls.refused`.
+- **Run-time edit guards.** Generated setter wrappers call `__Observe.EnterChecked` before the entry receipt
+  and dispatch. `Receipts` checks the table key, family intent and nonempty field list first; then
+  `EditScopeGuard` makes a fresh host `GetTableForEditingArray` read of that same key (empty GroupName).
+  Failed reads, fields outside the trusted schema, duplicate columns and malformed row-major data refuse.
+  Every trusted field outside that table's editable allowlist must be supplied as
+  part of the row identity. The identity tuples must match as a **multiset**, including multiplicity, so
+  additions, deletions, substitutions and duplicated rows refuse. Row and column reordering is allowed.
+  Allowed value fields may change. This check finishes **before SetTableForEditingArray stages anything**,
+  hence before a later ApplyEditedTables; only the trusted read reaches ETABS first. The read may enter
+  ETABS' interactive editing flow; it stages no supplied edit. Host validation reads are excluded from
+  script receipts and read-back evidence.
+  A table trip records `observed.tableGuard` (including `rowIdentityChanged` or `trustedReadFailed`) and
+  latches every later ETABS call. Load-scope trips latch identically. Both are host failures even if caught
+  by the script; refused setters contribute no write receipt or `familiesWritten` count.
+- **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
+  UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows
+  54 fields to 45; all 8 table keys and all 163 member rows remain. Identity fields may be included in the
+  setter for matching, but changing them is refused. No ASCE response-spectrum table was added.
 - **Applied and read back.** Every edit attempt is listed. Only an edit whose setter returned 0 (staged) and
   that no successful cancel discarded can become `applied`, through a later `ApplyEditedTables` returning 0;
   this does not prove the imported values. `readBackObserved` needs a later read of the same key that returns 0.
@@ -139,7 +157,8 @@ Refusals, all before attach:
 - **Trace cap.** `limits.maxReceipts` caps the ENTRY receipts. At the cap the next call is refused,
   `trace.truncated` is set, and the same latch applies.
 
-The mutation runs are in `docs/cm1b-mutation-ledger.md`.
+The original mutation runs are in `docs/cm1b-mutation-ledger.md`; restricted-edit coverage is in
+`docs/np-h2-edit-scope-mutation-ledger.md`.
 
 ## Result contract v2
 
@@ -191,8 +210,12 @@ of applied or read-back values; the existing table-edit facts retain those meani
   - A getter that throws gives a fallback text.
   - A getter that never returns leaves `(not read: …)`.
   - Building the result calls nothing on the exception.
-- **COM surface.** `Etabs/ComSession.cs` is the only file that touches COM. It dispatches through one table of
-  the 7 members in `SymbolPolicy.HostComMembers`, and a name outside the table is refused.
+- **COM surface.** `Etabs/ComSession.cs` is the only file that touches COM. The lifecycle pipeline retains
+  the 7 entries in `SymbolPolicy.HostComMembers`. Edit validation has a separate, closed, read-only list of
+  5 members: cSapModel.LoadCases, cLoadCases.GetTypeOAPI, both case GetLoads, and
+  cDatabaseTables.GetTableForEditingArray. Each read checks the terminal gate outside its lock, so a
+  blocked read cannot block timeout closure. A late read cannot admit a setter or update the frozen result.
+  Names outside these lists are refused; validation cannot dispatch a write.
 - **Dialog probe.** The probe reads visible top-level `#32770` windows of the pid, with
   `InternalGetWindowText`, which sends the window no message. It has no input, focus or close call.
 - **Class** (`Run/Classifier.cs`, first matching row wins): `compileFailed` (before attach only), `uncertain`,

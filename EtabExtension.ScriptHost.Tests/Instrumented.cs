@@ -19,7 +19,7 @@ public class FakeModel : DispatchProxy
 {
     private static readonly string[] FrameNames = ["F1", "F2"];
     private static readonly string[] StoryNames = ["L1"];
-    private static readonly string[] TableFields = ["Name"];
+
 
     private Trace trace = null!;
 
@@ -68,9 +68,12 @@ public class FakeModel : DispatchProxy
             "cFrameObj.SetSection" when (string?)a[0] == "BOOM" => Boom(),
             "cStory.GetNameList" => Fill(a, 0, 1, 1, StoryNames, 3), // a NON-ZERO status
             "cPropFrame.GetNameList" => Fill(a, 0, 0, 1, Array.Empty<string>(), 5), // a NON-ZERO status
-            "cDatabaseTables.GetTableForEditingArray" => Fill(a, 3, TableFields, 4, 1, 0),
-            "cDatabaseTables.SetTableForEditingArray" when (int)a[3]! == 99 => 7, // NumberRecords 99: a NON-ZERO setter
-            "cDatabaseTables.SetTableForEditingArray" when (int)a[3]! == 98 => Boom(), // NumberRecords 98: a throwing setter
+            "cLoadCases.GetTypeOAPI" => ReadCaseType(a),
+            "cCaseStaticLinear.GetLoads" => ReadLoads(a, false),
+            "cCaseResponseSpectrum.GetLoads" => ReadLoads(a, true),
+            "cDatabaseTables.GetTableForEditingArray" => ReadTable(a),
+            "cDatabaseTables.SetTableForEditingArray" when ((string[])a[4]!).Contains("NONZERO", StringComparer.Ordinal) => 7, // valid existing-row edit, NON-ZERO setter
+            "cDatabaseTables.SetTableForEditingArray" when ((string[])a[4]!).Contains("THROW", StringComparer.Ordinal) => Boom(), // valid existing-row edit, throwing setter
             _ => m.ReturnType == typeof(void) ? null : m.ReturnType.IsValueType ? Activator.CreateInstance(m.ReturnType) : null,
         };
         trace.Add($"ret:{name}({Show(a)})={result}");
@@ -87,6 +90,35 @@ public class FakeModel : DispatchProxy
             trace.Add("changed-then-throw");
             throw new COMException("fake RPC failure", unchecked((int)0x80010105));
         }
+    }
+
+    private int ReadTable(object?[] a)
+    {
+        a[2] = 0;
+        a[3] = trace.TableFields.ToArray();
+        a[4] = trace.TableRecords;
+        a[5] = trace.TableData.ToArray();
+        return trace.TableReadStatus;
+    }
+
+    private int ReadCaseType(object?[] a)
+    {
+        if ((string?)a[0] == "MISSING") return 1;
+        a[1] = (string?)a[0] == "WRONG" ? ETABSv1.eLoadCaseType.Modal
+            : ((string?)a[0])?.EndsWith("_RS", StringComparison.Ordinal) == true ? ETABSv1.eLoadCaseType.ResponseSpectrum : ETABSv1.eLoadCaseType.LinearStatic;
+        a[2] = 0;
+        return trace.CaseTypeStatus;
+    }
+
+    private int ReadLoads(object?[] a, bool spectrum)
+    {
+        if (trace.ThrowOnLoadsRead) throw new COMException("trusted load read failed");
+        a[1] = 1;
+        a[2] = spectrum ? new[] { "U1" } : new[] { "Load" };
+        a[3] = spectrum ? new[] { "DBE" } : new[] { "EXISTING_PATTERN" };
+        a[4] = new[] { 1.0 };
+        if (spectrum) { a[5] = new[] { "Global" }; a[6] = new[] { 0.0 }; }
+        return trace.LoadsReadStatus;
     }
 
     private static object Fill(object?[] a, int i, object? v, int j, object? w, object result)
@@ -116,6 +148,14 @@ public class FakeModel : DispatchProxy
 public sealed class Trace(ScriptLog log)
 {
     private readonly object gate = new();
+
+    public string[] TableFields { get; set; } = ["Name", "Ordinate"];
+    public string[] TableData { get; set; } = ["A", "X"];
+    public int TableRecords { get; set; } = 1;
+    public int TableReadStatus { get; set; }
+    public int CaseTypeStatus { get; set; }
+    public int LoadsReadStatus { get; set; }
+    public bool ThrowOnLoadsRead { get; set; }
 
     public List<string> Items { get; } = [];
 
@@ -160,7 +200,7 @@ internal sealed class TracingSink(Receipts inner, Trace trace) : IObserveSink
 
     public int Enter(int site) => Rec(sink.Enter(site), "enter", site);
 
-    public int EnterTableEdit(int site, string? tableKey, string[]? fields) => Rec(sink.EnterTableEdit(site, tableKey, fields), "enter", site);
+    public int EnterChecked(int site, object receiver, object?[] arguments) => Rec(sink.EnterChecked(site, receiver, arguments), "enter", site);
 
     public int EnterTableRead(int site, string? tableKey) => Rec(sink.EnterTableRead(site, tableKey), "enter", site);
 
@@ -225,21 +265,23 @@ public static class Instrumented
     }
 
     /// <summary>The instrumented script, with the host receipts installed.</summary>
-    public static FakeRun Run(string code, string[] writeFamilies, int maxReceipts = 200000, MemberPolicy? members = null, string? nonce = null)
+    public static FakeRun Run(string code, string[] writeFamilies, int maxReceipts = 200000, MemberPolicy? members = null, string? nonce = null, Action<Trace>? configure = null)
     {
         var families = Families(writeFamilies);
         var compiled = Compile(code, families);
         var inst = CallRewriter.Instrument(compiled, members ?? MemberPolicy.Committed, nonce);
         var log = new ScriptLog(64000);
         var trace = new Trace(log);
+        configure?.Invoke(trace);
         if (inst.Refused)
         {
             return new FakeRun(null, null, trace, log, null, inst);
         }
-        var receipts = new Receipts(inst.Sites, TablePolicy.Committed, families, maxReceipts);
+        var model = FakeModel.Create<ETABSv1.cSapModel>(trace);
+        var receipts = new Receipts(inst.Sites, TablePolicy.Committed, families, maxReceipts, model: model);
         using (__Observe.Install(new TracingSink(receipts, trace)))
         {
-            var state = inst.Script!.RunAsync(new HostGlobals(FakeModel.Create<ETABSv1.cSapModel>(trace), log, new ScriptChecks()), _ => true).GetAwaiter().GetResult();
+            var state = inst.Script!.RunAsync(new HostGlobals(model, log, new ScriptChecks()), _ => true).GetAwaiter().GetResult();
             return new FakeRun(state.ReturnValue, state.Exception, trace, log, receipts, inst);
         }
     }

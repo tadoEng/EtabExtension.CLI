@@ -87,9 +87,10 @@ public sealed class HostComDispatchException : Exception
 }
 
 /// <summary>
-/// The ONLY file of the host that touches COM (§4, CM1-L8). Every host dispatch goes through
+/// The ONLY file of the host that touches COM (§4, CM1-L8). Lifecycle dispatch goes through
 /// <see cref="Dispatch"/> and the ONE <see cref="Table"/> of 7 reviewed entries; a name outside the table is
-/// refused (<see cref="DispatchByName"/>). The API DLL is loaded at run time from the request's path into the
+/// refused (<see cref="DispatchByName"/>). Edit validation uses the separate five-member read-only GuardRead list.
+/// The API DLL is loaded at run time from the request's path into the
 /// default load context, so the script's <c>ETABSv1</c> reference and the host's are ONE assembly (STOP 3).
 /// </summary>
 public sealed class ComSession : IEtabsSession
@@ -191,7 +192,7 @@ public sealed class ComSession : IEtabsSession
             : throw new HostComRefusedException($"{qualified} is not one of the {MembersCount} reviewed host COM members");
 
     /// <summary>
-    /// The ONE host COM dispatch site. The run admits the dispatch first (a closed run throws
+    /// The lifecycle COM dispatch site. The run admits the dispatch first (a closed run throws
     /// <see cref="RunClosedException"/>, and nothing is dispatched). A failure of the invoked member itself is a
     /// <see cref="HostComDispatchException"/> carrying the original exception; a failure to resolve the member is
     /// not a COM dispatch and surfaces as it is (<c>hostFailure</c>).
@@ -226,6 +227,29 @@ public sealed class ComSession : IEtabsSession
         var t = etabs.GetType("ETABSv1." + enumName, throwOnError: true)!;
         return value is string s ? System.Enum.Parse(t, s, ignoreCase: false) : System.Enum.ToObject(t, value);
     }
+
+    /// <summary>Separate, read-only surface for pre-dispatch edit validation; never script-callable by name.</summary>
+    internal static readonly IReadOnlySet<string> GuardReadMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "cSapModel.LoadCases", "cLoadCases.GetTypeOAPI", "cCaseStaticLinear.GetLoads",
+        "cCaseResponseSpectrum.GetLoads", "cDatabaseTables.GetTableForEditingArray",
+    };
+
+    internal static object? GuardRead(object target, string qualified, object?[] args, RunGate run)
+    {
+        if (!GuardReadMembers.Contains(qualified)) throw new HostComRefusedException(qualified);
+        var split = qualified.Split('.');
+        var api = GuardApi.GetType("ETABSv1." + split[0], throwOnError: true)!;
+        var method = api.GetProperty(split[1])?.GetMethod ?? api.GetMethod(split[1])
+            ?? throw new MissingMemberException(qualified);
+        run.Admit(); // no COM under the terminal lock: the watcher can freeze a hung read
+        return method.Invoke(target, args);
+    }
+
+    private static Assembly GuardApi => AssemblyLoadContext.Default.Assemblies.Single(a => a.GetName().Name == "ETABSv1");
+
+    internal static object GuardCaseType(string value) =>
+        System.Enum.Parse(GuardApi.GetType("ETABSv1.eLoadCaseType", throwOnError: true)!, value);
 
     private static MissingMemberException Missing(HostComEntry e) => new($"ETABSv1.{e.Type} has no {e.Member}");
 }

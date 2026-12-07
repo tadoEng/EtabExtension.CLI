@@ -35,8 +35,8 @@ public static class __Observe
     /// <summary>Entry receipt for call site <paramref name="site"/>; returns the ticket. Throws when the host refuses the call.</summary>
     public static int Enter(int site) => Sink.Enter(site);
 
-    /// <summary>Entry receipt for an in-memory table EDIT: the host checks the ACTUAL key and fields first (CM1-L2).</summary>
-    public static int EnterTableEdit(int site, string? tableKey, string[]? fields) => Sink.EnterTableEdit(site, tableKey, fields);
+    /// <summary>Host validation of a restricted setter, before its entry receipt and dispatch.</summary>
+    public static int EnterChecked(int site, object receiver, object?[] arguments) => Sink.EnterChecked(site, receiver, arguments);
 
     /// <summary>Entry receipt for a table READ: the host records the key for <c>readBackObserved</c>.</summary>
     public static int EnterTableRead(int site, string? tableKey) => Sink.EnterTableRead(site, tableKey);
@@ -61,7 +61,7 @@ internal interface IObserveSink
 {
     int Enter(int site);
 
-    int EnterTableEdit(int site, string? tableKey, string[]? fields);
+    int EnterChecked(int site, object receiver, object?[] arguments);
 
     int EnterTableRead(int site, string? tableKey);
 
@@ -73,7 +73,7 @@ internal interface IObserveSink
 }
 
 /// <summary>
-/// Thrown by the host INSTEAD of dispatching an ETABS call: the table guard tripped, or the run hit
+/// Thrown by the host INSTEAD of dispatching an ETABS call: an edit scope guard tripped, or the run hit
 /// <c>limits.maxReceipts</c>. The refusal latches: every later ETABS call of the run is refused too.
 /// </summary>
 #pragma warning disable CA1032, CA1064 // host-only exception: the script cannot name it and never constructs it
