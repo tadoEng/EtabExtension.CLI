@@ -1,8 +1,8 @@
 {
   "schema": "scripthost.table-policy.v1",
   "etabsApi": "ETABS 23.3, ETABSv1 2.16.0.0; table keys and field keys as ETABS reports them (GetAllFieldsInTable)",
-  "keyCount": 8,
-  "fieldCount": 45,
+  "keyCount": 9,
+  "fieldCount": 52,
   "tables": [
     {
       "tableKey": "Analysis Options - Automatic Mesh Settings for Floors",
@@ -27,6 +27,19 @@
       "fields": [
         "MeshOption",
         "Restraints"
+      ]
+    },
+    {
+      "tableKey": "Functions - Response Spectrum - ASCE7-16",
+      "family": "function",
+      "fields": [
+        "Ss",
+        "S1",
+        "TL",
+        "SiteClass",
+        "Fa",
+        "Fv",
+        "DampRatio"
       ]
     },
     {

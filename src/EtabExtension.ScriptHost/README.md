@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 163 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 8 table keys, 45 editable fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
+| `table-policy.v23.json` | 9 table keys, 52 editable fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -85,8 +85,17 @@ case respectively, equal `NumberLoads`, well-formed arrays, and exact ordered eq
 entry (static: LoadType/LoadName; spectrum: LoadName/Func/CSys/Ang). Only SF values may differ.
 Any nonzero trusted-read return, exception, missing output or wrong case type refuses the setter and
 latches later calls. These conservative checks do not reclassify the script-visible RS return class.
-No case creation or deletion is admitted. The ASCE 7-16 response-spectrum function table still awaits
-verified live table and field keys.
+No case creation or deletion is admitted. The ASCE 7-16 response-spectrum function table permits
+editing the template's existing function rows as described below.
+
+`Functions - Response Spectrum - ASCE7-16` (no space before `7-16`) uses the existing `function` family.
+Its editable fields are exactly `Ss`, `S1`, `TL`, `SiteClass`, `Fa`, `Fv`, and `DampRatio`.
+In ASCE 7-16, ETABS computes SDS and SD1 from Ss, S1 and the site class. `Period`, `Value`, `SDS`,
+and `SD1` are read-only; they and `Name` / `GUID` remain row identity under the multiset guard.
+Function creation, deletion and renaming are refused. This adds one key and seven editable fields
+(8 -> 9 keys, 45 -> 52 fields). The schema source is the live ETABS 23 `GetAllFieldsInTable` probe,
+`table-keys-wind-rs.json` (table version 1, 13 fields), recorded in
+`docs/np-h3-rs-asce716-mutation-ledger.md`.
 
 `RunAnalysis` makes **ETABS save the model at its current path**. This is ETABS behaviour, not a
 ScriptHost file write. A model path must already exist; script file-save operations remain refused.
@@ -159,8 +168,9 @@ Refusals, all before attach:
   by the script; refused setters contribute no write receipt or `familiesWritten` count.
 - **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
   UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows
-  54 fields to 45; all 8 table keys and all 163 member rows remain. Identity fields may be included in the
-  setter for matching, but changing them is refused. No ASCE response-spectrum table was added.
+  the original 54 fields to 45; NP-H3 adds seven ASCE7-16 inputs for 52 editable fields across 9 keys.
+  All 163 member rows remain. Identity fields may be included in the setter for matching, but changing
+  them is refused.
 - **Applied and read back.** Every edit attempt is listed. Only an edit whose setter returned 0 (staged) and
   that no successful cancel discarded can become `applied`, through a later `ApplyEditedTables` returning 0;
   this does not prove the imported values. `readBackObserved` needs a later read of the same key that returns 0.
