@@ -291,7 +291,18 @@ public sealed class Receipts : IObserveSink
     {
         lock (gate)
         {
-            return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard);
+            var families = entries.Where(e => e.Site.Access == MemberAccess.Write)
+                .GroupBy(e => e.Site.Family)
+                .OrderBy(g => g.Key)
+                .Select(g => new FamilyWriteCounts(g.Key,
+                    Successful: g.Count(e => e.Outcome == ReceiptOutcome.Returned
+                        && (e.Site.Returns != ReturnClass.CsiStatus || e.Code == 0)),
+                    Failed: g.Count(e => e.Outcome == ReceiptOutcome.Returned
+                        && e.Site.Returns == ReturnClass.CsiStatus && e.Code is not null and not 0),
+                    Uncertain: g.Count(e => e.Outcome != ReceiptOutcome.Returned
+                        || (e.Site.Returns == ReturnClass.CsiStatus && e.Code is null))))
+                .ToArray();
+            return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard, families);
         }
     }
 
@@ -393,4 +404,4 @@ public sealed class Receipts : IObserveSink
 }
 
 /// <summary>The receipt facts of one run, frozen when the run closed.</summary>
-public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnlyList<ReturnCodeLine> ReturnCodes, IReadOnlyList<TableEdit> TableEdits, TableGuardTrip? TableGuard);
+public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnlyList<ReturnCodeLine> ReturnCodes, IReadOnlyList<TableEdit> TableEdits, TableGuardTrip? TableGuard, IReadOnlyList<FamilyWriteCounts> FamiliesWritten);

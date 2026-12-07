@@ -16,7 +16,7 @@ namespace EtabExtension.ScriptHost;
 /// </summary>
 public static class Cli
 {
-    public const string Contract = "scripthost.v1";
+    public const string Contract = "scripthost.v2";
     public const int ExitOk = 0;
     public const int ExitBadRequest = 2;
     public const int ExitHostFailure = 3;
