@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $script:RunnerRoot = $PSScriptRoot
 $script:ComparisonPath = Join-Path $PSScriptRoot 'required-comparisons.v1.json'
 $script:PolicyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../src/EtabExtension.ScriptHost/Policy'))
-$script:HomePath = if ($env:FILM_RUNNER_HOME) { [IO.Path]::GetFullPath($env:FILM_RUNNER_HOME) } else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'film-runner' }
+$script:HomePath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'film-runner'
 $script:FixedFamilies = @('story','material','frameSection','areaProperty','pointObject','frameObject','areaObject','label','diaphragm','group','loadPattern','loadCase','function','combo','tables','analysis','application')
 
 function Assert-Film($Condition, [string]$Predicate) {
@@ -56,7 +56,7 @@ function Test-FilmModelPath([string]$Observed, [string]$Expected) {
 # The only OS-process probe. Offline tests replace it, never the target process.
 function Get-FilmProcesses {
     $freeGb=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
-    @(Get-Process | Where-Object { $_.ProcessName -in @('ETABS','cargo','rustc') } | ForEach-Object {
+    @(Get-Process | Where-Object { $_.ProcessName -in @('ETABS','cargo','rustc','ScriptHost') } | ForEach-Object {
         @{ name=$_.ProcessName; pid=$_.Id; startTimeUtcTicks=$_.StartTime.ToUniversalTime().Ticks; exePath=$_.MainModule.FileName; freeMemoryGb=$freeGb }
     })
 }
@@ -106,9 +106,15 @@ function Enter-FilmLock {
     try { return [IO.File]::Open((Join-Path $script:HomePath 'writer.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) }
     catch { throw 'one-writer' }
 }
+# A lock refusal must survive without acquiring the writer lock.
+function Write-FilmLockRefusal {
+    $path=Join-Path $script:HomePath 'lock-refused.latch'
+    try { [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read).Dispose() }
+    catch [IO.IOException] { if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw } }
+}
 function Start-FilmSession([string]$Model, [string]$HostPath, [int]$TestClock = 0) {
     $processes = @(Get-FilmProcesses)
-    Assert-Film (@($processes | Where-Object { $_.name -in @('cargo','rustc') }).Count -eq 0) 'build-process'
+    Assert-Film (@($processes | Where-Object { $_.name -in @('cargo','rustc','ScriptHost') }).Count -eq 0) 'build-process'
     $etabs = @($processes | Where-Object { $_.name -ieq 'ETABS' })
     Assert-Film ($etabs.Count -eq 1) 'etabs-count'
     Assert-Film ($etabs[0].freeMemoryGb -ge 3) 'free-memory'
@@ -349,9 +355,19 @@ function Invoke-FilmRun($Session, [string]$Kind, [string]$Name, [string]$ScriptP
     return $gate
 }
 function Invoke-FilmCommand([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0) {
-    $lock = Enter-FilmLock
+    try { $lock = Enter-FilmLock }
+    catch {
+        if ($_.Exception.Message -ceq 'one-writer' -and $Mode -cin @('Write','Compare')) { Write-FilmLockRefusal }
+        throw
+    }
     try {
-        if ($Mode -ceq 'Start') { $null=Start-FilmSession $Model $HostPath $TestClock; return 'STARTED' }
+        $latchPath=Join-Path $script:HomePath 'lock-refused.latch'
+        if ($Mode -ceq 'Start') {
+            $null=Start-FilmSession $Model $HostPath $TestClock
+            [IO.File]::Delete($latchPath)
+            return 'STARTED'
+        }
+        Assert-Film (-not (Test-Path -LiteralPath $latchPath)) 'lock-refused.latch'
         $session=Get-FilmSession
         if ($Mode -ceq 'Complete') {
             return Test-FilmCompletion $session @(Read-FilmLog $session) @(Get-FilmRequired)

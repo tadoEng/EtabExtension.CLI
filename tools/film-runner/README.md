@@ -6,22 +6,21 @@ need neither ETABS nor ScriptHost installed.
 
 ## Bind a session
 
-The engineer first opens the working copy in ETABS and saves a baseline version. Use a dedicated
-state directory outside the checkout (enforced by the runner), and keep the same FILM_RUNNER_HOME for subsequent commands:
+The engineer first opens the working copy in ETABS and saves a baseline version. The runner uses the
+fixed state directory LocalApplicationData/film-runner, outside the checkout (enforced by the runner):
 
 ~~~powershell
-$env:FILM_RUNNER_HOME = 'C:\runner-state'
 pwsh tools/film-runner/film-runner.ps1 -Start -ModelPath 'C:\models\model.edb' -ScriptHostPath 'C:\host\ScriptHost.exe'
 pwsh tools/film-runner/film-runner.ps1 -Write -Script 'C:\scripts\build.cs' -Label 'materials'
 pwsh tools/film-runner/film-runner.ps1 -Compare C-MATERIAL -Script 'C:\scripts\compare.cs'
 pwsh tools/film-runner/film-runner.ps1 -Complete
 ~~~
 
-Start requires exactly one running ETABS and no cargo/rustc processes, with at least 3 GiB free RAM. It captures the process ID,
+Start requires exactly one running ETABS and no cargo/rustc/ScriptHost processes, with at least 3 GiB free RAM. It captures the process ID,
 start ticks and executable path. The supplied model path must be an existing absolute .edb path;
 ScriptHost verifies that it is the open model before and after each script. Start itself makes no
 COM connection. The model path and host location are engineer setup inputs, available only at Start.
-The default state directory is LocalApplicationData/film-runner.
+The state directory is fixed; environment overrides are ignored.
 
 Start also fixes a 600-second run budget, default script units (kip, ft, F), write families, host
 build ID, and SHA-256 pins for the executable, managed payload, both policy files and comparison
@@ -29,14 +28,23 @@ list. The policies beside this source tree must match the embedded policies repo
 published host's version command. A policy change requires a matching published host and a new session.
 Scripts may set their needed units; ScriptHost must restore the original units.
 
+The agent must invoke the runner with its shell tool in background mode (for example,
+run_in_background), or set the tool timeout above the ScriptHost clock plus 60 seconds
+(above 660 seconds for the ordinary 600-second clock). Killing pwsh at the tool timeout
+orphans ScriptHost and leaves the session pending and latched. Wait for the background
+command to finish before issuing the next runner command.
+
 For a timeout experiment the engineer can add -TestClockSec (1–599) to Start. That permanently
 marks the session as a test; completion is refused even if every comparison passes. The ordinary
 write/compare parameter sets expose no process, model, families, clock, receipt path or run ID options.
 
 ## Execution and receipt checks
 
-An exclusive file handle covers Start, Write, Compare and Complete. Every run receives a new UUID,
-request file and previously absent result path beneath the session directory. The code is read once
+An exclusive file handle covers Start, Write, Compare and Complete. A Write or Compare
+refused because that lock is held creates a separate lock-refused.latch marker using CreateNew,
+without taking the lock. Repeated refusals retain the marker. Write, Compare and Complete
+refuse while it exists; only a successful new Start clears it, after the engineer starts over.
+Every run receives a new UUID, request file and previously absent result path beneath the session directory. The code is read once
 and its UTF-8 digest is bound to the request and both receipts. A successful compile check precedes
 run; a failed check never reaches run. Host output is captured in separate stdout/stderr files.
 

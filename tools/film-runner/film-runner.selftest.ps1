@@ -8,7 +8,7 @@ $script:ComparisonPath=Join-Path $script:TestRoot 'required-comparisons.v1.json'
 $script:FakeHost=Join-Path $script:TestRoot 'ScriptHost.exe'
 $script:FakeModel=Join-Path $script:TestRoot 'model.edb'
 $script:ProcessCount=1; $script:BuildProcess=$false; $script:RunCalls=0; $script:CheckCalls=0
-$script:FreeMemoryGb=4
+$script:FreeMemoryGb=4; $script:HostProcess=$false
 $script:FakeMode='good'; $script:SeenFamilies=@()
 function Check($Condition,[string]$Message) { if (-not $Condition) { throw "selftest: $Message" } }
 function Copy-Value($Value) { $Value | ConvertTo-Json -Depth 40 | ConvertFrom-Json -AsHashtable }
@@ -20,6 +20,7 @@ function Expect-Failure([scriptblock]$Action,[string]$Predicate) {
 function Get-FilmProcesses {
     for ($i=0; $i -lt $script:ProcessCount; $i++) { @{name='ETABS';pid=100+$i;startTimeUtcTicks=123456;exePath=(Join-Path $script:TestRoot 'ETABS.exe');freeMemoryGb=$script:FreeMemoryGb} }
     if ($script:BuildProcess) { @{name='cargo';pid=200} }
+    if ($script:HostProcess) { @{name='ScriptHost';pid=201} }
 }
 function Invoke-FilmHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[string]$OutputPrefix) {
     if ($Verb -ceq 'version') {
@@ -34,7 +35,7 @@ function Invoke-FilmHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[s
         $members=@()
         if ($writing) { $members=@(@{member='cSapModel.SetModelIsLocked';family='analysis';access='write';returns='csiStatus';callable=$true}) }
         $denied=@(); $passed=$true
-        if ($writing -and $req.writeFamilies.Count -eq 0) { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
+        if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
         if ($script:FakeMode -ceq 'malformed-check') { $passed='True' }
         Save-FilmJson $req.resultPath @{diagnostics=@();timing=@{compileMs=1;totalMs=1};schema='scripthost.check.v1';runId=$req.runId;hostBuildId='fixture-build';scriptDigest=(Get-FilmDigest $req.code);passed=$passed;denied=$denied;members=$members}
     } else {
@@ -62,6 +63,18 @@ try {
     foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel)) { [IO.File]::WriteAllText($file,'fixture') }
     foreach ($file in @('member-policy.v23.json','table-policy.v23.json')) { [IO.File]::WriteAllText((Join-Path $script:PolicyRoot $file),'{}') }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'required-comparisons.v1.json') -Destination $script:ComparisonPath
+    # Mutation: re-read FILM_RUNNER_HOME instead of using the single fixed home.
+    $savedOverride=$env:FILM_RUNNER_HOME
+    try {
+        $env:FILM_RUNNER_HOME=Join-Path $script:TestRoot 'ignored-override'
+        $probe=[powershell]::Create()
+        try {
+            $homeProbe=@($probe.AddScript('. $args[0]; $script:HomePath').AddArgument((Join-Path $PSScriptRoot 'film-runner.ps1')).Invoke())
+            Check ($probe.Streams.Error.Count -eq 0 -and $homeProbe.Count -eq 1) 'isolated home probe'
+        } finally { $probe.Dispose() }
+        Check ($homeProbe[0] -ceq (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'film-runner')) 'environment home override admitted'
+    } finally { $env:FILM_RUNNER_HOME=$savedOverride }
+    'T0 fixed home: examined=1; environment override ignored'
     $session=New-TestSession
     $session.modelPath='C:\fixture\model.edb'
     $context=@{fresh=$true;runId='fixture-run';digest=('0'*64)}
@@ -85,11 +98,16 @@ try {
     Check ($paths.Count -eq 4 -and $passed -eq 1) 'path boundary'
     'T2 path: examined=4; 1 pass, 3 refused'
     # Mutation: expose a pass-through parameter. Use the PowerShell binder, without starting a process.
+    # Even an admitted argument may only reach state beneath this test root.
+    $argumentRunner=Join-Path $script:TestRoot 'argument-runner.ps1'
+    $argumentSource=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'film-runner.ps1'))
+    $argumentSource=$argumentSource -replace '(?m)^\$script:HomePath = .*$', ('$script:HomePath = '+"'"+(Join-Path $script:TestRoot 'argument-sessions').Replace("'","''")+"'")
+    [IO.File]::WriteAllText($argumentRunner,$argumentSource)
     $arguments=@('Pid','ModelPath','Families','Clock','ResultPath','RunId')
     foreach ($arg in $arguments) {
         $params=@{Write=$true;Script='fixture.cs';Label='fixture'}; $params[$arg]='fixture'
         $refused=$false
-        try { & "$PSScriptRoot/film-runner.ps1" @params } catch [System.Management.Automation.ParameterBindingException] { $refused=$true }
+        try { & $argumentRunner @params } catch [System.Management.Automation.ParameterBindingException] { $refused=$true }
         Check $refused "argument $arg admitted"
     }
     Check ($arguments.Count -eq 6) 'argument count'
@@ -102,7 +120,9 @@ try {
     }
     Check ($started -eq 1) 'session process count'
     $script:ProcessCount=1
-    'T4 session: examined=3; only one process admitted'
+    $script:HostProcess=$true
+    try { Expect-Failure { New-TestSession } 'build-process' } finally { $script:HostProcess=$false }
+    'T4 session: examined=4; only one ETABS with no ScriptHost admitted'
     # Mutation: remove the exclusive file lock or clear a failed-write latch.
     $handle=Enter-FilmLock
     try { Expect-Failure { Invoke-FilmCommand 'Complete' } 'one-writer' } finally { $handle.Dispose() }
@@ -143,16 +163,42 @@ try {
     Check ($stale.Count -eq 22 -and @($stale | Where-Object kind -CEQ 'compare').Count -eq 22) 'stale-success compare count'
     Expect-Failure { Test-FilmCompletion $session $stale $required } 'comparison-failed:C-STORY'
     'T6b stale success: examined=1 sequence; compare lines=22; refused C-STORY'
+    # Mutation: omit the lock-refusal marker after all comparisons already pass.
+    $null=Invoke-FilmCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    foreach ($item in $required) {
+        [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=0")
+        Check ((Invoke-FilmCommand 'Compare' $item.name $scriptFile) -ceq 'OK') "lock sequence compare $($item.name)"
+    }
+    Check ((Invoke-FilmCommand 'Complete') -ceq 'COMPLETE') 'lock sequence initial completion'
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
+    $handle=Enter-FilmLock
+    try {
+        Expect-Failure { Invoke-FilmCommand 'Compare' 'C-STORY' $scriptFile } 'one-writer'
+        Expect-Failure { Invoke-FilmCommand 'Compare' 'C-STORY' $scriptFile } 'one-writer'
+        Expect-Failure { Invoke-FilmCommand 'Write' 'refused' $scriptFile } 'one-writer'
+    } finally { $handle.Dispose() }
+    Expect-Failure { Invoke-FilmCommand 'Complete' } 'lock-refused.latch'
+    Expect-Failure { Invoke-FilmCommand 'Write' 'again' $scriptFile } 'lock-refused.latch'
+    Expect-Failure { Invoke-FilmCommand 'Compare' 'C-STORY' $scriptFile } 'lock-refused.latch'
+    $null=Invoke-FilmCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    Check (-not (Test-Path -LiteralPath (Join-Path $script:HomePath 'lock-refused.latch'))) 'Start must clear refusal latch'
+    Expect-Failure { Invoke-FilmCommand 'Complete' } 'missing-comparison:C-MATERIAL'
+    'T6c lock refusal: examined=1 sequence; all 21 pass, C-STORY lock-refused, Complete refused lock-refused.latch; only Start clears'
     # Mutation: send write families with a comparison or accept a mutated comparison result.
+    [IO.File]::WriteAllText($scriptFile,'SapModel.SetModelIsLocked(false);')
     $session=New-TestSession; $script:RunCalls=0; $script:CheckCalls=0
     $result=Invoke-FilmCommand 'Compare' 'C-STORY' $scriptFile
     Check ($result -ceq 'FAILED check-receipt' -and $script:RunCalls -eq 0 -and $script:CheckCalls -eq 1 -and $script:SeenFamilies.Count -eq 0) "comparison write must fail before run/attach: $result; runs=$script:RunCalls checks=$script:CheckCalls families=$($script:SeenFamilies.Count)"
+    # A passing check with a listed write reaches the independent pre-attach guard.
+    $script:FakeMode='passed-write-check'; $script:RunCalls=0
+    $result=Invoke-FilmCommand 'Compare' 'C-STORY' $scriptFile
+    Check ($result -ceq 'FAILED compare-write-before-attach' -and $script:RunCalls -eq 0) "passed write check attached: $result"
     [IO.File]::WriteAllText($scriptFile,"COMPARE C-STORY examined=1 different=0`n")
     $script:FakeMode='mutated'
     $result=Invoke-FilmCommand 'Compare' 'C-STORY' $scriptFile
     Check ($result -ceq 'FAILED compare-readOnly' -and $script:SeenFamilies.Count -eq 0) 'mutated comparison'
     $script:FakeMode='good'
-    'T7 comparator writes: examined=2; pre-attach refusal + mutated receipt refusal'
+    'T7 comparator writes: examined=3; denied check + passed write check refused before attach + mutated receipt refusal'
     $sessionForShape=Copy-Value $session
     $sessionForShape.modelPath='C:\fixture\model.edb'
     # Additional integration: request binding, logging the actual counts, test clock and pins.
