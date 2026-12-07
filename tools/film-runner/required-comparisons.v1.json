@@ -1,0 +1,86 @@
+[
+  {
+    "name": "C-MATERIAL",
+    "results": false
+  },
+  {
+    "name": "C-FRAME-SECTION",
+    "results": false
+  },
+  {
+    "name": "C-AREA-PROPERTY",
+    "results": false
+  },
+  {
+    "name": "C-DIAPHRAGM",
+    "results": false
+  },
+  {
+    "name": "C-STORY",
+    "results": false
+  },
+  {
+    "name": "C-GEOMETRY",
+    "results": false
+  },
+  {
+    "name": "C-ASSIGNMENT",
+    "results": false
+  },
+  {
+    "name": "C-PATTERN",
+    "results": false
+  },
+  {
+    "name": "C-AREA-LOAD",
+    "results": false
+  },
+  {
+    "name": "C-LINE-LOAD",
+    "results": false
+  },
+  {
+    "name": "C-MASS",
+    "results": true
+  },
+  {
+    "name": "C-WIND",
+    "results": false
+  },
+  {
+    "name": "C-WIND-STEPS",
+    "results": true
+  },
+  {
+    "name": "C-ELF",
+    "results": false
+  },
+  {
+    "name": "C-SPECTRUM",
+    "results": false
+  },
+  {
+    "name": "C-CASE",
+    "results": false
+  },
+  {
+    "name": "C-COMBO",
+    "results": false
+  },
+  {
+    "name": "C-MESH",
+    "results": false
+  },
+  {
+    "name": "C-PDELTA",
+    "results": false
+  },
+  {
+    "name": "C-GROUP",
+    "results": false
+  },
+  {
+    "name": "C-SCALE",
+    "results": true
+  }
+]

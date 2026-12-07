@@ -1,0 +1,103 @@
+# Film runner
+
+Requires PowerShell 7 on Windows and a separately published ScriptHost using the v2 result contract.
+This folder does not build or publish the host. The tests substitute both external boundaries and
+need neither ETABS nor ScriptHost installed.
+
+## Bind a session
+
+The engineer first opens the working copy in ETABS and saves a baseline version. Use a dedicated
+state directory outside the checkout (enforced by the runner), and keep the same FILM_RUNNER_HOME for subsequent commands:
+
+~~~powershell
+$env:FILM_RUNNER_HOME = 'C:\runner-state'
+pwsh tools/film-runner/film-runner.ps1 -Start -ModelPath 'C:\models\model.edb' -ScriptHostPath 'C:\host\ScriptHost.exe'
+pwsh tools/film-runner/film-runner.ps1 -Write -Script 'C:\scripts\build.cs' -Label 'materials'
+pwsh tools/film-runner/film-runner.ps1 -Compare C-MATERIAL -Script 'C:\scripts\compare.cs'
+pwsh tools/film-runner/film-runner.ps1 -Complete
+~~~
+
+Start requires exactly one running ETABS and no cargo/rustc processes, with at least 3 GiB free RAM. It captures the process ID,
+start ticks and executable path. The supplied model path must be an existing absolute .edb path;
+ScriptHost verifies that it is the open model before and after each script. Start itself makes no
+COM connection. The model path and host location are engineer setup inputs, available only at Start.
+The default state directory is LocalApplicationData/film-runner.
+
+Start also fixes a 600-second run budget, default script units (kip, ft, F), write families, host
+build ID, and SHA-256 pins for the executable, managed payload, both policy files and comparison
+list. The policies beside this source tree must match the embedded policies reported by the
+published host's version command. A policy change requires a matching published host and a new session.
+Scripts may set their needed units; ScriptHost must restore the original units.
+
+For a timeout experiment the engineer can add -TestClockSec (1–599) to Start. That permanently
+marks the session as a test; completion is refused even if every comparison passes. The ordinary
+write/compare parameter sets expose no process, model, families, clock, receipt path or run ID options.
+
+## Execution and receipt checks
+
+An exclusive file handle covers Start, Write, Compare and Complete. Every run receives a new UUID,
+request file and previously absent result path beneath the session directory. The code is read once
+and its UTF-8 digest is bound to the request and both receipts. A successful compile check precedes
+run; a failed check never reaches run. Host output is captured in separate stdout/stderr files.
+
+A run prints OK only after these checks:
+
+- A fresh result file, exact scripthost.result.v2 schema, matching runId and scriptDigest.
+- Class readOnly or mutated; Compare requires readOnly. No uncertainReason, thrown exception or denied members.
+- Zero nonZeroStatus, threw, refused and incomplete call counts.
+- Complete, untruncated trace and no tableGuard trip.
+- Zero failed/uncertain family writes; every table edit applied and observed in a later read.
+- Zero get/set/restore unit statuses and identical original/restored units.
+- Both observed paths resolve to the bound .edb or its same-directory, same-stem .$et sibling, ignoring case.
+- Unchanged host, policy, payload and required-list hashes.
+- A complete, correctly typed v2 document, attached host, no dialog, timeout or truncated output, and matching host build.
+
+A failed write prints FAILED followed by its predicate, exits 1 and latches the session. Neither
+further writes nor completion can clear the latch. A pending invocation after interruption also
+prevents reuse. Comparisons use an empty JSON writeFamilies array for both check and run. A check
+report containing a write member is refused before run, even if it says passed.
+
+The runner records sequence, kind, name, gate outcome, counts and write members. Successful CSI
+write members are identified through run return-code entries intersected with the check report.
+Data-returning write members are conservatively retained from the check report, since the result
+contract has no per-member execution trace for them. This can refuse the unlock exception but cannot
+admit an extra write through it. The observed unlocked state is recorded as well.
+
+A comparison script's final output line must have this exact form (positive examined count, zero differences):
+
+~~~text
+COMPARE C-MATERIAL examined=1 different=0
+~~~
+
+Counts are agent-reported; they are never inferred from a successful compile or process exit.
+Failed comparisons remain in the log, including their counts when the summary parses.
+
+## Completion
+
+The pinned JSON file supplies 21 required names and flags the three comparisons that need analysis
+results. Complete checks the latest attempt for each name. Unknown names, missing names, failures,
+zero examined items or any difference refuse completion. Non-results comparisons must follow the
+last write. Results comparisons may precede one final successful unlock-only write, provided its
+only observed write member is cSapModel.SetModelIsLocked and the model was observed unlocked.
+They must follow every earlier write. The log must have consecutive sequence numbers and match the
+session's persisted count. A test or latched session cannot print COMPLETE.
+
+The agent authors the comparison code and reports its counts. The runner establishes read-only
+execution, ordering and coverage of the required names; it does not independently establish that
+the comparisons express the engineering requirements correctly.
+
+Failure leaves any already-applied model changes in place. The engineer waits for ETABS to become
+idle, closes the project, creates a new working project from the approved template, saves its
+baseline and starts a new session. Start retains the old session directory for inspection.
+A timed-out COM call may still finish in ETABS; there is no cancellation or rollback claim.
+
+## Offline verification
+
+~~~powershell
+pwsh tools/film-runner/film-runner.selftest.ps1
+~~~
+
+No Pester dependency. Each group reports a nonzero examined count and documents the mutation it
+is intended to catch. Fixtures contain synthetic identities and values; the result/check field
+names follow host receipts, while the v2 additions follow the current closed contract.
+Do not store working scripts, model information or live receipts in this repository.

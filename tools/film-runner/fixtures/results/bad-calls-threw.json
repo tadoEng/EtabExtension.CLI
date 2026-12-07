@@ -1,0 +1,104 @@
+{
+  "predicate": "calls-threw",
+  "receipt": {
+    "schema": "scripthost.result.v2",
+    "runId": "fixture-run",
+    "hostBuildId": "fixture-build",
+    "scriptDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+    "class": "readOnly",
+    "uncertainReason": null,
+    "attached": true,
+    "diagnostics": [],
+    "denied": [],
+    "stdout": "COMPARE C-STORY examined=1 different=0\n",
+    "stdoutTruncated": false,
+    "thrown": null,
+    "observed": {
+      "modelFileBefore": "C:\\fixture\\model.edb",
+      "modelFileAfter": "C:\\fixture\\model.edb",
+      "unitsBefore": {
+        "force": "kip",
+        "length": "ft",
+        "temperature": "F"
+      },
+      "unitsSet": {
+        "force": "kip",
+        "length": "ft",
+        "temperature": "F"
+      },
+      "unitsRestored": {
+        "force": "kip",
+        "length": "ft",
+        "temperature": "F"
+      },
+      "dialog": null,
+      "modelIsLocked": false,
+      "unitStatuses": {
+        "get": 0,
+        "set": 0,
+        "restore": 0
+      },
+      "calls": {
+        "entered": 1,
+        "completed": 1,
+        "threw": 1,
+        "incomplete": 0,
+        "refused": 0,
+        "read": 1,
+        "write": 0,
+        "nonZeroStatus": 0
+      },
+      "tableGuard": null,
+      "trace": {
+        "receipts": 1,
+        "complete": true,
+        "truncated": false
+      },
+      "returnCodes": [],
+      "tableEdits": [
+        {
+          "key": "Fixture table",
+          "fieldCount": 1,
+          "applied": true,
+          "readBackObserved": true
+        }
+      ],
+      "familiesWritten": [
+        {
+          "family": "story",
+          "successful": 0,
+          "failed": 0,
+          "uncertain": 0
+        }
+      ]
+    },
+    "claimed": {
+      "claims": [],
+      "expect": {
+        "matched": 0,
+        "mismatched": []
+      }
+    },
+    "timedOut": false,
+    "timing": {
+      "compileMs": 1,
+      "attachMs": 1,
+      "runMs": 1,
+      "totalMs": 3
+    },
+    "limits": {
+      "wallClockSec": 600,
+      "outputChars": 64000,
+      "maxDiagnostics": 50,
+      "memoryMb": 2048,
+      "maxReceipts": 200000
+    }
+  },
+  "context": {
+    "fresh": true,
+    "runId": "fixture-run",
+    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "pin": null,
+  "compare": false
+}
