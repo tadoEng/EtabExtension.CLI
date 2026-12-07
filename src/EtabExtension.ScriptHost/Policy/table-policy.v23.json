@@ -1,8 +1,8 @@
 {
   "schema": "scripthost.table-policy.v1",
   "etabsApi": "ETABS 23.3, ETABSv1 2.16.0.0; table keys and field keys as ETABS reports them (GetAllFieldsInTable)",
-  "keyCount": 9,
-  "fieldCount": 52,
+  "keyCount": 10,
+  "fieldCount": 53,
   "tables": [
     {
       "tableKey": "Analysis Options - Automatic Mesh Settings for Floors",
@@ -108,6 +108,13 @@
         "ScaleFactor",
         "RelConTol",
         "AutoMethod"
+      ]
+    },
+    {
+      "tableKey": "Shell Uniform Load Sets",
+      "family": "areaObject",
+      "fields": [
+        "LoadValue"
       ]
     }
   ]

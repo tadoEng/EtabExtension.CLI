@@ -30,12 +30,14 @@ public sealed class PolicyCountsTests
             HostComMembers: 9,
             EffectClasses: 8,
             ReturnClasses: 3,
-            MemberPolicyRows: 163, // 154 + 10 reviewed rows - 1 previously unwritable analysis setter
-            TableKeys: 9,          // 8 existing keys + ASCE7-16 response spectrum
-            TableFields: 52);      // 45 existing fields + 7 reviewed ASCE7-16 inputs
+            MemberPolicyRows: 168, // includes five additional reviewed members
+            TableKeys: 10,         // includes shell uniform load sets
+            TableFields: 53);      // includes one load value field
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);
+        Assert.Equal(57, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Write));
+        Assert.Equal(111, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Read));
 
         // The count constants in SymbolPolicy.cs equal their tables (both edited together, or this fails).
         var constants = new (int Constant, int Table)[]

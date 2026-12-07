@@ -35,8 +35,8 @@ Exit codes:
 | File | Contents | Made by |
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 163 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 9 table keys, 52 editable fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
+| `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
+| `table-policy.v23.json` | 10 table keys, 53 editable fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -75,6 +75,21 @@ navigation. Output selection changes the result query's selection, rather than m
 so these methods are reviewed as `modelData` / `read`, with documented CSI status returns.
 They require no write intent and do not enter `familiesWritten`; `results` remains never writable.
 `GetModelIsLocked` is an application `modelData` / `read` with return class `data` (Boolean).
+
+Five additional model-data members bring the policy to 168 rows (57 writes, 111 reads).
+Area group assignment uses `cAreaObj.SetGroupAssign` in `areaObject`; spectrum eccentricity
+uses `cCaseResponseSpectrum.SetEccentricity` / `GetEccentricity` in `loadCase`;
+case run flags use `cAnalyze.SetRunCaseFlag` / `GetRunCaseFlag` in `analysis`.
+Only the run-flag documentation explicitly defines zero-success status, so those two rows use
+`csiStatus`. The other three document only Int32 and use `data`. No file, path or program
+parameter occurs in these five signatures. Unreviewed neighbouring members remain refused.
+
+Display reads do not consult the editable-table key map. Unlisted tables can be read with
+empty write intent; editing an unlisted table is still refused as `unknownKey`.
+
+`Shell Uniform Load Sets` permits only load-value edits in `areaObject`. Its expected `LoadValue`
+field is pinned by a test pending the 9 Dec probe. Set names and load patterns remain row identity;
+adding or deleting rows is refused. The probe must confirm the field key before live use.
 
 Response-spectrum `GetLoads` / `SetLoads` use the existing `loadCase` family. Their exact Cardex pages
 only document `Int32`, so return class is `data`; no zero-is-success meaning is inferred. The static-linear
@@ -169,7 +184,7 @@ Refusals, all before attach:
 - **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
   UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows
   the original 54 fields to 45; NP-H3 adds seven ASCE7-16 inputs for 52 editable fields across 9 keys.
-  All 163 member rows remain. Identity fields may be included in the setter for matching, but changing
+  The current member policy contains 168 rows. Identity fields may be included in the setter for matching, but changing
   them is refused.
 - **Applied and read back.** Every edit attempt is listed. Only an edit whose setter returned 0 (staged) and
   that no successful cancel discarded can become `applied`, through a later `ApplyEditedTables` returning 0;

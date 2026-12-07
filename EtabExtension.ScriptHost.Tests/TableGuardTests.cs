@@ -1,6 +1,7 @@
 // Copyright (c) Thanh Tu. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Text.Json;
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
 
@@ -10,6 +11,70 @@ namespace EtabExtension.ScriptHost.Tests;
 public sealed class TableGuardTests
 {
     private const string Grid = "Grid Definitions - Grid Lines";
+    // TODO-PROBE 9 Dec: confirm the expected load-set field key; update this pin and the JSON together.
+    private const string ExpectedLoadSetFieldKey = "LoadValue";
+
+    // Mutation: change the JSON field key without updating the probe pin.
+    [Fact]
+    public void load_set_json_uses_the_expected_probe_field_key()
+    {
+        var row = TablePolicy.Committed.Find("Shell Uniform Load Sets");
+        Assert.NotNull(row);
+        Assert.Equal(ApiFamily.AreaObject, row.Family);
+        Assert.Equal(ExpectedLoadSetFieldKey, Assert.Single(row.Fields));
+    }
+
+    // Mutation: make identity editable or drop row-count preservation; a set name alone is not identity.
+    [Fact]
+    public void five_load_set_fixtures_preserve_rows_and_identity()
+    {
+        const string key = "Shell Uniform Load Sets";
+        string[] fields = ["Name", "LoadPat", ExpectedLoadSetFieldKey];
+        string[] existing = ["SAMPLE_SET", "SAMPLE_PATTERN_A", "1", "SAMPLE_SET", "SAMPLE_PATTERN_B", "2"];
+        var fixtures = new (string Change, int Records, bool Accepted)[]
+        {
+            ("d[2] = \"3\"; d[5] = \"4\";", 2, true),
+            ("d = new string[] { \"SAMPLE_SET\", \"SAMPLE_PATTERN_A\", \"1\", \"SAMPLE_SET\", \"SAMPLE_PATTERN_B\", \"2\", \"NEW_SET\", \"SAMPLE_PATTERN_A\", \"3\" };", 3, false),
+            ("d = new string[] { \"SAMPLE_SET\", \"SAMPLE_PATTERN_A\", \"1\" };", 1, false),
+            ("d[0] = \"RENAMED_SET\";", 2, false),
+            ("d[1] = \"SAMPLE_PATTERN_C\";", 2, false),
+        };
+        var examined = 0;
+        foreach (var fixture in fixtures)
+        {
+            var run = Instrumented.Run($$"""
+                var db = SapModel.DatabaseTables;
+                int v = 1; string[] f = {{JsonSerializer.Serialize(fields)}}, d = {{JsonSerializer.Serialize(existing)}};
+                {{fixture.Change}}
+                try { db.SetTableForEditingArray("{{key}}", ref v, ref f, {{fixture.Records}}, ref d); } catch { }
+                try { int fe = 0, e = 0, w = 0, i = 0; string log = ""; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }
+                """, ["tables", "areaObject"], configure: t =>
+                {
+                    t.TableFields = fields.ToArray();
+                    t.TableData = existing.ToArray();
+                    t.TableRecords = 2;
+                });
+            Assert.False(run.Instrumented!.Refused, run.Describe());
+            Assert.Null(run.Thrown);
+            Assert.Equal(1, run.Trace.Calls.Count(c => c == "cDatabaseTables.GetTableForEditingArray"));
+            Assert.Equal(fixture.Accepted ? 1 : 0, run.Trace.Calls.Count(c => c == "cDatabaseTables.SetTableForEditingArray"));
+            Assert.Equal(fixture.Accepted ? 1 : 0, run.Trace.Calls.Count(c => c == "cDatabaseTables.ApplyEditedTables"));
+            if (fixture.Accepted)
+            {
+                Assert.Null(run.Receipts!.TableGuard);
+                Assert.True(Assert.Single(run.Receipts.TableEdits).Applied);
+            }
+            else
+            {
+                Assert.Equal(TableGuardReason.RowIdentityChanged, run.Receipts!.TableGuard!.Reason);
+                Assert.True(run.Receipts.ScopeGuardFailed);
+                Assert.Empty(run.Receipts.TableEdits);
+            }
+            examined++;
+        }
+        Assert.Equal(5, fixtures.Length);
+        Assert.Equal(5, examined);
+    }
 
     private static string Edit(string key, string fields, string after = "", int records = 1) => $$"""
         var db = SapModel.DatabaseTables;
@@ -190,5 +255,39 @@ public sealed class TableGuardTests
         var run = Instrumented.Run("int n = 0; string[] k = null, nm = null; int[] it = null; SapModel.DatabaseTables.GetAvailableTables(ref n, ref k, ref nm, ref it);", ["tables"], members: noGuard);
         Assert.True(run.Instrumented!.Refused, run.Describe());
         Assert.Contains(run.Instrumented.Refusals, r => r.Message.Contains("has no run-time guard", StringComparison.Ordinal));
+    }
+    // Mutation: guard display reads, or allow arbitrary table edits.
+    [Fact]
+    public void five_unlisted_tables_allow_display_but_refuse_editing()
+    {
+        string[] keys = ["Load Case Definitions - Response Spectrum", "Load Case Definitions - Linear Static",
+            "Area Load Assignments - Uniform Load Sets", "Group Assignments", "Story Definitions"];
+        var examined = 0;
+        foreach (var key in keys)
+        {
+            Assert.Null(TablePolicy.Committed.Find(key));
+            var display = Instrumented.Run($$"""
+                string[] keys = null; int v = 0, n = 0; string[] f = null, d = null;
+                SapModel.DatabaseTables.GetTableForDisplayArray("{{key}}", ref keys, "", ref v, ref f, ref n, ref d);
+                """, []);
+            Assert.False(display.Instrumented!.Refused, display.Describe());
+            Assert.Null(display.Thrown);
+            Assert.Null(display.Receipts!.TableGuard);
+            Assert.Equal(0, display.Receipts.Calls.Write);
+            Assert.Equal(0, display.Receipts.Calls.Refused);
+            Assert.Equal(1, display.Trace.Calls.Count(c => c == "cDatabaseTables.GetTableForDisplayArray"));
+            examined++;
+
+            var edit = Instrumented.Run(Edit(key, "\"Name\""), FilmPolicyRowsTests.AllWritableFamilies);
+            Assert.False(edit.Instrumented!.Refused, edit.Describe());
+            Assert.Equal(TableGuardReason.UnknownKey, edit.Receipts!.TableGuard!.Reason);
+            Assert.Equal(key, edit.Receipts.TableGuard.Key);
+            Assert.Empty(edit.Receipts.TableEdits);
+            Assert.DoesNotContain("cDatabaseTables.SetTableForEditingArray", edit.Trace.Calls);
+            Assert.Equal(0, edit.Receipts.Calls.Write);
+            examined++;
+        }
+        Assert.Equal(5, keys.Length);
+        Assert.Equal(10, examined);
     }
 }
