@@ -182,6 +182,67 @@ public sealed class LaunchReadinessProbeTests
         Assert.Null(rig.Records.Record);
     }
 
+    // Two partial-preflight cases asserted. Mutation caught: restore the supervisor's timer
+    // argument to _options.StartupDeadline, giving a blocked probe a fresh full budget.
+    [Fact]
+    public void APartiallyConsumedPreflightBudgetShortensTheBlockedProbeSupervisor()
+    {
+        var examined = 0;
+        foreach (var consumed in new[] { TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(7) })
+        {
+            var options = RealTime(deadlineMs: 8000);
+            var remaining = options.StartupDeadline - consumed;
+            var clock = new FakeClock();
+            var rig = new LauncherRig(options, clock, resolver: new SlowResolver(clock, consumed));
+            var state = rig.NewState();
+            using var probeEntered = new ManualResetEventSlim(false);
+            rig.Api.OnVisible = () =>
+            {
+                probeEntered.Set();
+                rig.Process.Killed.Signalled("the supervisor to release the blocked readiness probe");
+            };
+
+            var launch = Kit.OnDedicatedThread(() => Record.Exception(() => rig.Launcher.Launch(state)));
+            var killedWithinRemaining = false;
+            try
+            {
+                probeEntered.Signalled("the launch to block in the readiness probe");
+                // The supervisor is a real timer. Allow scheduling slack, still well short of
+                // a fresh eight-second deadline; preflight itself advances only the fake clock.
+                killedWithinRemaining = rig.Process.Killed.Wait(remaining + TimeSpan.FromSeconds(1));
+            }
+            finally
+            {
+                // Drain the blocked launch even when the timer mutation misses our bound.
+                if (!killedWithinRemaining)
+                {
+                    state.TerminateLaunch(options.ForcedExitTimeout);
+                }
+            }
+
+            var failure = launch.Within("the timed-out launch to finish");
+            Assert.True(killedWithinRemaining,
+                $"The supervisor exceeded the remaining {remaining} after preflight consumed {consumed}.");
+            var error = Assert.IsType<EtabsLaunchException>(failure);
+            Assert.Equal(EtabsLaunchErrorCodes.StartTimeout, error.Code);
+            Assert.Equal(consumed, clock.Elapsed);
+            Assert.Equal(consumed, Assert.Single(clock.Waits));
+            Assert.Equal(1, rig.Spawner.StartCount);
+            Assert.Equal(1, rig.Attach.AttachCalls);
+            Assert.Equal(1, rig.Api.VisibleCalls);
+            Assert.Equal(1, rig.Process.KillCount);
+            Assert.Equal(0, rig.Census.TerminateExactCalls);
+            Assert.Equal(0, rig.Api.HideCalls);
+            Assert.Equal(0, rig.Api.ExitCount);
+            Assert.Null(rig.Cell.Identity);
+            Assert.Null(rig.Records.Record);
+            Assert.Equal(LaunchLifecycle.Ended, state.Lifecycle);
+            examined++;
+        }
+
+        Assert.Equal(2, examined);
+    }
+
     // R3: consuming the whole startup budget in preflight must not queue Process.Start.
     // The unrelated record fact is reported without clearing or interpreting that record.
     [Theory]
