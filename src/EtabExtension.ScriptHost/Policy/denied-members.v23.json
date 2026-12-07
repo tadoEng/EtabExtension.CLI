@@ -6,7 +6,7 @@
     "sha256": "6a05fa1f58bbb66502bf1eda9a7ff70de3277d16d1e0abff59ee03d11998013b"
   },
   "familyCount": 7,
-  "memberCount": 254,
+  "memberCount": 253,
   "families": [
     {
       "family": "etabsFile",
@@ -291,9 +291,8 @@
     },
     {
       "family": "etabsUnits",
-      "count": 2,
+      "count": 1,
       "members": [
-        "cSapModel.SetPresentUnits",
         "cSapModel.SetPresentUnits_2"
       ]
     },

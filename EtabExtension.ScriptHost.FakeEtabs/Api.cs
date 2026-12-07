@@ -56,6 +56,9 @@ namespace ETABSv1
 
     public interface cSapModel
     {
+        cGridSys GridSys { get; }
+        cSpandrelLabel SpandrelLabel { get; }
+        cLoadPatterns LoadPatterns { get; }
         cAnalyze Analyze { get; }
         cDatabaseTables DatabaseTables { get; }
         cDesignConcrete DesignConcrete { get; }
@@ -78,6 +81,31 @@ namespace ETABSv1
         int InitializeNewModel(eUnits Units = eUnits.kip_in_F);
         eUnits GetDatabaseUnits();
         int GetVersion(ref string Version, ref double MyVersionNumber);
+    }
+
+    public interface cGridSys
+    {
+        int SetGridSys ( string Name , double x , double y , double RZ );
+        int GetGridSys ( string Name , ref double x , ref double y , ref double RZ );
+        int GetNameList ( ref int NumberNames , ref string[] MyName );
+    }
+
+    public interface cSpandrelLabel
+    {
+        int SetSpandrel ( string Name , bool IsMultiStory );
+        int GetSpandrel ( string Name , ref bool IsMultiStory );
+        int GetNameList ( ref int NumberNames , ref string[] MyName , ref bool[] IsMultiStory );
+    }
+
+    public interface cAutoSeismic
+    {
+        int SetASCE716_1 ( string Name , ref bool[] nDir , double Eccen , int PeriodFlag , int CtType , double UserT , bool UserZ , double TopZ , double BottomZ , double R , double Omega , double Cd , double I , double Ss , double S1 , double TL , int SiteClass , double Fa , double Fv );
+        int GetASCE716_1 ( string Name , ref bool[] nDir , ref double Eccen , ref int PeriodFlag , ref int CtType , ref double UserT , ref bool UserZ , ref double TopZ , ref double BottomZ , ref double R , ref double Omega , ref double Cd , ref double I , ref double Ss , ref double S1 , ref double TL , ref int SiteClass , ref double Fa , ref double Fv );
+    }
+
+    public interface cLoadPatterns
+    {
+        cAutoSeismic AutoSeismic { get; }
     }
 
     public interface cFile
@@ -126,6 +154,10 @@ namespace ETABSv1
 
     public interface cPropFrame
     {
+        int SetRebarBeam ( string Name , string MatPropLong , string MatPropConfine , double CoverTop , double CoverBot , double TopLeftArea , double TopRightArea , double BotLeftArea , double BotRightArea );
+        int GetRebarBeam ( string Name , ref string MatPropLong , ref string MatPropConfine , ref double CoverTop , ref double CoverBot , ref double TopLeftArea , ref double TopRightArea , ref double BotLeftArea , ref double BotRightArea );
+        int SetCircle ( string Name , string MatProp , double T3 , int Color = -1, string Notes = "", string GUID = "" );
+        int GetCircle ( string Name , ref string FileName , ref string MatProp , ref double T3 , ref int Color , ref string Notes , ref string GUID );
         int SetRectangle(string Name, string MatProp, double T3, double T2, int Color = -1, string Notes = "", string GUID = "");
         int GetRectangle(string Name, ref string FileName, ref string MatProp, ref double T3, ref double T2, ref int Color, ref string Notes, ref string GUID);
         int ImportProp(string Name, string MatProp, string FileName, string PropName, int Color = -1, string Notes = "", string GUID = "");
@@ -136,6 +168,9 @@ namespace ETABSv1
 
     public interface cFrameObj
     {
+        int SetSpandrel ( string Name , string SpandrelName , eItemType ItemType = eItemType.Objects );
+        int GetSpandrel ( string Name , ref string SpandrelName );
+        int GetNameListOnStory ( string StoryName , ref int NumberNames , ref string[] MyName );
         int AddByCoord(double XI, double YI, double ZI, double XJ, double YJ, double ZJ, ref string Name, string PropName = "Default", string UserName = "", string CSys = "Global");
         int GetNameList(ref int NumberNames, ref string[] MyName);
         int Count(string MyType = "All");
@@ -154,12 +189,19 @@ namespace ETABSv1
 
     public interface cPointObj
     {
+        int Count ();
+        int GetNameListOnStory ( string StoryName , ref int NumberNames , ref string[] MyName );
         int GetLabelFromName(string Name, ref string Label, ref string Story);
         int GetDiaphragm(string Name, ref eDiaphragmOption DiaphragmOption, ref string DiaphragmName);
     }
 
     public interface cAreaObj
     {
+        int SetProperty ( string Name , string PropName , eItemType ItemType = eItemType.Objects );
+        int SetSpandrel ( string Name , string SpandrelName , eItemType ItemType = eItemType.Objects );
+        int GetSpandrel ( string Name , ref string SpandrelName );
+        int Count ();
+        int GetNameListOnStory ( string StoryName , ref int NumberNames , ref string[] MyName );
         int GetLabelFromName(string Name, ref string Label, ref string Story);
         int GetProperty(string Name, ref string PropName);
         int GetDesignOrientation(string Name, ref eAreaDesignOrientation DesignOrientation);

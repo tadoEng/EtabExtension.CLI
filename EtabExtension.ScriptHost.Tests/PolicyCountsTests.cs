@@ -22,7 +22,7 @@ public sealed class PolicyCountsTests
             AllowedHostTypes: 4,
             DeniedSyntax: 12,
             DeniedEtabsTypes: 15,
-            DeniedEtabsMembers: 15,
+            DeniedEtabsMembers: 14,
             DenyFamilies: 19,
             TableGuardReasons: 3,
             ApiFamilies: 26,
@@ -30,7 +30,7 @@ public sealed class PolicyCountsTests
             HostComMembers: 7,
             EffectClasses: 8,
             ReturnClasses: 3,
-            MemberPolicyRows: 134, // 122 reviewed rows + 12 Cardex-reviewed read-only members
+            MemberPolicyRows: 160, // 134 reviewed rows + 26 reviewed build/read-back members
             TableKeys: 8,          // pinned at CM-1a acceptance
             TableFields: 54);      // pinned at CM-1a acceptance
 
