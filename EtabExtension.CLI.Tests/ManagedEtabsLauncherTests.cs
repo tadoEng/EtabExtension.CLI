@@ -1,4 +1,4 @@
-﻿using System.Runtime.Versioning;
+using System.Runtime.Versioning;
 using EtabExtension.CLI.Features.Serve;
 using EtabExtension.CLI.Shared.Infrastructure.Etabs;
 using EtabExtension.CLI.Shared.Infrastructure.Etabs.Session;
@@ -39,7 +39,10 @@ public sealed class ManagedEtabsLauncherTests
                 "window-guard-activate",
                 // Only once the main window exists (Z1), and with NO ApplicationStart.
                 "attach",
-                // CSI mutates. The hide is issued UNCONDITIONALLY.
+                // Cloud-licence card R1: the read-only readiness probe BEFORE anything mutates.
+                "sap-model",
+                "visible",
+                // CSI mutates. The hide is issued UNCONDITIONALLY, once.
                 "hide",
                 "visible",
                 // THE gate: the exact-owned Windows census.
@@ -140,20 +143,22 @@ public sealed class ManagedEtabsLauncherTests
         Assert.Contains("RPC server unavailable", error.Message, StringComparison.Ordinal);
     }
 
+    // Cloud-licence card R1/R8 (replaces "missing SapModel fails typed at once"): a SapModel
+    // that stays null is "not attachable yet" until the deadline, and an object that never
+    // passed the probe is never asked to exit - only our own handle is killed.
     [Fact]
-    public void MissingSapModelFailsTypedAndStopsTheProcessItAlreadyOwns()
+    public void AMissingSapModelIsRetriedToTheDeadlineAndOnlyOurOwnHandleIsKilled()
     {
         var rig = new LauncherRig();
         rig.Api.HasSapModelValue = false;
 
         var error = Assert.Throws<EtabsLaunchException>(() => rig.Launcher.Launch(rig.NewState()));
 
-        Assert.Equal(EtabsLaunchErrorCodes.ApiModelUnavailable, error.Code);
-
-        // The raw exit is requested first, then the handle is killed as the bounded last resort.
-        Assert.Equal(1, rig.Api.ExitCount);
+        Assert.Equal(EtabsLaunchErrorCodes.StartTimeout, error.Code);
+        Assert.Contains("cOAPI.SapModel was null", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, rig.Api.ExitCount);
+        Assert.Equal(0, rig.Api.HideCalls);
         Assert.Equal(1, rig.Process.KillCount);
-        Assert.True(rig.Events.IndexOf("application-exit-save=False") > rig.Events.IndexOf("sap-model"));
         Assert.True(rig.Guards.Activated[0].Disposed);
         Assert.Equal(0, rig.Census.TerminateExactCalls);
         Assert.Null(rig.Records.Record);
@@ -294,7 +299,13 @@ public sealed class ManagedEtabsLauncherTests
         Assert.False(rig.Api.IsVisible);
         var hide = rig.Events.IndexOf("hide");
         Assert.True(hide > rig.Events.IndexOf("attach"), "Hide must follow the attach.");
-        Assert.True(hide < rig.Events.IndexOf("sap-model"), "Hide must precede everything after the attach.");
+
+        // Cloud-licence card R1: only the read-only probe runs between the attach and the Hide;
+        // the Hide precedes the Windows certification and everything after it.
+        Assert.Equal(["attach", "sap-model", "visible", "hide"], rig.Events.Skip(rig.Events.IndexOf("attach")).Take(4));
+        Assert.True(
+            hide < rig.Events.IndexOf("window-guard-confirm-suppressed"),
+            "Hide must precede everything after the probe.");
     }
 
     [Theory]
@@ -423,33 +434,6 @@ public sealed class ManagedEtabsLauncherTests
 
         Assert.Equal(3, rig.Attach.AttachCalls);
         Assert.Equal(2, rig.Clock.Waits.Count);
-    }
-
-    // Z2: a startup-blocking window (the licence sign-in) is a typed failure, not a hang.
-    [Fact]
-    public void AVisibleNonMainWindowDuringStartupFailsTypedWithItsTitleAndClass()
-    {
-        var rig = new LauncherRig();
-        rig.Windows.Windows.Add((Identity.Pid, new StartupWindow(0x200, "Sign in to ETABS", "AuthenticationView")));
-        rig.Windows.Windows.Add((Identity.Pid, new StartupWindow(0x100, "ETABS", "HwndWrapper[ETABS.exe]")));
-
-        var error = Assert.Throws<EtabsLaunchException>(() => rig.Launcher.Launch(rig.NewState()));
-
-        Assert.Equal(EtabsLaunchErrorCodes.StartBlocked, error.Code);
-        Assert.Contains("Sign in to ETABS", error.Message, StringComparison.Ordinal);
-        Assert.Contains("AuthenticationView", error.Message, StringComparison.Ordinal);
-        Assert.Contains(
-            "detail={\"title\":\"Sign in to ETABS\",\"class\":\"AuthenticationView\",\"dismissed\":false," +
-            "\"phase\":\"launch\",\"ownedExitConfirmed\":true,\"recordRetained\":false}",
-            error.Message,
-            StringComparison.Ordinal);
-
-        // Our process is killed, and its record is cleared only after the confirmed exit.
-        Assert.Equal(1, rig.Process.KillCount);
-        Assert.True(error.Cleanup!.Success);
-        Assert.Null(rig.Records.Record);
-        Assert.Equal(1, rig.Records.ClearCount);
-        Assert.Equal(0, rig.Attach.AttachCalls);
     }
 
     [Fact]

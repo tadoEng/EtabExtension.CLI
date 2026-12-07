@@ -17,7 +17,8 @@ internal sealed class SessionRig
         TimeSpan? graceful = null,
         bool processExitsOnApplicationExit = true,
         Func<ISessionRecordStore, IManagedEtabsShutdownMachine>? machine = null,
-        TimeSpan? blockedBudget = null)
+        TimeSpan? blockedBudget = null,
+        TextWriter? diagnostics = null)
     {
         L = launcher ?? new LauncherRig();
         L.Census.Live = Kit.Identity;
@@ -35,7 +36,7 @@ internal sealed class SessionRig
             L.Records,
             machine?.Invoke(L.Records) ?? new ManagedEtabsShutdownMachine(L.Records, wait, wait),
             work,
-            TextWriter.Null,
+            diagnostics ?? TextWriter.Null,
             L.Cell,
             gateWait ?? TimeSpan.FromMilliseconds(100),
             blockedBudget);

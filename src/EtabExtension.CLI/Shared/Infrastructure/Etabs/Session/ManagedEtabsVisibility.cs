@@ -94,7 +94,18 @@ public sealed record ManagedEtabsVisibilityOutcome(
     bool Confirmed,
     int ReturnCode,
     bool? CsiVisibleAfter,
-    string? Diagnostic);
+    string? Diagnostic)
+{
+    /// <summary>
+    /// The full type name of the exception the CSI call threw, or null when it did not throw
+    /// (cloud-licence card R2, ruling LR1). A structured field, never parsed out of
+    /// <see cref="Diagnostic"/>: the launcher decides "not ready yet" from it.
+    /// </summary>
+    public string? FailureType { get; init; }
+
+    /// <summary>The HRESULT of the exception the CSI call threw, or null when it did not throw.</summary>
+    public int? FailureHResult { get; init; }
+}
 
 /// <summary>
 /// The three CSI application-visibility calls behind one named seam, so the whole
@@ -196,7 +207,11 @@ public static class ManagedEtabsVisibility
                 Confirmed: false,
                 ReturnCode: 0,
                 CsiVisibleAfter: null,
-                EtabsApiDiagnosticFormatter.Exception(operation, exception));
+                EtabsApiDiagnosticFormatter.Exception(operation, exception))
+            {
+                FailureType = exception.GetType().FullName ?? exception.GetType().Name,
+                FailureHResult = exception.HResult
+            };
         }
 
         // One telemetry read. Recorded, never obeyed. A failure to read is not a failure

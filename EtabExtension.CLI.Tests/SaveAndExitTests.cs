@@ -1199,10 +1199,11 @@ public sealed class StartupBlockerRuleTests
         }
     }
 
-    // A licence window present at DISCOVERY (no main window yet, the splash up): START_BLOCKED
-    // at once, before any attach. Mutation: trust Process.MainWindowHandle / wait for main.
+    // A licence window present at DISCOVERY (no main window yet, the splash up) and never
+    // gone: START_BLOCKED after the launch-phase grace (cloud-licence card R4), with no attach
+    // ever made. Mutation: trust Process.MainWindowHandle / attach while it is up.
     [Fact]
-    public void ALicenseWindowPresentAtDiscoveryIsStartBlockedAtOnceBeforeAnyAttach()
+    public void ALicenseWindowPresentAtDiscoveryIsStartBlockedWithoutAnyAttach()
     {
         var rig = new LauncherRig();
         rig.Windows.Windows.Add((Identity.Pid, new StartupWindow(0x500, string.Empty, WinForms, Owner: 0x999)));
@@ -1212,21 +1213,6 @@ public sealed class StartupBlockerRuleTests
 
         Assert.Equal(EtabsLaunchErrorCodes.StartBlocked, error.Code);
         Assert.Contains("License Message", error.Message, StringComparison.Ordinal);
-        Assert.Equal(0, rig.Attach.AttachCalls);
-    }
-
-    // "At once": before ANY main window exists the launcher does not wait out the deadline; it
-    // blocks on the first look. Mutation: only look for a blocker once a main window exists.
-    [Fact]
-    public void ALicenseWindowSeenBeforeAnyMainWindowExistsBlocksOnTheFirstLookWithoutWaiting()
-    {
-        var rig = new LauncherRig(process: new FakeSpawnedProcess(Identity) { NoWindowPolls = int.MaxValue });
-        rig.Windows.Windows.Add((Identity.Pid, License()));
-
-        var error = Assert.Throws<EtabsLaunchException>(() => rig.Launcher.Launch(rig.NewState()));
-
-        Assert.Equal(EtabsLaunchErrorCodes.StartBlocked, error.Code);
-        Assert.Empty(rig.Clock.Waits);
         Assert.Equal(0, rig.Attach.AttachCalls);
     }
 
@@ -1993,7 +1979,7 @@ public sealed class SaveAndExitFixRound2bTests
 
     private sealed class InspectionBreaksAfterSave(Action afterSave) : ISaveModelService
     {
-        private Result<SaveModelData> Answer() 
+        private Result<SaveModelData> Answer()
         {
             afterSave();
             return Result.Ok(new SaveModelData
