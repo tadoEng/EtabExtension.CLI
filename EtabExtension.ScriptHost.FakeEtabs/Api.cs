@@ -61,6 +61,10 @@ namespace ETABSv1
         cDesignConcrete DesignConcrete { get; }
         cDetailing Detailing { get; }
         cFile File { get; }
+        cAreaObj AreaObj { get; }
+        cPointObj PointObj { get; }
+        cPropArea PropArea { get; }
+        cPierLabel PierLabel { get; }
         cFrameObj FrameObj { get; }
         cPropFrame PropFrame { get; }
         cPropMaterial PropMaterial { get; }
@@ -113,6 +117,9 @@ namespace ETABSv1
         int AddMaterial(ref string Name, eMatType MatType, string Region, string Standard, string Grade, string UserName = "");
         int GetMaterial(string Name, ref eMatType MatType, ref int Color, ref string Notes, ref string GUID);
         int GetNameList(ref int NumberNames, ref string[] MyName, eMatType MatType = (eMatType)0);
+        int GetMPUniaxial(string Name, ref double E, ref double A, double Temp = 0);
+        int GetTypeOAPI(string Name, ref eMatType MatType, ref int SymType);
+        int SetMPUniaxial(string Name, double E, double A, double Temp = 0);
         int SetMPIsotropic(string Name, double E, double U, double A, double Temp = 0);
         int SetOConcrete_1(string Name, double Fc, bool IsLightweight, double FcsFactor, int SSType, int SSHysType, double StrainAtFc, double StrainUltimate, double FinalSlope, double FrictionAngle = 0, double DilatationalAngle = 0, double Temp = 0);
     }
@@ -123,6 +130,7 @@ namespace ETABSv1
         int GetRectangle(string Name, ref string FileName, ref string MatProp, ref double T3, ref double T2, ref int Color, ref string Notes, ref string GUID);
         int ImportProp(string Name, string MatProp, string FileName, string PropName, int Color = -1, string Notes = "", string GUID = "");
         int GetNameList(ref int NumberNames, ref string[] MyName, eFramePropType PropType = (eFramePropType)0);
+        int GetTypeOAPI(string Name, ref eFramePropType PropType);
         int SetModifiers(string Name, ref double[] Value);
     }
 
@@ -133,8 +141,33 @@ namespace ETABSv1
         int Count(string MyType = "All");
         int SetSection(string Name, string PropName, eItemType ItemType = eItemType.Objects, double SVarRelStartLoc = 0, double SVarTotalLength = 0);
         int GetSection(string Name, ref string PropName, ref string SAuto);
+        int GetLabelFromName(string Name, ref string Label, ref string Story);
+        int GetDesignOrientation(string Name, ref eFrameDesignOrientation DesignOrientation);
         int GetGUID(string Name, ref string GUID);
         int SetLocalAxes(string Name, double Ang, eItemType ItemType = eItemType.Objects);
+    }
+
+    public interface cPropArea
+    {
+        int GetNameList(ref int NumberNames, ref string[] MyName, int PropType = 0);
+    }
+
+    public interface cPointObj
+    {
+        int GetLabelFromName(string Name, ref string Label, ref string Story);
+        int GetDiaphragm(string Name, ref eDiaphragmOption DiaphragmOption, ref string DiaphragmName);
+    }
+
+    public interface cAreaObj
+    {
+        int GetLabelFromName(string Name, ref string Label, ref string Story);
+        int GetProperty(string Name, ref string PropName);
+        int GetDesignOrientation(string Name, ref eAreaDesignOrientation DesignOrientation);
+    }
+
+    public interface cPierLabel
+    {
+        int GetNameList(ref int NumberNames, ref string[] MyName);
     }
 
     public interface cDatabaseTables
@@ -164,6 +197,9 @@ namespace ETABSv1
         int StartDetailing(bool OverwriteExisting);
     }
 
+    public enum eFrameDesignOrientation { Column = 1, Beam = 2, Brace = 3, Null = 4, Other = 5 }
+    public enum eAreaDesignOrientation { Wall = 1, Floor = 2, Ramp_DO_NOT_USE = 3, Null = 4, Other = 5 }
+    public enum eDiaphragmOption { Disconnect = 1, FromShellObject = 2, DefinedDiaphragm = 3 }
     public enum eForce { NotApplicable = 0, lb = 1, kip = 2, N = 3, kN = 4, kgf = 5, tonf = 6 }
     public enum eLength { NotApplicable = 0, inch = 1, ft = 2, micron = 3, mm = 4, cm = 5, m = 6 }
     public enum eTemperature { NotApplicable = 0, F = 1, C = 2 }
