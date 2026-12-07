@@ -206,12 +206,18 @@ of applied or read-back values; the existing table-edit facts retain those meani
 | --- | --- | --- |
 | 7 | process probe: the pid is alive with the request's start time and exe path; the API DLL exists beside the exe | `uncertain / targetChanged`, `attached == false`, 0 COM calls |
 | 8 | flushes `attaching`, starts the wall clock, then `new Helper()` → `GetObjectProcess(ProgID, pid)` → `SapModel`; when `tables` is admitted, obtains `DatabaseTables` and checks `CancelTableEditing` before any other model operation | `uncertain / comFailure` (a failed dispatch or nonzero startup cancel) or `hostFailure` (anything else) |
-| 9 | the open model is `expectedModelPath` (full path, letter case ignored) | `uncertain / modelFileChanged`, the script does not run |
+| 9 | the open model matches `expectedModelPath` by the model identity rule below | `uncertain / modelFileChanged`, the script does not run |
 | 10 | no dialog of the pid is open | `uncertain / dialogBeforeRun` |
 | 11 | reads the units, sets the requested ones; both statuses checked | `uncertain / unitsNotSet`, the script does not run |
 | 12 | checks the dialog probe and the deadline again, then runs the script with the receipts installed on its flow | a dialog: `uncertain / dialogBeforeRun`; no time left: `uncertain / timeout` |
 | 13 | restores the units (status checked), reads the file name and the lock state again | `uncertain / unitsNotRestored` or `modelFileChanged` |
 
+- **Model identity.** Both the before-run (step 9) and after-run (step 13) comparisons accept the same
+  full path, ignoring letter case, or its same-folder, same-stem `.$et` sibling, also ignoring letter case.
+  ETABS can report `model.$et` after saving `model.edb`, including during `RunAnalysis`. This uses the
+  CLI's `SaveModelService.IsLockSiblingOf` rule. A different stem, another folder, a same-stem `.e2k`,
+  and a blank answer are refused. `observed.modelFileBefore` and `modelFileAfter` retain the raw paths
+  returned by ETABS; accepting a sibling does not rewrite those observations.
 - **Threads.** Steps 8-13 run on ONE background STA thread. The calling thread is the watcher.
   - Every 250 ms, and once more when the STA returns, it asks the dialog probe about the pid and checks the
     deadline (`limits.wallClockSec`, steps 8-13).

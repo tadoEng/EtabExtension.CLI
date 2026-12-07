@@ -53,7 +53,7 @@ public class FakeModel : DispatchProxy
         object? result = name switch
         {
             // the run pipeline's world (CM-1c): the host COM members and the injected hang / dialog
-            "cSapModel.GetModelFilename" when w is not null => w.FileName,
+            "cSapModel.GetModelFilename" when w is not null => w.FileNames.TryDequeue(out var fileName) ? fileName : w.FileName,
             "cSapModel.GetPresentUnits_2" when w is not null => w.ReadUnits(a),
             "cSapModel.SetPresentUnits_2" when w is not null => w.WriteUnits(a),
             "cSapModel.GetModelIsLocked" when w is not null => w.ReadLocked(),

@@ -175,7 +175,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         });
 
         // step 9: the expected scratch file, or nothing runs
-        if (!SamePath(before, raw.ExpectedModelPath!))
+        if (!SameModelFile(before, raw.ExpectedModelPath!))
         {
             gate.Commit(() => reasons.Add(UncertainReason.ModelFileChanged));
             return;
@@ -278,7 +278,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         {
             modelFileAfter = after;
             modelIsLocked = locked;
-            if (!SamePath(after, raw.ExpectedModelPath!))
+            if (!SameModelFile(after, raw.ExpectedModelPath!))
             {
                 reasons.Add(UncertainReason.ModelFileChanged);
             }
@@ -372,6 +372,18 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
     private static bool SamePath(string a, string b) =>
         !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
         && string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    private static bool SameModelFile(string reported, string expected)
+    {
+        if (string.IsNullOrWhiteSpace(reported) || string.IsNullOrWhiteSpace(expected)) return false;
+        var currentFull = Path.GetFullPath(reported);
+        var expectedFull = Path.GetFullPath(expected);
+        // Same rule as CLI Features/SaveModel/SaveModelService.IsLockSiblingOf (also used by SaveAndExit).
+        // ScriptHost has no project reference to the CLI. ETABS can report this sibling after a save.
+        return SamePath(currentFull, expectedFull)
+            || (string.Equals(Path.GetExtension(currentFull), ".$et", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Path.ChangeExtension(currentFull, null), Path.ChangeExtension(expectedFull, null), StringComparison.OrdinalIgnoreCase));
+    }
 
     private ScriptResult Rejected(CheckOutcome outcome, IReadOnlyList<ResultDiagnostic> diagnostics, Stopwatch total) => new()
     {

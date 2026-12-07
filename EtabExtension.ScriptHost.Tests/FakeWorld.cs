@@ -82,6 +82,9 @@ public sealed class FakeWorld : IDisposable
 
     public string FileName { get; set; } = ModelPath;
 
+    /// <summary>Optional successive raw file names for the host's before/after identity reads.</summary>
+    public Queue<string> FileNames { get; } = [];
+
     public (string Force, string Length, string Temperature) Units { get; set; } = ("kN", "m", "C");
 
     public int GetStatus { get; set; }
