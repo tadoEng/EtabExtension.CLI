@@ -61,7 +61,7 @@ public sealed class ResponseSpectrumTablePolicyTests
         Assert.Equal(Editable, row.Fields);
         Assert.Equal(13, Fields.Length);
         Assert.Equal(6, Fields.Count(f => !row.Fields.Contains(f, StringComparer.Ordinal)));
-        Counts(Run("d[3] = \"1.2\"; d[4] = \"0.5\"; d[6] = \"C\";"), accepted: true); // 1 scenario
+        Counts(Run("d[3] = \"1.2\"; d[4] = \"0.5\"; d[5] = \"9\"; d[6] = \"C\"; d[7] = \"1.2\"; d[8] = \"1.6\"; d[11] = \"0.06\";"), accepted: true); // 1 scenario
     }
 
     [Fact(DisplayName = "readmit RS function creation")]
@@ -76,4 +76,25 @@ public sealed class ResponseSpectrumTablePolicyTests
 
     [Fact(DisplayName = "identity by allowed fields only")]
     public void identity_by_allowed_fields_only() => Counts(Run("d[0] = \"RENAMED\";"), accepted: false); // Name, 1 scenario
+    // Mutation: drop row-count preservation.
+    [Fact]
+    public void deleting_an_existing_function_is_refused() =>
+        Counts(Run("d = new string[0];", count: 0), accepted: false);
+
+    // Mutation: make computed SD1 editable.
+    [Fact]
+    public void changing_computed_sd1_is_refused() =>
+        Counts(Run("""d[10] = "0.99";"""), accepted: false);
+
+    // Six fixtures: one accepted seven-field edit, five refused row/identity changes.
+    [Fact]
+    public void six_spectrum_fixtures_are_counted()
+    {
+        Action[] fixtures = [accepted_existing_rs_ss_s1_siteclass_edit, readmit_rs_function_creation,
+            allow_a_read_only_field, identity_by_allowed_fields_only,
+            deleting_an_existing_function_is_refused, changing_computed_sd1_is_refused];
+        var examined = 0;
+        foreach (var fixture in fixtures) { fixture(); examined++; }
+        Assert.Equal(6, examined);
+    }
 }

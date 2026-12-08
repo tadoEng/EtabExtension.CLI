@@ -133,6 +133,8 @@ namespace ETABSv1
     }
     public interface cCaseResponseSpectrum
     {
+        int SetEccentricity(string Name, double Eccen);
+        int GetEccentricity(string Name, ref double Eccen);
         int SetCase(string Name);
         int SetLoads(string Name, int NumberLoads, ref string[] LoadName, ref string[] Func, ref double[] SF, ref string[] CSys, ref double[] Ang);
         int GetLoads(string Name, ref int NumberLoads, ref string[] LoadName, ref string[] Func, ref double[] SF, ref string[] CSys, ref double[] Ang);
@@ -164,6 +166,8 @@ namespace ETABSv1
 
     public interface cAnalyze
     {
+        int SetRunCaseFlag(string Name, bool Run, bool All = false);
+        int GetRunCaseFlag(ref int NumberItems, ref string[] CaseName, ref bool[] Run);
         int RunAnalysis();
         int CreateAnalysisModel();
         int DeleteResults(string Name, bool All = false);
@@ -241,6 +245,7 @@ namespace ETABSv1
 
     public interface cAreaObj
     {
+        int SetGroupAssign(string Name, string GroupName, bool Remove = false, eItemType ItemType = eItemType.Objects);
         int SetProperty ( string Name , string PropName , eItemType ItemType = eItemType.Objects );
         int SetSpandrel ( string Name , string SpandrelName , eItemType ItemType = eItemType.Objects );
         int GetSpandrel ( string Name , ref string SpandrelName );
