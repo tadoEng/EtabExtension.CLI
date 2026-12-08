@@ -20,9 +20,9 @@ All 11 experiments below were detected by assertion failures. Only policy JSON f
 | Mutation | Test that failed | Restoration |
 | --- | --- | --- |
 | M01: remove the area group-assignment row | `PolicyCountsTests.the_policy_counts_are_pinned` | Saved bytes restored; SHA-256 matched |
-| M02: move the area write to frameObject | `FilmPolicyRowsTests.three_write_members_require_their_own_family` | Saved bytes restored; SHA-256 matched |
-| M03: mark the eccentricity read as write | `FilmPolicyRowsTests.two_reads_run_read_only_without_write_intent` | Saved bytes restored; SHA-256 matched |
-| M04: admit combo creation | `FilmPolicyRowsTests.five_unreviewed_neighbours_stay_refused` | Saved bytes restored; SHA-256 matched |
+| M02: move the area write to frameObject | `AgentBuildPolicyRowsTests.three_write_members_require_their_own_family` | Saved bytes restored; SHA-256 matched |
+| M03: mark the eccentricity read as write | `AgentBuildPolicyRowsTests.two_reads_run_read_only_without_write_intent` | Saved bytes restored; SHA-256 matched |
+| M04: admit combo creation | `AgentBuildPolicyRowsTests.five_unreviewed_neighbours_stay_refused` | Saved bytes restored; SHA-256 matched |
 | M05: make SDS editable | `ResponseSpectrumTablePolicyTests.allow_a_read_only_field` | Saved bytes restored; SHA-256 matched |
 | M06: make SD1 editable | `ResponseSpectrumTablePolicyTests.changing_computed_sd1_is_refused` | Saved bytes restored; SHA-256 matched |
 | M07: remove the Ss input | `ResponseSpectrumTablePolicyTests.accepted_existing_rs_ss_s1_siteclass_edit` | Saved bytes restored; SHA-256 matched |

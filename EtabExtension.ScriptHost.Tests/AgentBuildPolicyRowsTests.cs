@@ -7,7 +7,7 @@ using EtabExtension.ScriptHost.Contract;
 namespace EtabExtension.ScriptHost.Tests;
 
 [Collection(FakeEtabsGroup.Name)]
-public sealed class FilmPolicyRowsTests
+public sealed class AgentBuildPolicyRowsTests
 {
     internal static readonly string[] AllWritableFamilies = Enum.GetValues<ApiFamily>()
         .Except(SymbolPolicy.NeverWritable)

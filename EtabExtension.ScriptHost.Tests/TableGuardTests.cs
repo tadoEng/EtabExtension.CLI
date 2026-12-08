@@ -278,7 +278,7 @@ public sealed class TableGuardTests
             Assert.Equal(1, display.Trace.Calls.Count(c => c == "cDatabaseTables.GetTableForDisplayArray"));
             examined++;
 
-            var edit = Instrumented.Run(Edit(key, "\"Name\""), FilmPolicyRowsTests.AllWritableFamilies);
+            var edit = Instrumented.Run(Edit(key, "\"Name\""), AgentBuildPolicyRowsTests.AllWritableFamilies);
             Assert.False(edit.Instrumented!.Refused, edit.Describe());
             Assert.Equal(TableGuardReason.UnknownKey, edit.Receipts!.TableGuard!.Reason);
             Assert.Equal(key, edit.Receipts.TableGuard.Key);
