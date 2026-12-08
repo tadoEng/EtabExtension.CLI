@@ -1,19 +1,4 @@
 #Requires -Version 7
-[CmdletBinding(DefaultParameterSetName='Library', PositionalBinding=$false)]
-param(
-    [Parameter(Mandatory,ParameterSetName='Start')][switch]$Start,
-    [Parameter(Mandatory,ParameterSetName='Start')][string]$ModelPath,
-    [Parameter(Mandatory,ParameterSetName='Start')][string]$ScriptHostPath,
-    [Parameter(ParameterSetName='Start')][ValidateRange(1,599)][int]$TestClockSec,
-    [Parameter(Mandatory,ParameterSetName='Check')][switch]$Check,
-    [Parameter(Mandatory,ParameterSetName='Write')][switch]$Write,
-    [Parameter(Mandatory,ParameterSetName='Write')][string]$Label,
-    [Parameter(Mandatory,ParameterSetName='Compare')][string]$Compare,
-    [Parameter(Mandatory,ParameterSetName='Write')]
-    [Parameter(Mandatory,ParameterSetName='Compare')]
-    [Parameter(Mandatory,ParameterSetName='Check')][string]$Script,
-    [Parameter(Mandatory,ParameterSetName='Complete')][switch]$Complete
-)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:RunnerRoot = $PSScriptRoot
@@ -290,7 +275,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     $rows = @(Read-BuildLog $Session)
     $compareRun = $Kind -ceq 'compare'
     if ($compareRun) { Assert-Build ($Name -cin (Get-BuildRequired).name) "unknown-comparison:$Name" }
-    $runId='-'
+    $runId='-'; $runEntered=$false
     $gate='FAILED host'; $counts=@{examined=$null;different=$null}; $members=@(); $unlocked=$false
     try {
         Assert-BuildPins $Session
@@ -309,6 +294,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         foreach ($verb in $verbs) {
             if ($verb -ceq 'run') {
                 # Compilation and its pins have passed; only now can a write be armed.
+                $runEntered=$true
                 $Session.pending=$true
                 if (-not $compareRun) { $Session.latched=$true }
                 Save-BuildSession $Session
@@ -354,7 +340,8 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         }
         $gate=if ($Kind -ceq 'check') { 'CHECKED' } else { 'OK' }
     } catch { $gate="FAILED $($_.Exception.Message)" }
-    if ($Kind -ceq 'check') { return $gate }
+    # A pre-run write refusal has not attempted a model change or consumed a sequence.
+    if ($Kind -ceq 'check' -or (-not $compareRun -and -not $runEntered)) { return $gate }
     $Session.sequence++
     $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);unlocked=$unlocked}
     [IO.File]::AppendAllText((Join-Path $script:HomePath "$($Session.id)/runs.jsonl"), ($row | ConvertTo-Json -Compress -Depth 10)+[Environment]::NewLine)
@@ -400,10 +387,59 @@ function Invoke-BuildAnswer([string]$Mode, [string]$Name='', [string]$ScriptPath
     Write-Output $answer
     Write-Output "IDS session=$($script:AnswerIds.session) run=$($script:AnswerIds.run) digest=$($script:AnswerIds.digest)"
 }
+# Keep binding inside the answer boundary so malformed CLI arguments also get IDs.
+function Invoke-BuildCli {
+    [CmdletBinding(DefaultParameterSetName='Library', PositionalBinding=$false)]
+    param(
+        [Parameter(Mandatory,ParameterSetName='Start')][switch]$Start,
+        [Parameter(Mandatory,ParameterSetName='Start')][string]$ModelPath,
+        [Parameter(Mandatory,ParameterSetName='Start')][string]$ScriptHostPath,
+        [Parameter(ParameterSetName='Start')][ValidateRange(1,599)][int]$TestClockSec,
+        [Parameter(Mandatory,ParameterSetName='Check')][switch]$Check,
+        [Parameter(Mandatory,ParameterSetName='Write')][switch]$Write,
+        [Parameter(Mandatory,ParameterSetName='Write')][string]$Label,
+        [Parameter(Mandatory,ParameterSetName='Compare')][string]$Compare,
+        [Parameter(Mandatory,ParameterSetName='Write')]
+        [Parameter(Mandatory,ParameterSetName='Compare')]
+        [Parameter(Mandatory,ParameterSetName='Check')][string]$Script,
+        [Parameter(Mandatory,ParameterSetName='Complete')][switch]$Complete
+    )
+    $name=if ($Write) { $Label } else { $Compare }
+    Invoke-BuildAnswer $PSCmdlet.ParameterSetName $name $Script $ModelPath $ScriptHostPath $TestClockSec
+}
+function Invoke-BuildArguments([object[]]$RawArguments) {
+    try {
+        $parameters=@{}
+        $command=Get-Command Invoke-BuildCli
+        for ($i=0; $i -lt $RawArguments.Count; $i++) {
+            Assert-Build ($RawArguments[$i] -is [string] -and $RawArguments[$i] -match '^-(?<name>[a-zA-Z]+)(?<colon>:?)$') 'arguments'
+            $key=$Matches.name; $colon=$Matches.colon
+            Assert-Build ($command.Parameters.ContainsKey($key) -and -not $parameters.ContainsKey($key)) 'arguments'
+            if ($command.Parameters[$key].ParameterType -eq [Management.Automation.SwitchParameter] -and -not $colon) {
+                $parameters[$key]=$true
+            } else {
+                $i++
+                Assert-Build ($i -lt $RawArguments.Count) 'arguments'
+                $parameters[$key]=$RawArguments[$i]
+            }
+        }
+        $modes=@(@('Start','Check','Write','Compare','Complete') | Where-Object { $parameters.ContainsKey($_) })
+        Assert-Build ($modes.Count -eq 1) 'arguments'
+        $set=@($command.ParameterSets | Where-Object Name -CEQ $modes[0])[0]
+        foreach ($parameter in $set.Parameters) {
+            if ($parameter.IsMandatory) {
+                Assert-Build ($parameters.ContainsKey($parameter.Name) -and -not [string]::IsNullOrWhiteSpace([string]$parameters[$parameter.Name])) 'arguments'
+            }
+        }
+        Invoke-BuildCli @parameters
+    } catch {
+        Write-Output 'FAILED arguments'
+        Write-Output 'IDS session=- run=- digest=-'
+    }
+}
 $script:AnswerIds=@{session='-';run='-';digest='-'}
 if ($MyInvocation.InvocationName -ne '.') {
-    $name=if ($Write) { $Label } else { $Compare }
-    $answer=@(Invoke-BuildAnswer $PSCmdlet.ParameterSetName $name $Script $ModelPath $ScriptHostPath $TestClockSec)
+    $answer=@(Invoke-BuildArguments $args)
     Write-Output $answer
     if ($answer[0].StartsWith('FAILED')) { exit 1 }
     exit 0

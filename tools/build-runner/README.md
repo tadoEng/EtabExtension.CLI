@@ -64,7 +64,9 @@ A run prints OK only after these checks:
 - Unchanged host, policy, payload and required-list hashes.
 - A complete, correctly typed v2 document, attached host, no dialog, timeout or truncated output, and matching host build.
 
-A failed compilation prints FAILED followed by its predicate and exits 1 without latching.
+A failed Write compilation prints FAILED followed by its predicate and exits 1 without latching,
+adding a write log row, or advancing the sequence. A successful retry followed by all required
+comparisons can reach COMPLETE.
 Compilation completes before the write latch is armed. A failed write run latches the session. Neither
 further writes nor completion can clear the latch. A pending invocation after interruption also
 prevents reuse. Comparisons use an empty JSON writeFamilies array for both check and run. A check
@@ -72,7 +74,8 @@ report containing a write member is refused before run, even if it says passed.
 
 Every answer prints two lines: the verdict, then
 IDS session=<id|-> run=<id|-> digest=<sha256|->. A dash means the identifier is not available;
-early refusals have no run folder. Receipts are bound to the printed run ID and code digest.
+early refusals have no run folder. Missing or empty -Script prints FAILED arguments and
+IDS session=- run=- digest=-, then exits 1. Receipts are bound to the printed run ID and code digest.
 The runner records runId, sequence, kind, name, gate outcome, counts and write members. Successful CSI
 write members are identified through run return-code entries intersected with the check report.
 Data-returning write members are conservatively retained from the check report, since the result
@@ -114,7 +117,11 @@ pwsh tools/build-runner/build-runner.selftest.ps1
 ~~~
 
 No Pester dependency. Each group reports a nonzero examined count and documents the mutation it
-is intended to catch. A-7 examines four answers and catches a latch armed before compile
-and IDs missing on a failure. It checks receipt binding, the log runId, and compile-only behavior. Fixtures contain synthetic identities and values; the result/check field
+is intended to catch. A-7 examines 26 answers, including a failed Write compile, successful retry,
+all 21 required comparisons (231 examined items), and COMPLETE. It catches a pre-run failure
+logged as a failed write, a latch armed before compile, and IDs missing on a failure. It also checks
+receipt binding, the log runId, run failure latching/logging, and compile-only behavior. A-8 is one
+counted argument contract case with nine missing, empty or valueless -Script variants across
+Check, Write and Compare. Fixtures contain synthetic identities and values; the result/check field
 names follow host receipts, while the v2 additions follow the current closed contract.
 Do not store working scripts, model information or live receipts in this repository.

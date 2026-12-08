@@ -66,7 +66,7 @@ try {
     foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel)) { [IO.File]::WriteAllText($file,'fixture') }
     foreach ($file in @('member-policy.v23.json','table-policy.v23.json')) { [IO.File]::WriteAllText((Join-Path $script:PolicyRoot $file),'{}') }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'required-comparisons.v1.json') -Destination $script:ComparisonPath
-    # A-7 mutations: latch armed before compile; ids missing on a failure.
+    # A-7 mutations: pre-run failure logged as failed write; latch armed before compile; ids missing on a failure.
     function Assert-AnswerIds($Answer, $Session, [string]$Code) {
         Check ($Answer.Count -eq 2) 'A-7 every answer must have exactly two lines'
         Check ($Answer[1] -cmatch '^IDS session=([a-f0-9]{32}) run=([a-f0-9]{32}) digest=([a-f0-9]{64})$') 'A-7 IDS line'
@@ -80,26 +80,46 @@ try {
     $scriptFile=Join-Path $script:TestRoot 'script.cs'
     $examined=0; $script:RunCalls=0
     [IO.File]::WriteAllText($scriptFile,'compile error')
-    $answer=@(Invoke-BuildAnswer 'Write' 'compile failure' $scriptFile)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','compile failure','-Script',$scriptFile))
     $ids=Assert-AnswerIds $answer $session 'compile error'
-    $state=Get-BuildSession
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($state.sequence -eq 0 -and $rows.Count -eq 0) 'A-7 pre-run failure must not log or advance sequence'
     Check ($answer[0] -ceq 'FAILED host-check-exit' -and -not $state.latched -and -not $state.pending -and $script:RunCalls -eq 0) 'A-7 compile failure must not latch or attach'
     $examined++
     $code='SapModel.SetModelIsLocked(false);'
     [IO.File]::WriteAllText($scriptFile,$code)
-    $answer=@(Invoke-BuildAnswer 'Write' 'good' $scriptFile)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','good','-Script',$scriptFile))
     $ids=Assert-AnswerIds $answer $session $code
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
-    Check ($answer[0] -ceq 'OK' -and -not $state.latched -and $script:RunCalls -eq 1 -and $rows[-1].runId -ceq $ids.run) 'A-7 good write after compile failure'
+    Check ($answer[0] -ceq 'OK' -and -not $state.latched -and $script:RunCalls -eq 1 -and $state.sequence -eq 1 -and $rows.Count -eq 1 -and $rows[0].sequence -eq 1 -and $rows[0].runId -ceq $ids.run) 'A-7 good write after compile failure'
     $examined++
+    $required=@(Get-BuildRequired)
+    Check ($required.Count -eq 21) 'A-7 required comparison count'
+    $compareExamined=0
+    foreach ($item in $required) {
+        $compareExamined++
+        $compareCode="COMPARE $($item.name) examined=$compareExamined different=0"
+        [IO.File]::WriteAllText($scriptFile,$compareCode)
+        $answer=@(Invoke-BuildArguments @('-Compare',$item.name,'-Script',$scriptFile))
+        $ids=Assert-AnswerIds $answer $session $compareCode
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($answer[0] -ceq 'OK' -and $rows[-1].runId -ceq $ids.run -and $rows[-1].examined -eq $compareExamined -and $rows[-1].different -eq 0) "A-7 required comparison $($item.name)"
+        $examined++
+    }
+    $answer=@(Invoke-BuildArguments @('-Complete'))
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer.Count -eq 2 -and $answer[0] -ceq 'COMPLETE' -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-") 'A-7 compile failure retry must reach COMPLETE'
+    Check ($state.sequence -eq 22 -and $rows.Count -eq 22 -and $script:RunCalls -eq 22 -and ($rows | Where-Object kind -CEQ 'compare' | Measure-Object examined -Sum).Sum -eq 231) 'A-7 completed sequence and comparison examined counts'
+    $examined++
+    [IO.File]::WriteAllText($scriptFile,$code)
     $script:FakeMode='failed-write'
-    $answer=@(Invoke-BuildAnswer 'Write' 'run failure' $scriptFile)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','run failure','-Script',$scriptFile))
     $ids=Assert-AnswerIds $answer $session $code
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
-    Check ($answer[0] -ceq 'FAILED calls-nonZeroStatus' -and $state.latched -and -not $state.pending -and $rows[-1].runId -ceq $ids.run) 'A-7 run failure must latch'
+    Check ($answer[0] -ceq 'FAILED calls-nonZeroStatus' -and $state.latched -and -not $state.pending -and $state.sequence -eq 23 -and $rows.Count -eq 23 -and $rows[-1].gate -ceq $answer[0] -and $rows[-1].runId -ceq $ids.run) 'A-7 run failure must latch'
     $examined++
     $script:FakeMode='good'; $session=New-TestSession; $script:RunCalls=0
-    $answer=@(Invoke-BuildAnswer 'Check' '' $scriptFile)
+    $answer=@(Invoke-BuildArguments @('-Check','-Script',$scriptFile))
     $ids=Assert-AnswerIds $answer $session $code
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     $checkFolder=Join-Path $script:HomePath "$($ids.session)/$($ids.run)"
@@ -108,8 +128,8 @@ try {
     Check (-not (Test-Path (Join-Path $checkFolder 'run.request.json')) -and -not (Test-Path (Join-Path $checkFolder 'run.result.json'))) 'A-7 compile-only artifacts'
     Check (($request.writeFamilies -join ',') -ceq ($session.families -join ',') -and $request.units.force -ceq $session.units.force -and $request.limits.wallClockSec -eq $session.clock) 'A-7 pinned compile families and settings'
     $examined++
-    Check ($examined -eq 4) 'A-7 examined count'
-    'A-7 latch order and ids: examined=4; compile failure unlatched, good write OK, run failure latched, check no log; IDS=4/4'
+    Check ($examined -eq 26) 'A-7 examined count'
+    'A-7 latch order and ids: examined=26; compile failure no log/sequence, retry + 21 comparisons COMPLETE (comparison items=231), run failure latched/logged, check no log; IDS=26/26'
     # Check refusals must not create the lock marker; early refusals have no run ids.
     $handle=Enter-BuildLock
     try { $answer=@(Invoke-BuildAnswer 'Check' '' $scriptFile) } finally { $handle.Dispose() }
@@ -156,7 +176,7 @@ try {
     foreach ($path in $paths) { if (Test-BuildModelPath $path $session.modelPath) { $passed++ } }
     Check ($paths.Count -eq 4 -and $passed -eq 1) 'path boundary'
     'T2 path: examined=4; 1 pass, 3 refused'
-    # Mutation: expose a pass-through parameter. Use the PowerShell binder, without starting a process.
+    # Mutation: expose a pass-through parameter. Exercise the raw CLI wrapper and inner binder.
     # Even an admitted argument may only reach state beneath this test root.
     $argumentRunner=Join-Path $script:TestRoot 'argument-runner.ps1'
     $argumentSource=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-runner.ps1'))
@@ -165,12 +185,23 @@ try {
     $arguments=@('Pid','ModelPath','Families','Clock','ResultPath','RunId')
     foreach ($arg in $arguments) {
         $params=@{Write=$true;Script='fixture.cs';Label='fixture'}; $params[$arg]='fixture'
-        $refused=$false
-        try { & $argumentRunner @params } catch [System.Management.Automation.ParameterBindingException] { $refused=$true }
-        Check $refused "argument $arg admitted"
+        $answer=@(& $argumentRunner @params)
+        Check ($LASTEXITCODE -eq 1 -and $answer.Count -eq 2 -and $answer[0] -ceq 'FAILED arguments' -and $answer[1] -ceq 'IDS session=- run=- digest=-') "argument $arg admitted"
     }
     Check ($arguments.Count -eq 6) 'argument count'
-    'T3 arguments: examined=6; all refused by parameter binding'
+    'T3 arguments: examined=6; all refused by argument boundary'
+    # One contract case: missing, empty and valueless Script all use the two-line boundary.
+    $variants=0
+    foreach ($mode in @(@('-Check'),@('-Write','-Label','fixture'),@('-Compare','C-STORY'))) {
+        foreach ($scriptArgs in @(@(),@('-Script',''),@('-Script'))) {
+            $variants++
+            $cliArgs=@($mode)+@($scriptArgs)
+            $answer=@(& $argumentRunner @cliArgs)
+            Check ($LASTEXITCODE -eq 1 -and $answer.Count -eq 2 -and $answer[0] -ceq 'FAILED arguments' -and $answer[1] -ceq 'IDS session=- run=- digest=-') "A-8 missing/empty Script: $($cliArgs -join ' ')"
+        }
+    }
+    Check ($variants -eq 9 -and -not (Test-Path -LiteralPath (Join-Path $script:TestRoot 'argument-sessions'))) 'A-8 nine variants must not touch session state'
+    'A-8 Script arguments: examined=1; missing/empty/valueless Script refused in Check/Write/Compare (variants=9); exit=1; IDS=-/-/-'
     # Mutation: select the first ETABS process, ignoring the count.
     $started=0
     foreach ($number in @(0,1,2)) {
