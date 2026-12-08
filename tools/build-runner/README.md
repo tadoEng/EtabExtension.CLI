@@ -1,4 +1,4 @@
-# Film runner
+# Build runner
 
 Requires PowerShell 7 on Windows and a separately published ScriptHost using the v2 result contract.
 This folder does not build or publish the host. The tests substitute both external boundaries and
@@ -7,13 +7,14 @@ need neither ETABS nor ScriptHost installed.
 ## Bind a session
 
 The engineer first opens the working copy in ETABS and saves a baseline version. The runner uses the
-fixed state directory LocalApplicationData/film-runner, outside the checkout (enforced by the runner):
+fixed state directory LocalApplicationData/EtabExtension/build-sessions, outside the checkout (enforced by the runner):
 
 ~~~powershell
-pwsh tools/film-runner/film-runner.ps1 -Start -ModelPath 'C:\models\model.edb' -ScriptHostPath 'C:\host\ScriptHost.exe'
-pwsh tools/film-runner/film-runner.ps1 -Write -Script 'C:\scripts\build.cs' -Label 'materials'
-pwsh tools/film-runner/film-runner.ps1 -Compare C-MATERIAL -Script 'C:\scripts\compare.cs'
-pwsh tools/film-runner/film-runner.ps1 -Complete
+pwsh tools/build-runner/build-runner.ps1 -Start -ModelPath 'C:\models\model.edb' -ScriptHostPath 'C:\host\ScriptHost.exe'
+pwsh tools/build-runner/build-runner.ps1 -Check -Script 'C:\scripts\build.cs'
+pwsh tools/build-runner/build-runner.ps1 -Write -Script 'C:\scripts\build.cs' -Label 'materials'
+pwsh tools/build-runner/build-runner.ps1 -Compare C-MATERIAL -Script 'C:\scripts\compare.cs'
+pwsh tools/build-runner/build-runner.ps1 -Complete
 ~~~
 
 Start requires exactly one running ETABS and no cargo/rustc/ScriptHost processes, with at least 3 GiB free RAM. It captures the process ID,
@@ -40,7 +41,10 @@ write/compare parameter sets expose no process, model, families, clock, receipt 
 
 ## Execution and receipt checks
 
-An exclusive file handle covers Start, Write, Compare and Complete. A Write or Compare
+An exclusive file handle covers Start, Check, Write, Compare and Complete.
+Check compiles with the session pins and write families in its own run folder, writing
+check.request.json and check.result.json. It returns CHECKED or FAILED followed by a predicate,
+without attaching, adding a log row, or arming a latch. A Check lock refusal creates no latch marker. A Write or Compare
 refused because that lock is held creates a separate lock-refused.latch marker using CreateNew,
 without taking the lock. Repeated refusals retain the marker. Write, Compare and Complete
 refuse while it exists; only a successful new Start clears it, after the engineer starts over.
@@ -60,12 +64,16 @@ A run prints OK only after these checks:
 - Unchanged host, policy, payload and required-list hashes.
 - A complete, correctly typed v2 document, attached host, no dialog, timeout or truncated output, and matching host build.
 
-A failed write prints FAILED followed by its predicate, exits 1 and latches the session. Neither
+A failed compilation prints FAILED followed by its predicate and exits 1 without latching.
+Compilation completes before the write latch is armed. A failed write run latches the session. Neither
 further writes nor completion can clear the latch. A pending invocation after interruption also
 prevents reuse. Comparisons use an empty JSON writeFamilies array for both check and run. A check
 report containing a write member is refused before run, even if it says passed.
 
-The runner records sequence, kind, name, gate outcome, counts and write members. Successful CSI
+Every answer prints two lines: the verdict, then
+IDS session=<id|-> run=<id|-> digest=<sha256|->. A dash means the identifier is not available;
+early refusals have no run folder. Receipts are bound to the printed run ID and code digest.
+The runner records runId, sequence, kind, name, gate outcome, counts and write members. Successful CSI
 write members are identified through run return-code entries intersected with the check report.
 Data-returning write members are conservatively retained from the check report, since the result
 contract has no per-member execution trace for them. This can refuse the unlock exception but cannot
@@ -102,10 +110,11 @@ A timed-out COM call may still finish in ETABS; there is no cancellation or roll
 ## Offline verification
 
 ~~~powershell
-pwsh tools/film-runner/film-runner.selftest.ps1
+pwsh tools/build-runner/build-runner.selftest.ps1
 ~~~
 
 No Pester dependency. Each group reports a nonzero examined count and documents the mutation it
-is intended to catch. Fixtures contain synthetic identities and values; the result/check field
+is intended to catch. A-7 examines four answers and catches a latch armed before compile
+and IDs missing on a failure. It checks receipt binding, the log runId, and compile-only behavior. Fixtures contain synthetic identities and values; the result/check field
 names follow host receipts, while the v2 additions follow the current closed contract.
 Do not store working scripts, model information or live receipts in this repository.
