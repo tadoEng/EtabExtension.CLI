@@ -55,58 +55,62 @@ internal static class EditScopeGuard
             return (TableGuardReason.RowIdentityChanged, "TableData");
         var duplicate = fields.GroupBy(f => f, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null) return (TableGuardReason.RowIdentityChanged, duplicate.Key);
-        var nullCell = Array.IndexOf(data, null);
-        if (nullCell >= 0)
-        {
-            var nameColumn = Array.IndexOf(fields, "Name");
-            var offset = nullCell / fields.Length * fields.Length;
-            return (TableGuardReason.RowIdentityChanged,
-                DescribeField(fields[nullCell % fields.Length], nameColumn < 0 ? null : data[offset + nameColumn]));
-        }
         var identity = oldFields.Where(f => !policy.Fields.Contains(f, StringComparer.Ordinal)).ToArray();
         foreach (var field in identity)
             if (!fields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.RowIdentityChanged, field);
         var addedCount = count - oldCount;
+        var nameColumn = Array.IndexOf(identity, "Name");
+        var nullCell = Array.IndexOf(data, null);
+        var nullRowOffset = nullCell < 0 ? -1 : nullCell / fields.Length * fields.Length;
 
-        var existing = new Dictionary<string[], (int Remaining, bool Matched)>(RowIdentityComparer.Instance);
+        var existing = new Dictionary<string[], int>(RowIdentityComparer.Instance);
         foreach (var (_, key) in Rows(oldFields, oldData, identity))
-            existing[key] = (existing.GetValueOrDefault(key).Remaining + 1, false);
+            existing[key] = existing.GetValueOrDefault(key) + 1;
 
         List<int>? addedOffsets = policy.RowPolicy == TableRowPolicy.AddOnly && addedCount is > 0 and <= MaxNewGridLines ? [] : null;
         var unmatched = new List<string[]>();
+        string[]? nullRow = null;
         foreach (var (offset, key) in Rows(fields, data, identity))
         {
-            var copies = existing.GetValueOrDefault(key).Remaining;
+            if (offset == nullRowOffset) nullRow = key;
+            var copies = existing.GetValueOrDefault(key);
             if (copies == 0)
             {
                 unmatched.Add(key);
                 addedOffsets?.Add(offset);
             }
             else
-                existing[key] = (copies - 1, true);
+                existing[key] = copies - 1;
         }
 
-        var missing = existing.FirstOrDefault(pair => pair.Value.Remaining != 0);
-        if (missing.Key is not null || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
-            return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, missing.Key, missing.Value.Matched, unmatched));
+        if (nullRow is not null)
+        {
+            // Account for the other rows first so a null or changed Name can be traced to the trusted row.
+            var original = existing.ContainsKey(nullRow) ? nullRow
+                : ClosestIdentity(nullRow, existing.Where(pair => pair.Value != 0).Select(pair => pair.Key), nameColumn);
+            return (TableGuardReason.RowIdentityChanged, DescribeField(fields[nullCell % fields.Length],
+                RowName(original ?? nullRow, nameColumn)));
+        }
+
+        var missing = existing.FirstOrDefault(pair => pair.Value != 0).Key;
+        if (missing is not null || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
+            return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched));
         if (addedCount > MaxNewGridLines) return (TableGuardReason.NewRowLimitExceeded, null);
         return addedOffsets is null ? null : CheckNewGridLines(oldFields, oldData, fields, data, addedOffsets);
     }
 
-    private static string DescribeIdentityChange(string[] fields, string[]? missing, bool matched, List<string[]> unmatched)
+    private static string DescribeIdentityChange(string[] fields, int nameColumn, string[]? missing, List<string[]> unmatched)
     {
         if (fields.Length == 0) return "NumberRecords";
-        var nameColumn = Array.IndexOf(fields, "Name");
         var row = missing ?? unmatched[0];
-        var name = nameColumn < 0 ? null : row[nameColumn];
-        if (missing is not null && !matched)
+        var name = RowName(row, nameColumn);
+        if (missing is not null)
         {
-            // A partly matched identity indicates a missing copy. For other missing identities,
-            // compare the closest unmatched proposal with the same Name.
-            var proposed = unmatched.Where(key => nameColumn < 0 || key[nameColumn] == name)
-                .MinBy(key => key.Where((value, index) => value != missing[index]).Count());
+            // A matched copy still leaves any missing copies available for field-by-field comparison.
+            var proposed = ClosestIdentity(missing, unmatched, nameColumn);
             if (proposed is not null)
             {
+                if (nameColumn >= 0 && proposed[nameColumn] != name) return DescribeField("Name", name);
                 for (var i = 0; i < fields.Length; i++)
                     if (missing[i] != proposed[i]) return DescribeField(fields[i], name);
             }
@@ -114,6 +118,12 @@ internal static class EditScopeGuard
 
         return DescribeField(nameColumn < 0 ? fields[0] : fields[nameColumn], name);
     }
+
+    private static string[]? ClosestIdentity(string[] row, IEnumerable<string[]> candidates, int nameColumn) =>
+        candidates.MinBy(key => (RowName(key, nameColumn) != RowName(row, nameColumn),
+            key.Where((value, index) => value != row[index]).Count()));
+
+    private static string? RowName(string[] row, int nameColumn) => nameColumn < 0 ? null : row[nameColumn];
 
     private static string DescribeField(string field, string? name) =>
         string.IsNullOrEmpty(name) ? field : $"{field} (Name={name})";
@@ -144,30 +154,33 @@ internal static class EditScopeGuard
             }
 
             var name = Value("Name");
-            if (name is null || !systems.Contains(name)) return (TableGuardReason.UnknownGridSystem, "Name");
+            if (name is null || !systems.Contains(name))
+                return (TableGuardReason.UnknownGridSystem, DescribeField("Name", name));
             var lineType = Value("LineType");
             if (lineType is not ("X (Cartesian)" or "Y (Cartesian)" or "General (Cartesian)"))
-                return (TableGuardReason.NewRowInvalid, "LineType");
+                return Invalid("LineType");
             var id = Value("ID");
-            if (string.IsNullOrEmpty(id)) return (TableGuardReason.NewRowInvalid, "ID");
-            if (!usedIds.Add((name, id))) return (TableGuardReason.DuplicateGridLineId, "ID");
+            if (string.IsNullOrEmpty(id)) return Invalid("ID");
+            if (!usedIds.Add((name, id))) return (TableGuardReason.DuplicateGridLineId, DescribeField("ID", name));
 
             var ordinate = Value("Ordinate");
             if (lineType == "General (Cartesian)")
             {
-                if (ordinate != "") return (TableGuardReason.NewRowInvalid, "Ordinate");
-                if (!TryFinite(Value("X1"), out var x1)) return (TableGuardReason.NewRowInvalid, "X1");
-                if (!TryFinite(Value("Y1"), out var y1)) return (TableGuardReason.NewRowInvalid, "Y1");
-                if (!TryFinite(Value("X2"), out var x2)) return (TableGuardReason.NewRowInvalid, "X2");
-                if (!TryFinite(Value("Y2"), out var y2)) return (TableGuardReason.NewRowInvalid, "Y2");
-                if (x1 == x2 && y1 == y2) return (TableGuardReason.NewRowInvalid, "X2");
+                if (ordinate != "") return Invalid("Ordinate");
+                if (!TryFinite(Value("X1"), out var x1)) return Invalid("X1");
+                if (!TryFinite(Value("Y1"), out var y1)) return Invalid("Y1");
+                if (!TryFinite(Value("X2"), out var x2)) return Invalid("X2");
+                if (!TryFinite(Value("Y2"), out var y2)) return Invalid("Y2");
+                if (x1 == x2 && y1 == y2) return Invalid("X2");
             }
             else if (!TryFinite(ordinate, out _))
-                return (TableGuardReason.NewRowInvalid, "Ordinate");
+                return Invalid("Ordinate");
 
             if (Value("BubbleLoc") is not ("Start" or "End" or "Both" or "None"))
-                return (TableGuardReason.NewRowInvalid, "BubbleLoc");
-            if (Value("Visible") is not ("Yes" or "No")) return (TableGuardReason.NewRowInvalid, "Visible");
+                return Invalid("BubbleLoc");
+            if (Value("Visible") is not ("Yes" or "No")) return Invalid("Visible");
+
+            (TableGuardReason, string) Invalid(string field) => (TableGuardReason.NewRowInvalid, DescribeField(field, name));
         }
 
         return null;

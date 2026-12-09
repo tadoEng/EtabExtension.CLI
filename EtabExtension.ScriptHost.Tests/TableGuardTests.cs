@@ -101,6 +101,22 @@ public sealed class TableGuardTests
         db.GetTableForEditingArray("{{Grid}}", "", ref rv, ref rf, ref nr, ref rd);
         """;
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("new string[0]")]
+    public void a_missing_or_empty_field_list_reports_fields_keys_included_before_the_trusted_read(string fields)
+    {
+        var run = Instrumented.Run($$"""
+            int v = 0; string[] f = {{fields}}, d = { "GRID" };
+            try { SapModel.DatabaseTables.SetTableForEditingArray("{{Grid}}", ref v, ref f, 1, ref d); } catch { }
+            """, ["tables", "grid"]);
+        Assert.False(run.Instrumented!.Refused, run.Describe());
+        Assert.DoesNotContain("cDatabaseTables.GetTableForEditingArray", run.Trace.Calls);
+        Assert.DoesNotContain("cDatabaseTables.SetTableForEditingArray", run.Trace.Calls);
+        var trip = Assert.IsType<TableGuardTrip>(run.Receipts!.TableGuard);
+        Assert.Equal((TableGuardReason.RowIdentityChanged, "FieldsKeysIncluded"), (trip.Reason, trip.Field));
+    }
+
     /// <summary>
     /// T25 (CM1-L2, CM1-M1): 3 negatives (a key whose family is outside writeFamilies, an unknown key, an unknown
     /// field): the edit member reaches the fake 0 times, observed.tableGuard carries the matching reason of the 3,

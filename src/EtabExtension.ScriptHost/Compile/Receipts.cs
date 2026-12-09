@@ -384,7 +384,7 @@ public sealed class Receipts : IObserveSink
         }
         if (fields is null || fields.Length == 0)
         {
-            return (TableGuardReason.UnknownField, null); // no field list: nothing to check, so nothing passes
+            return (TableGuardReason.RowIdentityChanged, "FieldsKeysIncluded");
         }
         foreach (var f in fields)
         {

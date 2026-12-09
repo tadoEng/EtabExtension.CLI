@@ -59,27 +59,33 @@ public sealed class GridLineRowPolicyTests
     [Fact]
     public void refuse_losing_one_copy_of_an_existing_identity_when_adding_rows() =>
         Refused(Stage([.. Existing, General("D"), General("E")],
-            before: [.. Existing, Change(ExistingX, "Ordinate", "9")]), TableGuardReason.RowIdentityChanged, "Name (Name=GRID)");
+            before: [.. Existing, Change(ExistingX, "Ordinate", "9")]), TableGuardReason.RowIdentityChanged, "LineType (Name=GRID)");
+
+    [Fact]
+    public void changing_one_copy_of_a_duplicate_identity_reports_id_after_an_exact_match() =>
+        Refused(Stage([ExistingY, ExistingX, Change(ExistingX, "ID", "B"), Existing[2]],
+            before: [.. Existing, Change(ExistingX, "Ordinate", "9")], reverseColumns: true),
+            TableGuardReason.RowIdentityChanged, "ID (Name=GRID)");
 
     [Fact]
     public void refuse_reusing_an_existing_id_in_the_same_system_across_line_types() =>
-        Refused(Stage([.. Existing, General("A")]), TableGuardReason.DuplicateGridLineId, "ID");
+        Refused(Stage([.. Existing, General("A")]), TableGuardReason.DuplicateGridLineId, "ID (Name=GRID)");
 
     [Fact]
     public void refuse_duplicate_ids_among_new_rows_in_the_same_system() =>
-        Refused(Stage([.. Existing, General("D"), Axis("D", "Y (Cartesian)")]), TableGuardReason.DuplicateGridLineId, "ID");
+        Refused(Stage([.. Existing, General("D"), Axis("D", "Y (Cartesian)")]), TableGuardReason.DuplicateGridLineId, "ID (Name=GRID)");
 
     [Fact]
     public void refuse_adding_a_line_to_an_unknown_grid_system() =>
-        Refused(Stage([.. Existing, Change(General("D"), "Name", "UNKNOWN")]), TableGuardReason.UnknownGridSystem, "Name");
+        Refused(Stage([.. Existing, Change(General("D"), "Name", "UNKNOWN")]), TableGuardReason.UnknownGridSystem, "Name (Name=UNKNOWN)");
 
     [Fact]
     public void refuse_a_zero_length_line_with_differently_formatted_endpoints() =>
-        Refused(Stage([.. Existing, Change(General("D"), "X2", "-0.0")]), TableGuardReason.NewRowInvalid, "X2");
+        Refused(Stage([.. Existing, Change(General("D"), "X2", "-0.0")]), TableGuardReason.NewRowInvalid, "X2 (Name=GRID)");
 
     [Fact]
     public void refuse_a_general_line_with_nonnumeric_x1() =>
-        Refused(Stage([.. Existing, Change(General("D"), "X1", "not a number")]), TableGuardReason.NewRowInvalid, "X1");
+        Refused(Stage([.. Existing, Change(General("D"), "X1", "not a number")]), TableGuardReason.NewRowInvalid, "X1 (Name=GRID)");
 
     [Theory]
     [InlineData("LineType", "R (Cylindrical)")]
@@ -90,13 +96,13 @@ public sealed class GridLineRowPolicyTests
     [InlineData("BubbleLoc", "Middle")]
     [InlineData("Visible", "True")]
     public void refuse_invalid_new_general_line_fields(string field, string value) =>
-        Refused(Stage([.. Existing, Change(General("D"), field, value)]), TableGuardReason.NewRowInvalid, field);
+        Refused(Stage([.. Existing, Change(General("D"), field, value)]), TableGuardReason.NewRowInvalid, $"{field} (Name=GRID)");
 
     [Theory]
     [InlineData("X (Cartesian)", "")]
     [InlineData("Y (Cartesian)", "1e999")]
     public void refuse_axis_lines_with_missing_or_nonfinite_ordinates(string lineType, string ordinate) =>
-        Refused(Stage([.. Existing, Axis("2", lineType, ordinate)]), TableGuardReason.NewRowInvalid, "Ordinate");
+        Refused(Stage([.. Existing, Axis("2", lineType, ordinate)]), TableGuardReason.NewRowInvalid, "Ordinate (Name=GRID)");
 
     [Theory]
     [InlineData(200, true)]

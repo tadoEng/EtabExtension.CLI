@@ -30,12 +30,20 @@ public sealed class WindTablePolicyTests
 
     [Theory]
     [InlineData("Name", "RENAMED", "Name (Name=W_700YRS)")]
+    [InlineData("Name", null, "Name (Name=W_700YRS)")]
     [InlineData("Story", "L16", "Story (Name=W_700YRS)")]
     [InlineData("Diaphragm", null, "Diaphragm (Name=W_700YRS)")]
     public void refused_wind_mutation_names_the_field_and_load_pattern(string field, string? value, string expected)
     {
         var literal = value is null ? "null" : $"\"{value}\"";
-        var run = Run(true, "L16", "L12", $"d[fi.Length + idx[\"{field}\"]] = {literal};");
+        var run = Run(true, "L16", "L12", $$"""
+            d[fi.Length + idx["{{field}}"]] = {{literal}};
+            for (int j = 0; j < fi.Length; j++) {
+                string first = d[j];
+                d[j] = d[fi.Length + j];
+                d[fi.Length + j] = first;
+            }
+            """);
         Assert.False(run.Instrumented!.Refused, run.Describe());
         Assert.DoesNotContain("cDatabaseTables.SetTableForEditingArray", run.Trace.Calls);
         var trip = Assert.IsType<TableGuardTrip>(run.Receipts!.TableGuard);
