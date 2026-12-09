@@ -58,7 +58,7 @@ internal static class EditScopeGuard
         if (addedCount < 0 || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
             return (TableGuardReason.RowIdentityChanged, null);
 
-        var remaining = new Dictionary<string, int>(StringComparer.Ordinal);
+        var remaining = new Dictionary<string[], int>(RowIdentityComparer.Instance);
         foreach (var (_, key) in Rows(oldFields, oldData, identity))
             remaining[key] = remaining.GetValueOrDefault(key) + 1;
 
@@ -142,14 +142,26 @@ internal static class EditScopeGuard
         && fields.Distinct(StringComparer.Ordinal).Count() == fields.Length
         && (long)count * fields.Length == data.Length && data.All(v => v is not null);
 
-    private static IEnumerable<(int Offset, string Key)> Rows(string[] fields, string[] data, string[] identity)
+    private static IEnumerable<(int Offset, string[] Key)> Rows(string[] fields, string[] data, string[] identity)
     {
         var columns = identity.Select(f => Array.IndexOf(fields, f)).ToArray();
         for (var offset = 0; offset < data.Length; offset += fields.Length)
+            yield return (offset, columns.Select(c => data[offset + c]).ToArray());
+    }
+
+    private sealed class RowIdentityComparer : IEqualityComparer<string[]>
+    {
+        internal static readonly RowIdentityComparer Instance = new();
+
+        public bool Equals(string[]? x, string[]? y) =>
+            ReferenceEquals(x, y) || (x is not null && y is not null && x.SequenceEqual(y, StringComparer.Ordinal));
+
+        public int GetHashCode(string[] values)
         {
-            // JSON preserves column boundaries, including embedded separators and empty strings.
-            var key = System.Text.Json.JsonSerializer.Serialize(columns.Select(c => data[offset + c]).ToArray());
-            yield return (offset, key);
+            var hash = new HashCode();
+            foreach (var value in values)
+                hash.Add(value, StringComparer.Ordinal);
+            return hash.ToHashCode();
         }
     }
 }

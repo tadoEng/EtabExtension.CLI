@@ -1,8 +1,8 @@
 // Copyright (c) Thanh Tu. All rights reserved.
 // Licensed under the MIT License.
 
-using System.Text.Json;
 using EtabExtension.ScriptHost.Compile;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace EtabExtension.ScriptHost.Tests;
 
@@ -40,6 +40,21 @@ public sealed class GridLineRowPolicyTests
     public void refuse_renaming_an_existing_id_even_when_the_edit_adds_rows() =>
         Refused(Stage([Change(ExistingX, "ID", "B"), ExistingY, Existing[2], General("D")]),
             TableGuardReason.RowIdentityChanged);
+
+    [Theory]
+    [InlineData(0xFFFD, 0xD800)]
+    [InlineData(0xD800, 0xFFFD)]
+    public void refuse_replacing_a_grid_line_id_with_a_json_key_collision(int before, int after) =>
+        Refused(Stage([Change(ExistingX, "ID", ((char)after).ToString()), General("D")],
+            before: [Change(ExistingX, "ID", ((char)before).ToString())]), TableGuardReason.RowIdentityChanged);
+
+    [Theory]
+    [InlineData(0xFFFD, 0xD800)]
+    [InlineData(0xD800, 0xFFFD)]
+    public void refuse_replacing_a_fixed_table_identity_with_a_json_key_collision(int before, int after) =>
+        Refused(Stage([[((char)after).ToString(), "PATTERN", "2"]],
+            before: [[((char)before).ToString(), "PATTERN", "1"]], fields: ["Name", "LoadPat", "LoadValue"],
+            key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged);
 
     [Fact]
     public void refuse_losing_one_copy_of_an_existing_identity_when_adding_rows() =>
@@ -122,7 +137,7 @@ public sealed class GridLineRowPolicyTests
         var editData = after.SelectMany(row => reverseColumns ? row.Reverse() : row).ToArray();
         return Instrumented.Run($$"""
             var db = SapModel.DatabaseTables;
-            int v = 1; string[] f = {{JsonSerializer.Serialize(editFields)}}, d = {{JsonSerializer.Serialize(editData)}};
+            int v = 1; string[] f = [{{StringLiterals(editFields)}}], d = [{{StringLiterals(editData)}}];
             try { db.SetTableForEditingArray("{{key}}", ref v, ref f, {{after.Length}}, ref d); } catch { }
             try { int fe = 0, e = 0, w = 0, i = 0; string log = ""; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }
             """, ["tables", family], configure: t =>
@@ -132,6 +147,9 @@ public sealed class GridLineRowPolicyTests
                 t.TableRecords = before.Length;
             });
     }
+
+    private static string StringLiterals(string[] values) =>
+        string.Join(", ", values.Select(value => SymbolDisplay.FormatLiteral(value, quote: true)));
 
     private static void Admitted(FakeRun run)
     {
@@ -145,11 +163,11 @@ public sealed class GridLineRowPolicyTests
     {
         Assert.False(run.Instrumented!.Refused, run.Describe());
         Assert.Null(run.Thrown);
+        Assert.DoesNotContain("cDatabaseTables.SetTableForEditingArray", run.Trace.Calls);
+        Assert.DoesNotContain("cDatabaseTables.ApplyEditedTables", run.Trace.Calls);
         Assert.Equal((reason, field), (run.Receipts!.TableGuard!.Reason, run.Receipts.TableGuard.Field));
         Assert.True(run.Receipts.ScopeGuardFailed);
         Assert.Empty(run.Receipts.TableEdits);
         Assert.Equal(2, run.Receipts.Calls.Refused);
-        Assert.DoesNotContain("cDatabaseTables.SetTableForEditingArray", run.Trace.Calls);
-        Assert.DoesNotContain("cDatabaseTables.ApplyEditedTables", run.Trace.Calls);
     }
 }
