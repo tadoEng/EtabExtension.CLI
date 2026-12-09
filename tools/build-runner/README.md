@@ -29,6 +29,10 @@ list. The policies beside this source tree must match the embedded policies repo
 published host's version command. A policy change requires a matching published host and a new session.
 Scripts may set their needed units; ScriptHost must restore the original units.
 
+Write requests include `tables` for the table API and the family assigned to each editable table
+by the table policy. This includes `grid` for Grid Lines additions and `options` for editable
+analysis options. Start a new session to pick up runner write-family changes.
+
 The agent must invoke the runner with its shell tool in background mode (for example,
 run_in_background), or set the tool timeout above the ScriptHost clock plus 60 seconds
 (above 660 seconds for the ordinary 600-second clock). Killing pwsh at the tool timeout
@@ -124,4 +128,7 @@ receipt binding, the log runId, run failure latching/logging, and compile-only b
 counted argument contract case with nine missing, empty or valueless -Script variants across
 Check, Write and Compare. Fixtures contain synthetic identities and values; the result/check field
 names follow host receipts, while the v2 additions follow the current closed contract.
+T14 catches removal of a writable member or table policy family from `FixedFamilies`, including
+`grid` and `options`, by checking the committed policy files. T15 checks Grid Lines intent in both
+runner requests and acceptance of an applied and read-back table edit receipt.
 Do not store working scripts, model information or live receipts in this repository.

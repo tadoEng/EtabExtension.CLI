@@ -87,7 +87,8 @@ parameter occurs in these five signatures. Unreviewed neighbouring members remai
 Display reads do not consult the editable-table key map. Unlisted tables can be read with
 empty write intent; editing an unlisted table is still refused as `unknownKey`.
 
-`Grid Definitions - Grid Lines` uses `addOnly`. Existing rows keep their full identity multiset and may
+`Grid Definitions - Grid Lines` uses `addOnly` and requires `grid` alongside `tables` in
+`writeFamilies`. Existing rows keep their full identity multiset and may
 change only `Ordinate`, `BubbleLoc`, and `Visible`. A single edit may add up to 200 rows. Each new row
 must name a grid system present in the trusted pre-edit rows and use a nonempty ID unique within that
 system across existing and new rows. `X (Cartesian)` and `Y (Cartesian)` require a finite `Ordinate`.

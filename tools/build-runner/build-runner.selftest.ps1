@@ -3,7 +3,6 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot/build-runner.ps1"
 $script:TestRoot=Join-Path ([IO.Path]::GetTempPath()) ('build-runner-test-'+[guid]::NewGuid().ToString('N'))
 $script:HomePath=Join-Path $script:TestRoot 'sessions'
-$script:PolicyRoot=Join-Path $script:TestRoot 'policy'
 $script:ComparisonPath=Join-Path $script:TestRoot 'required-comparisons.v1.json'
 $script:FakeHost=Join-Path $script:TestRoot 'ScriptHost.exe'
 $script:FakeModel=Join-Path $script:TestRoot 'model.edb'
@@ -29,11 +28,19 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     }
     $req=Read-BuildJson $RequestPath
     $script:SeenFamilies=@($req.writeFamilies)
+    $gridAdd=$script:FakeMode -ceq 'grid-add'
+    if ($gridAdd) {
+        Check ('tables' -cin $req.writeFamilies -and 'grid' -cin $req.writeFamilies) "T15 Grid Lines $Verb requires tables and grid"
+        $gridWrites=@('cDatabaseTables.SetTableForEditingArray','cDatabaseTables.ApplyEditedTables')
+    }
     if ($Verb -ceq 'check') {
         $script:CheckCalls++
         $writing=$req.code.Contains('SetModelIsLocked')
         $members=@()
         if ($writing) { $members=@(@{member='cSapModel.SetModelIsLocked';family='analysis';access='write';returns='csiStatus';callable=$true}) }
+        if ($gridAdd) {
+            $members=@($gridWrites | ForEach-Object { @{member=$_;family='tables';access='write';returns='csiStatus';callable=$true} })
+        }
         $denied=@(); $passed=$true
         if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
         if ($req.code -ceq 'compile error') { $passed=$false }
@@ -46,7 +53,14 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         $result.runId=$req.runId; $result.scriptDigest=Get-BuildDigest $req.code
         $result.observed.modelFileBefore=$req.expectedModelPath; $result.observed.modelFileAfter=$req.expectedModelPath
         $result.stdout=$req.code
-        if ($req.writeFamilies.Count -gt 0 -or $script:FakeMode -ceq 'mutated') {
+        if ($gridAdd) {
+            $result.class='mutated'
+            $result.observed.calls=@{entered=3;completed=3;threw=0;incomplete=0;refused=0;read=1;write=2;nonZeroStatus=0}
+            $result.observed.trace.receipts=3
+            $result.observed.familiesWritten=@(@{family='tables';successful=2;failed=0;uncertain=0})
+            $result.observed.returnCodes=@($gridWrites + 'cDatabaseTables.GetTableForDisplayArray' | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
+            $result.observed.tableEdits=@(@{key='Grid Definitions - Grid Lines';fieldCount=11;applied=$true;readBackObserved=$true})
+        } elseif ($req.writeFamilies.Count -gt 0 -or $script:FakeMode -ceq 'mutated') {
             $result.class='mutated'
             $result.observed.calls.write=1
             $result.observed.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
@@ -61,6 +75,17 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
 function New-TestSession { Start-BuildSession $script:FakeModel $script:FakeHost }
 function Read-LogFixture([string]$Name) { @(Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/logs/$Name.jsonl") | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }) }
 try {
+    # Mutation T14: remove a writable policy family (for example grid or options) from FixedFamilies.
+    $memberPolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'member-policy.v23.json')
+    $tablePolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'table-policy.v23.json')
+    $memberWrites=@($memberPolicy.rows | Where-Object access -CEQ 'write')
+    Check ($memberWrites.Count -gt 0 -and $tablePolicy.tables.Count -gt 0) 'T14 expected writable member and table policy rows'
+    $policyFamilies=@(@($memberWrites.family) + @($tablePolicy.tables.family) | Sort-Object -CaseSensitive -Unique)
+    $missingFamilies=@($policyFamilies | Where-Object { $_ -cnotin $script:FixedFamilies })
+    Check ($missingFamilies.Count -eq 0) "T14 writable policy families missing from FixedFamilies: $($missingFamilies -join ', ')"
+    "T14 policy write families: examined=$($policyFamilies.Count); all present in FixedFamilies"
+
+    $script:PolicyRoot=Join-Path $script:TestRoot 'policy'
     [void][IO.Directory]::CreateDirectory($script:PolicyRoot)
     [void][IO.Directory]::CreateDirectory($script:HomePath)
     foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel)) { [IO.File]::WriteAllText($file,'fixture') }
@@ -365,6 +390,16 @@ try {
     $session=Get-BuildSession; $rows=@(Read-BuildLog $session)
     Check (-not $session.latched -and -not $session.pending -and $rows.Count -eq 1 -and $rows[0].unlocked -and $rows[0].writeMembers.Count -eq 1 -and $rows[0].writeMembers[0] -ceq 'cSapModel.SetModelIsLocked') 'unlock receipt log'
     'T12 successful write: examined=1; unlatched with executed unlock member logged'
+    # Mutation T15: drop grid from the write intent sent to check or run.
+    $session=New-TestSession
+    $script:FakeMode='grid-add'
+    $code='// Synthetic Grid Lines add and read-back'
+    [IO.File]::WriteAllText($scriptFile,$code)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','grid add','-Script',$scriptFile))
+    $ids=Assert-AnswerIds $answer $session $code
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T15 Grid Lines write: $($answer[0])"
+    'T15 Grid Lines write: examined=1; check and run carry grid intent, applied/read-back receipt accepted'
     'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"
@@ -374,7 +409,9 @@ try {
     # Delete only the verified, unique test folder under the OS temporary directory.
     $resolved=[IO.Path]::GetFullPath($script:TestRoot)
     $temporary=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
-    if ($resolved.StartsWith($temporary,[StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($resolved).StartsWith('build-runner-test-')) {
+    if ($resolved.StartsWith($temporary,[StringComparison]::OrdinalIgnoreCase) -and
+        [IO.Path]::GetFileName($resolved).StartsWith('build-runner-test-') -and
+        (Test-Path -LiteralPath $resolved -PathType Container)) {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
 }
