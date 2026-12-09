@@ -34,19 +34,19 @@ public sealed class GridLineRowPolicyTests
 
     [Fact]
     public void refuse_removing_an_existing_grid_line() =>
-        Refused(Stage([ExistingX, Existing[2]]), TableGuardReason.RowIdentityChanged);
+        Refused(Stage([ExistingX, Existing[2]]), TableGuardReason.RowIdentityChanged, "Name (Name=GRID)");
 
     [Fact]
     public void refuse_renaming_an_existing_id_even_when_the_edit_adds_rows() =>
         Refused(Stage([Change(ExistingX, "ID", "B"), ExistingY, Existing[2], General("D")]),
-            TableGuardReason.RowIdentityChanged);
+            TableGuardReason.RowIdentityChanged, "ID (Name=GRID)");
 
     [Theory]
     [InlineData(0xFFFD, 0xD800)]
     [InlineData(0xD800, 0xFFFD)]
     public void refuse_replacing_a_grid_line_id_with_a_json_key_collision(int before, int after) =>
         Refused(Stage([Change(ExistingX, "ID", ((char)after).ToString()), General("D")],
-            before: [Change(ExistingX, "ID", ((char)before).ToString())]), TableGuardReason.RowIdentityChanged);
+            before: [Change(ExistingX, "ID", ((char)before).ToString())]), TableGuardReason.RowIdentityChanged, "ID (Name=GRID)");
 
     [Theory]
     [InlineData(0xFFFD, 0xD800)]
@@ -54,12 +54,12 @@ public sealed class GridLineRowPolicyTests
     public void refuse_replacing_a_fixed_table_identity_with_a_json_key_collision(int before, int after) =>
         Refused(Stage([[((char)after).ToString(), "PATTERN", "2"]],
             before: [[((char)before).ToString(), "PATTERN", "1"]], fields: ["Name", "LoadPat", "LoadValue"],
-            key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged);
+            key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged, $"Name (Name={(char)before})");
 
     [Fact]
     public void refuse_losing_one_copy_of_an_existing_identity_when_adding_rows() =>
         Refused(Stage([.. Existing, General("D"), General("E")],
-            before: [.. Existing, Change(ExistingX, "Ordinate", "9")]), TableGuardReason.RowIdentityChanged);
+            before: [.. Existing, Change(ExistingX, "Ordinate", "9")]), TableGuardReason.RowIdentityChanged, "Name (Name=GRID)");
 
     [Fact]
     public void refuse_reusing_an_existing_id_in_the_same_system_across_line_types() =>
@@ -114,7 +114,7 @@ public sealed class GridLineRowPolicyTests
     public void refuse_adding_a_row_to_a_non_grid_table() =>
         Refused(Stage([["SET", "PATTERN", "2"], ["SET", "NEW", "3"]],
             before: [["SET", "PATTERN", "1"]], fields: ["Name", "LoadPat", "LoadValue"],
-            key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged);
+            key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged, "Name (Name=SET)");
 
     private static string[] General(string id) => ["GRID", "General (Cartesian)", id, "", "", "0", "0", "10", "0", "None", "No"];
 

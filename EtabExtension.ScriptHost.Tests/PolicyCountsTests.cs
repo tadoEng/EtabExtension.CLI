@@ -32,7 +32,7 @@ public sealed class PolicyCountsTests
             ReturnClasses: 3,
             MemberPolicyRows: 168, // includes five additional reviewed members
             TableKeys: 10,         // includes shell uniform load sets
-            TableFields: 53);      // includes one load value field
+            TableFields: 55);      // includes one load value field and both wind Cp fields
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);

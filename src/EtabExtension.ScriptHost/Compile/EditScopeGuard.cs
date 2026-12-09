@@ -45,39 +45,78 @@ internal static class EditScopeGuard
             return (TableGuardReason.TrustedReadFailed, null);
         if (before[3] is not string[] oldFields || before[4] is not int oldCount || before[5] is not string[] oldData
             || !Valid(oldFields, oldCount, oldData)) return (TableGuardReason.TrustedReadFailed, null);
-        if (edit[2] is not string[] fields || edit[3] is not int count || edit[4] is not string[] data)
-            return (TableGuardReason.RowIdentityChanged, null);
+        if (edit[2] is not string[] fields || fields.Length == 0)
+            return (TableGuardReason.RowIdentityChanged, "FieldsKeysIncluded");
         foreach (var field in fields)
             if (!oldFields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.UnknownField, field);
-        if (!Valid(fields, count, data))
-            return (TableGuardReason.RowIdentityChanged, null);
+        if (edit[3] is not int count || count < 0)
+            return (TableGuardReason.RowIdentityChanged, "NumberRecords");
+        if (edit[4] is not string[] data || (long)count * fields.Length != data.Length)
+            return (TableGuardReason.RowIdentityChanged, "TableData");
+        var duplicate = fields.GroupBy(f => f, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        if (duplicate is not null) return (TableGuardReason.RowIdentityChanged, duplicate.Key);
+        var nullCell = Array.IndexOf(data, null);
+        if (nullCell >= 0)
+        {
+            var nameColumn = Array.IndexOf(fields, "Name");
+            var offset = nullCell / fields.Length * fields.Length;
+            return (TableGuardReason.RowIdentityChanged,
+                DescribeField(fields[nullCell % fields.Length], nameColumn < 0 ? null : data[offset + nameColumn]));
+        }
         var identity = oldFields.Where(f => !policy.Fields.Contains(f, StringComparer.Ordinal)).ToArray();
         foreach (var field in identity)
             if (!fields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.RowIdentityChanged, field);
         var addedCount = count - oldCount;
-        if (addedCount < 0 || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
-            return (TableGuardReason.RowIdentityChanged, null);
 
-        var remaining = new Dictionary<string[], int>(RowIdentityComparer.Instance);
+        var existing = new Dictionary<string[], (int Remaining, bool Matched)>(RowIdentityComparer.Instance);
         foreach (var (_, key) in Rows(oldFields, oldData, identity))
-            remaining[key] = remaining.GetValueOrDefault(key) + 1;
+            existing[key] = (existing.GetValueOrDefault(key).Remaining + 1, false);
 
-        List<int>? addedOffsets = addedCount is > 0 and <= MaxNewGridLines ? [] : null;
+        List<int>? addedOffsets = policy.RowPolicy == TableRowPolicy.AddOnly && addedCount is > 0 and <= MaxNewGridLines ? [] : null;
+        var unmatched = new List<string[]>();
         foreach (var (offset, key) in Rows(fields, data, identity))
         {
-            var copies = remaining.GetValueOrDefault(key);
+            var copies = existing.GetValueOrDefault(key).Remaining;
             if (copies == 0)
+            {
+                unmatched.Add(key);
                 addedOffsets?.Add(offset);
-            else if (copies == 1)
-                remaining.Remove(key);
+            }
             else
-                remaining[key] = copies - 1;
+                existing[key] = (copies - 1, true);
         }
 
-        if (remaining.Count != 0) return (TableGuardReason.RowIdentityChanged, null);
+        var missing = existing.FirstOrDefault(pair => pair.Value.Remaining != 0);
+        if (missing.Key is not null || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
+            return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, missing.Key, missing.Value.Matched, unmatched));
         if (addedCount > MaxNewGridLines) return (TableGuardReason.NewRowLimitExceeded, null);
         return addedOffsets is null ? null : CheckNewGridLines(oldFields, oldData, fields, data, addedOffsets);
     }
+
+    private static string DescribeIdentityChange(string[] fields, string[]? missing, bool matched, List<string[]> unmatched)
+    {
+        if (fields.Length == 0) return "NumberRecords";
+        var nameColumn = Array.IndexOf(fields, "Name");
+        var row = missing ?? unmatched[0];
+        var name = nameColumn < 0 ? null : row[nameColumn];
+        if (missing is not null && !matched)
+        {
+            // A partly matched identity indicates a missing copy. For other missing identities,
+            // compare the closest unmatched proposal with the same Name.
+            var proposed = unmatched.Where(key => nameColumn < 0 || key[nameColumn] == name)
+                .MinBy(key => key.Where((value, index) => value != missing[index]).Count());
+            if (proposed is not null)
+            {
+                for (var i = 0; i < fields.Length; i++)
+                    if (missing[i] != proposed[i]) return DescribeField(fields[i], name);
+            }
+        }
+
+        return DescribeField(nameColumn < 0 ? fields[0] : fields[nameColumn], name);
+    }
+
+    private static string DescribeField(string field, string? name) =>
+        string.IsNullOrEmpty(name) ? field : $"{field} (Name={name})";
 
     private static (TableGuardReason Reason, string? Field)? CheckNewGridLines(
         string[] oldFields, string[] oldData, string[] fields, string[] data, List<int> addedOffsets)

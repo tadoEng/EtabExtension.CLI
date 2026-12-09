@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 10 table keys, 53 editable fields, 1 add-only table and 9 existing-row-only tables | hand-reviewed; each key maps to one build family |
+| `table-policy.v23.json` | 10 table keys, 55 editable fields, 1 add-only table and 9 existing-row-only tables | hand-reviewed; each key maps to one build family |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -189,11 +189,16 @@ Refusals, all before attach:
   ETABS' interactive editing flow; it stages no supplied edit. Host validation reads are excluded from
   script receipts and read-back evidence.
   A table trip records `observed.tableGuard` and latches later ETABS calls except table cancel for cleanup.
-  Missing or renamed existing rows report `rowIdentityChanged`. New grid-line refusals report
+  Missing or renamed existing rows and changes to protected fields report `rowIdentityChanged`.
+  The `field` value identifies the offending field or malformed argument and includes `(Name=...)`
+  when the refusal identifies a named row. New grid-line refusals report
   `unknownGridSystem`, `duplicateGridLineId`, `newRowInvalid` with the offending field,
   or `newRowLimitExceeded`. Equal General endpoints report `newRowInvalid` with `X2`.
   Load-scope trips latch identically. Both are host failures even if caught
   by the script; refused setters contribute no write receipt or `familiesWritten` count.
+- **ASCE 7-16 wind pressure.** The editable wind fields include `UserCpw` and `UserCpl`.
+  ETABS can return both fields blank in the editing array with `UserCp=No`.
+  For diaphragm exposure, set `UserCp=Yes` to use the supplied coefficients.
 - **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
   UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows
   the original 54 fields to 45; NP-H3 adds seven ASCE7-16 inputs for 52 editable fields across 9 keys.
