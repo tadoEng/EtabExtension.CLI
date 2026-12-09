@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using EtabExtension.ScriptHost.Api;
 using EtabExtension.ScriptHost.Contract;
+using EtabExtension.ScriptHost.Etabs;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
@@ -72,6 +73,8 @@ public static class ScriptCompiler
     /// <summary>Compiles prelude + user code; never runs anything.</summary>
     public static CompiledScript Compile(string userCode, string etabsApiDll, int maxDiagnostics)
     {
+        // Roslyn loads submission dependencies during Compile; bind to the same API as the later attachment.
+        ComSession.LoadApi(etabsApiDll);
         var options = Options(etabsApiDll);
         var prelude = CSharpScript.Create(Prelude, options, typeof(HostGlobals));
         var script = prelude.ContinueWith<object>(userCode, options);
