@@ -24,7 +24,7 @@ public sealed class PolicyCountsTests
             DeniedEtabsTypes: 15,
             DeniedEtabsMembers: 12,
             DenyFamilies: 19,
-            TableGuardReasons: 5,
+            TableGuardReasons: 9,
             ApiFamilies: 26,
             EtabsInterfaces: 143,
             HostComMembers: 9,

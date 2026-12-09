@@ -1,6 +1,7 @@
 // Copyright (c) Thanh Tu. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Globalization;
 using EtabExtension.ScriptHost.Etabs;
 
 namespace EtabExtension.ScriptHost.Compile;
@@ -8,6 +9,8 @@ namespace EtabExtension.ScriptHost.Compile;
 /// <summary>Fresh host reads only. No baseline, type, schema or row identity comes from script claims.</summary>
 internal static class EditScopeGuard
 {
+    private const int MaxNewGridLines = 200;
+
     internal static void CheckLoads(string member, object model, object receiver, object?[] edit, RunGate run)
     {
         var spectrum = member == "cCaseResponseSpectrum.SetLoads";
@@ -51,28 +54,102 @@ internal static class EditScopeGuard
         var identity = oldFields.Where(f => !policy.Fields.Contains(f, StringComparer.Ordinal)).ToArray();
         foreach (var field in identity)
             if (!fields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.RowIdentityChanged, field);
-        var oldRows = Rows(oldFields, oldCount, oldData, identity);
-        var newRows = Rows(fields, count, data, identity);
-        if (oldRows.Count != newRows.Count || oldRows.Any(kv => !newRows.TryGetValue(kv.Key, out var n) || n != kv.Value))
+        var addedCount = count - oldCount;
+        if (addedCount < 0 || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
             return (TableGuardReason.RowIdentityChanged, null);
+
+        var remaining = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (_, key) in Rows(oldFields, oldData, identity))
+            remaining[key] = remaining.GetValueOrDefault(key) + 1;
+
+        List<int>? addedOffsets = addedCount is > 0 and <= MaxNewGridLines ? [] : null;
+        foreach (var (offset, key) in Rows(fields, data, identity))
+        {
+            var copies = remaining.GetValueOrDefault(key);
+            if (copies == 0)
+                addedOffsets?.Add(offset);
+            else if (copies == 1)
+                remaining.Remove(key);
+            else
+                remaining[key] = copies - 1;
+        }
+
+        if (remaining.Count != 0) return (TableGuardReason.RowIdentityChanged, null);
+        if (addedCount > MaxNewGridLines) return (TableGuardReason.NewRowLimitExceeded, null);
+        return addedOffsets is null ? null : CheckNewGridLines(oldFields, oldData, fields, data, addedOffsets);
+    }
+
+    private static (TableGuardReason Reason, string? Field)? CheckNewGridLines(
+        string[] oldFields, string[] oldData, string[] fields, string[] data, List<int> addedOffsets)
+    {
+        var nameColumn = Array.IndexOf(oldFields, "Name");
+        var idColumn = Array.IndexOf(oldFields, "ID");
+        if (nameColumn < 0) return (TableGuardReason.TrustedReadFailed, "Name");
+        if (idColumn < 0) return (TableGuardReason.TrustedReadFailed, "ID");
+
+        var systems = new HashSet<string>(StringComparer.Ordinal);
+        var usedIds = new HashSet<(string Name, string Id)>();
+        for (var offset = 0; offset < oldData.Length; offset += oldFields.Length)
+        {
+            var name = oldData[offset + nameColumn];
+            systems.Add(name);
+            usedIds.Add((name, oldData[offset + idColumn]));
+        }
+
+        foreach (var offset in addedOffsets)
+        {
+            string? Value(string field)
+            {
+                var column = Array.IndexOf(fields, field);
+                return column < 0 ? null : data[offset + column];
+            }
+
+            var name = Value("Name");
+            if (name is null || !systems.Contains(name)) return (TableGuardReason.UnknownGridSystem, "Name");
+            var lineType = Value("LineType");
+            if (lineType is not ("X (Cartesian)" or "Y (Cartesian)" or "General (Cartesian)"))
+                return (TableGuardReason.NewRowInvalid, "LineType");
+            var id = Value("ID");
+            if (string.IsNullOrEmpty(id)) return (TableGuardReason.NewRowInvalid, "ID");
+            if (!usedIds.Add((name, id))) return (TableGuardReason.DuplicateGridLineId, "ID");
+
+            var ordinate = Value("Ordinate");
+            if (lineType == "General (Cartesian)")
+            {
+                if (ordinate != "") return (TableGuardReason.NewRowInvalid, "Ordinate");
+                if (!TryFinite(Value("X1"), out var x1)) return (TableGuardReason.NewRowInvalid, "X1");
+                if (!TryFinite(Value("Y1"), out var y1)) return (TableGuardReason.NewRowInvalid, "Y1");
+                if (!TryFinite(Value("X2"), out var x2)) return (TableGuardReason.NewRowInvalid, "X2");
+                if (!TryFinite(Value("Y2"), out var y2)) return (TableGuardReason.NewRowInvalid, "Y2");
+                if (x1 == x2 && y1 == y2) return (TableGuardReason.NewRowInvalid, "X2");
+            }
+            else if (!TryFinite(ordinate, out _))
+                return (TableGuardReason.NewRowInvalid, "Ordinate");
+
+            if (Value("BubbleLoc") is not ("Start" or "End" or "Both" or "None"))
+                return (TableGuardReason.NewRowInvalid, "BubbleLoc");
+            if (Value("Visible") is not ("Yes" or "No")) return (TableGuardReason.NewRowInvalid, "Visible");
+        }
+
         return null;
     }
+
+    private static bool TryFinite(string? value, out double number) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number) && double.IsFinite(number);
 
     private static bool Valid(string[] fields, int count, string[] data) =>
         count >= 0 && fields.Length > 0 && fields.All(f => !string.IsNullOrEmpty(f))
         && fields.Distinct(StringComparer.Ordinal).Count() == fields.Length
         && (long)count * fields.Length == data.Length && data.All(v => v is not null);
 
-    private static Dictionary<string, int> Rows(string[] fields, int count, string[] data, string[] identity)
+    private static IEnumerable<(int Offset, string Key)> Rows(string[] fields, string[] data, string[] identity)
     {
         var columns = identity.Select(f => Array.IndexOf(fields, f)).ToArray();
-        var rows = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var row = 0; row < count; row++)
+        for (var offset = 0; offset < data.Length; offset += fields.Length)
         {
             // JSON preserves column boundaries, including embedded separators and empty strings.
-            var key = System.Text.Json.JsonSerializer.Serialize(columns.Select(c => data[row * fields.Length + c]).ToArray());
-            rows[key] = rows.GetValueOrDefault(key) + 1;
+            var key = System.Text.Json.JsonSerializer.Serialize(columns.Select(c => data[offset + c]).ToArray());
+            yield return (offset, key);
         }
-        return rows;
     }
 }

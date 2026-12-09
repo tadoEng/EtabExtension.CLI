@@ -52,12 +52,21 @@ public sealed class TablePolicy
             if (t.Fields.Count == 0) throw new InvalidDataException($"table policy: {t.TableKey} has no fields");
             if (t.Fields.Distinct(StringComparer.Ordinal).Count() != t.Fields.Count) throw new InvalidDataException($"table policy: {t.TableKey} repeats a field");
             if (SymbolPolicy.NeverWritable.Contains(t.Family)) throw new InvalidDataException($"table policy: {t.TableKey} maps to a never-writable family");
+            if (t.RowPolicy == TableRowPolicy.AddOnly && t.TableKey != "Grid Definitions - Grid Lines")
+                throw new InvalidDataException($"table policy: {t.TableKey} cannot admit new rows");
             if (!map.TryAdd(t.TableKey, t)) throw new InvalidDataException($"table policy: duplicate key {t.TableKey}");
         }
         return new TablePolicy(map.ToFrozenDictionary(StringComparer.Ordinal), doc.KeyCount, doc.FieldCount, Json.Sha256Hex(json));
     }
 }
 
-public sealed record TablePolicyRow(string TableKey, ApiFamily Family, IReadOnlyList<string> Fields);
+public enum TableRowPolicy
+{
+    ExistingRowsOnly,
+    AddOnly,
+}
+
+public sealed record TablePolicyRow(string TableKey, ApiFamily Family, IReadOnlyList<string> Fields,
+    TableRowPolicy RowPolicy = TableRowPolicy.ExistingRowsOnly);
 
 public sealed record TablePolicyFile(string Schema, string EtabsApi, int KeyCount, int FieldCount, IReadOnlyList<TablePolicyRow> Tables);

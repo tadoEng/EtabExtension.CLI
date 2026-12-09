@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 10 table keys, 53 editable fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
+| `table-policy.v23.json` | 10 table keys, 53 editable fields, 1 add-only table and 9 existing-row-only tables | hand-reviewed; each key maps to one build family |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -86,6 +86,14 @@ parameter occurs in these five signatures. Unreviewed neighbouring members remai
 
 Display reads do not consult the editable-table key map. Unlisted tables can be read with
 empty write intent; editing an unlisted table is still refused as `unknownKey`.
+
+`Grid Definitions - Grid Lines` uses `addOnly`. Existing rows keep their full identity multiset and may
+change only `Ordinate`, `BubbleLoc`, and `Visible`. A single edit may add up to 200 rows. Each new row
+must name a grid system present in the trusted pre-edit rows and use a nonempty ID unique within that
+system across existing and new rows. `X (Cartesian)` and `Y (Cartesian)` require a finite `Ordinate`.
+`General (Cartesian)` requires an empty `Ordinate` and finite `X1`, `Y1`, `X2`, `Y2` with distinct endpoints.
+New rows require `BubbleLoc` of `Start`, `End`, `Both`, or `None` and `Visible` of `Yes` or `No`.
+`Grid Definitions - General` remains outside the editable-table map.
 
 `Shell Uniform Load Sets` permits only load-value edits in `areaObject`. Its expected `LoadValue`
 field is pinned by a test pending the 9 Dec probe. Set names and load patterns remain row identity;
@@ -172,14 +180,18 @@ Refusals, all before attach:
   `EditScopeGuard` makes a fresh host `GetTableForEditingArray` read of that same key (empty GroupName).
   Failed reads, fields outside the trusted schema, duplicate columns and malformed row-major data refuse.
   Every trusted field outside that table's editable allowlist must be supplied as
-  part of the row identity. The identity tuples must match as a **multiset**, including multiplicity, so
-  additions, deletions, substitutions and duplicated rows refuse. Row and column reordering is allowed.
+  part of the row identity. Every edit must preserve each existing identity tuple and its multiplicity.
+  The `addOnly` grid-lines policy validates extra rows against the rules above. The other nine tables
+  require equality of the identity multisets. Row and column reordering is allowed.
   Allowed value fields may change. This check finishes **before SetTableForEditingArray stages anything**,
   hence before a later ApplyEditedTables; only the trusted read reaches ETABS first. The read may enter
   ETABS' interactive editing flow; it stages no supplied edit. Host validation reads are excluded from
   script receipts and read-back evidence.
-  A table trip records `observed.tableGuard` (including `rowIdentityChanged` or `trustedReadFailed`) and
-  latches later ETABS calls except table cancel for cleanup. Load-scope trips latch identically. Both are host failures even if caught
+  A table trip records `observed.tableGuard` and latches later ETABS calls except table cancel for cleanup.
+  Missing or renamed existing rows report `rowIdentityChanged`. New grid-line refusals report
+  `unknownGridSystem`, `duplicateGridLineId`, `newRowInvalid` with the offending field,
+  or `newRowLimitExceeded`. Equal General endpoints report `newRowInvalid` with `X2`.
+  Load-scope trips latch identically. Both are host failures even if caught
   by the script; refused setters contribute no write receipt or `familiesWritten` count.
 - **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
   UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows

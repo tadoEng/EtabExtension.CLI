@@ -53,6 +53,7 @@
     {
       "tableKey": "Grid Definitions - Grid Lines",
       "family": "grid",
+      "rowPolicy": "addOnly",
       "fields": [
         "Ordinate",
         "BubbleLoc",
