@@ -83,6 +83,17 @@ internal static class EditScopeGuard
                 existing[key] = copies - 1;
         }
 
+        var missing = existing.FirstOrDefault(pair => pair.Value != 0).Key;
+        if (missing is not null && policy.RowPolicy == TableRowPolicy.AddOnly)
+        {
+            // Unmatched proposed rows can be independent additions. Identify the missing trusted row directly.
+            var idColumn = Array.IndexOf(identity, "ID");
+            var field = idColumn >= 0 && nameColumn >= 0
+                ? $"ID (Name={missing[nameColumn]}, ID={missing[idColumn]})"
+                : DescribeIdentityChange(identity, nameColumn, missing, []);
+            return (TableGuardReason.RowIdentityChanged, field);
+        }
+
         if (nullRow is not null)
         {
             // Account for the other rows first so a null or changed Name can be traced to the trusted row.
@@ -92,7 +103,6 @@ internal static class EditScopeGuard
                 RowName(original ?? nullRow, nameColumn)));
         }
 
-        var missing = existing.FirstOrDefault(pair => pair.Value != 0).Key;
         if (missing is not null || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
             return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched));
         if (addedCount > MaxNewGridLines) return (TableGuardReason.NewRowLimitExceeded, null);

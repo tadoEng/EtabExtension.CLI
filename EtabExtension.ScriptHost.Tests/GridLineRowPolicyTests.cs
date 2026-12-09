@@ -34,19 +34,20 @@ public sealed class GridLineRowPolicyTests
 
     [Fact]
     public void refuse_removing_an_existing_grid_line() =>
-        Refused(Stage([ExistingX, Existing[2]]), TableGuardReason.RowIdentityChanged, "Name (Name=GRID)");
+        Refused(Stage([ExistingX, Existing[2]]), TableGuardReason.RowIdentityChanged, "ID (Name=GRID, ID=1)");
 
     [Fact]
     public void refuse_renaming_an_existing_id_even_when_the_edit_adds_rows() =>
         Refused(Stage([Change(ExistingX, "ID", "B"), ExistingY, Existing[2], General("D")]),
-            TableGuardReason.RowIdentityChanged, "ID (Name=GRID)");
+            TableGuardReason.RowIdentityChanged, "ID (Name=GRID, ID=A)");
 
     [Theory]
     [InlineData(0xFFFD, 0xD800)]
     [InlineData(0xD800, 0xFFFD)]
     public void refuse_replacing_a_grid_line_id_with_a_json_key_collision(int before, int after) =>
         Refused(Stage([Change(ExistingX, "ID", ((char)after).ToString()), General("D")],
-            before: [Change(ExistingX, "ID", ((char)before).ToString())]), TableGuardReason.RowIdentityChanged, "ID (Name=GRID)");
+            before: [Change(ExistingX, "ID", ((char)before).ToString())]),
+            TableGuardReason.RowIdentityChanged, $"ID (Name=GRID, ID={(char)before})");
 
     [Theory]
     [InlineData(0xFFFD, 0xD800)]
@@ -56,16 +57,23 @@ public sealed class GridLineRowPolicyTests
             before: [[((char)before).ToString(), "PATTERN", "1"]], fields: ["Name", "LoadPat", "LoadValue"],
             key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged, $"Name (Name={(char)before})");
 
-    [Fact]
-    public void refuse_losing_one_copy_of_an_existing_identity_when_adding_rows() =>
-        Refused(Stage([.. Existing, General("D"), General("E")],
-            before: [.. Existing, Change(ExistingX, "Ordinate", "9")]), TableGuardReason.RowIdentityChanged, "LineType (Name=GRID)");
+    // Mutation: remove one copy of GRID/A and add unrelated lines GRID/D and GRID/E.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void removing_one_copy_of_grid_a_while_adding_d_and_e_reports_grid_a(bool generalLines)
+    {
+        var newD = generalLines ? General("D") : Axis("D", "X (Cartesian)");
+        var newE = generalLines ? General("E") : Axis("E", "X (Cartesian)");
+        Refused(Stage([.. Existing, newD, newE], before: [.. Existing, Change(ExistingX, "Ordinate", "9")]),
+            TableGuardReason.RowIdentityChanged, "ID (Name=GRID, ID=A)");
+    }
 
     [Fact]
     public void changing_one_copy_of_a_duplicate_identity_reports_id_after_an_exact_match() =>
         Refused(Stage([ExistingY, ExistingX, Change(ExistingX, "ID", "B"), Existing[2]],
             before: [.. Existing, Change(ExistingX, "Ordinate", "9")], reverseColumns: true),
-            TableGuardReason.RowIdentityChanged, "ID (Name=GRID)");
+            TableGuardReason.RowIdentityChanged, "ID (Name=GRID, ID=A)");
 
     [Fact]
     public void refuse_reusing_an_existing_id_in_the_same_system_across_line_types() =>
