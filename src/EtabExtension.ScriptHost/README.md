@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 10 table keys, 55 editable fields, 1 add-only table and 9 existing-row-only tables | hand-reviewed; each key maps to one build family |
+| `table-policy.v23.json` | 11 table keys, 71 editable fields, 1 add-only table and 10 existing-row-only tables | hand-reviewed; each key maps to one build family |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -95,6 +95,13 @@ system across existing and new rows. `X (Cartesian)` and `Y (Cartesian)` require
 `General (Cartesian)` requires an empty `Ordinate` and finite `X1`, `Y1`, `X2`, `Y2` with distinct endpoints.
 New rows require `BubbleLoc` of `Start`, `End`, `Both`, or `None` and `Visible` of `Yes` or `No`.
 `Grid Definitions - General` remains outside the editable-table map.
+
+`Load Pattern Definitions - Auto Seismic - ASCE 7-16` uses `loadPattern` alongside `tables` in
+`writeFamilies`. Existing rows can change `EccRatio`, `TopStory`, `BotStory`, `PeriodType`,
+`CtAndX`, `UserT`, `Ss`, `S1`, `TL`, `SiteClass`, `Fa`, `Fv`, `R`, `Omega`, `Cd`, and `I`.
+The guard preserves the row count and the identity fields `Name`, `IsAuto`, all six direction
+flags, `OverStory`, `OverDiaph`, `OverEcc`, and the computed `SDS` and `SD1`.
+Use the table for `Seismic (Drift)` patterns to preserve their load pattern type.
 
 `Shell Uniform Load Sets` permits only load-value edits in `areaObject`. Its expected `LoadValue`
 field is pinned by a test pending the 9 Dec probe. Set names and load patterns remain row identity;
