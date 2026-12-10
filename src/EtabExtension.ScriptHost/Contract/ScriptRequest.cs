@@ -54,6 +54,7 @@ public sealed record RequestLimits
     public int OutputChars { get; init; } = 64_000;
     public int MaxDiagnostics { get; init; } = 50;
     public int MemoryMb { get; init; } = 2048;
+    public int MaxAnalysisRuns { get; init; } = 2;
     public int MaxReceipts { get; init; } = 200_000;
 }
 
@@ -132,6 +133,7 @@ public static class RequestValidator
         if (limits.OutputChars < 1) problems.Add("limits.outputChars must be positive");
         if (limits.MaxDiagnostics < 1) problems.Add("limits.maxDiagnostics must be positive");
         if (limits.MemoryMb < 1) problems.Add("limits.memoryMb must be positive");
+        if (limits.MaxAnalysisRuns is < 0 or > 2) problems.Add("limits.maxAnalysisRuns must be 0..2");
         if (limits.MaxReceipts < 1) problems.Add("limits.maxReceipts must be positive");
 
         var families = new HashSet<ApiFamily>();

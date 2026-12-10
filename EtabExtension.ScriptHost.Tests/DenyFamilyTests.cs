@@ -17,7 +17,11 @@ public sealed class DenyFamilyTests
         (DenyFamily.EtabsAnalysisRun, "SapModel.Analyze.CreateAnalysisModel();", []),
         (DenyFamily.EtabsUnits, "SapModel.SetPresentUnits_2(eForce.kip, eLength.ft, eTemperature.F);", []),
         (DenyFamily.EtabsExternalExecution, "string[] k = { \"Story Definitions\" }; SapModel.DatabaseTables.ShowTablesInExcel(ref k, 0);", ["tables"]),
-        (DenyFamily.EtabsUnclassified, "string g = \"\"; SapModel.FrameObj.GetGUID(\"F1\", ref g);", ["frameObject"]),
+        (DenyFamily.EtabsModelLock, "SapModel.SetModelIsLocked(false);", ["analysis"]),
+        (DenyFamily.EtabsOptions, "SapModel.SetProjectInfo(\"Title\", \"Changed\");", ["application"]),
+        (DenyFamily.EtabsSelection, "SapModel.SelectObj.ClearSelection();", ["select"]),
+        (DenyFamily.EtabsModelMutation, "SapModel.LoadCases.Delete(\"LC\");", ["loadCase"]),
+        (DenyFamily.EtabsTableEditing, "int v = 0; string csv = \"\"; SapModel.DatabaseTables.SetTableForEditingCSVString(\"T\", ref v, ref csv);", ["tables"]),
         (DenyFamily.FileSystem, "System.IO.File.Exists(\"x\");", []),
         (DenyFamily.Reflection, "var t = typeof(string);", []),
         (DenyFamily.LateBinding, "dynamic d = 1;", []),
@@ -49,8 +53,8 @@ public sealed class DenyFamilyTests
             Assert.False(run.Attached);
             examined++;
         }
-        Assert.Equal(18, examined);
-        Assert.Equal(Enum.GetValues<DenyFamily>().Where(f => f != DenyFamily.EtabsModelLock).Order(), Offenders.Select(o => o.Family).Distinct().Order());
+        Assert.Equal(22, examined);
+        Assert.Equal(Enum.GetValues<DenyFamily>().Where(f => f != DenyFamily.EtabsUnclassified).Order(), Offenders.Select(o => o.Family).Distinct().Order());
     }
 
     /// <summary>
@@ -122,29 +126,19 @@ public sealed class DenyFamilyTests
     /// Mutation it catches: default an absent row to modelData; default a missing return class to csiStatus.
     /// </summary>
     [Fact]
-    public void an_unreviewed_member_or_an_unknown_return_class_is_refused_before_attach()
+    public void missing_metadata_does_not_deny_known_reads_or_unknown_interface_writes()
     {
-        const string getNames = "int n = 0; string[] a = null; SapModel.FrameObj.GetNameList(ref n, ref a);";
-        var reviewed = new MemberPolicyRow("cFrameObj.GetNameList", ApiFamily.FrameObject, EffectClass.ModelData, MemberAccess.Read, ReturnClass.CsiStatus);
-        var cases = new (string Name, MemberPolicy Policy, string Code)[]
-        {
-            ("no row", MemberPolicy.Committed, "string g = \"\"; SapModel.FrameObj.GetGUID(\"F1\", ref g);"),
-            ("effect unclassified", WithFrameRow(reviewed with { Effect = EffectClass.Unclassified }), getNames),
-            ("no return class", WithFrameRow(reviewed with { Returns = null }), getNames),
-        };
         using var h = new Harness();
-        foreach (var (name, policy, code) in cases)
-        {
-            var run = h.CheckWith(policy, code, "frameObject");
-            Assert.False(run.Result!.Passed, $"{name}: {run.Describe()}");
-            Assert.True(run.DeniedFamilies.Contains(DenyFamily.EtabsUnclassified), $"{name}: {run.Describe()}");
-            Assert.False(run.Attached);
-        }
-        Assert.Equal(3, cases.Length);
-
-        var control = h.CheckWith(WithFrameRow(reviewed), getNames, "frameObject");
+        var policy = MemberPolicy.FromRows([]);
+        var control = h.CheckWith(policy, """string guid = ""; SapModel.FrameObj.GetGUID("F1", ref guid);""");
         Assert.True(control.Result!.Passed, control.Describe());
-        Assert.Contains(control.Result.Members, m => m.Member == "cFrameObj.GetNameList" && m.Callable && m.Returns == ReturnClass.CsiStatus);
+        Assert.Contains(control.Result.Members, m => m.Member == "cFrameObj.GetGUID" && m.Returns == ReturnClass.CsiStatus);
+
+        var refused = h.CheckWith(policy, """SapModel.Future.SetValue("F1", 3);""");
+        Assert.Contains(refused.Result!.Denied, item => item.Family == DenyFamily.ApiFamilyOutsideIntent);
+        var allowed = h.CheckWith(policy, """SapModel.Future.SetValue("F1", 3);""", "model");
+        Assert.True(allowed.Result!.Passed, allowed.Describe());
+        Assert.Contains(allowed.Result.Members, m => m.Member == "cFuture.SetValue" && m.Family == ApiFamily.Model && m.Access == MemberAccess.Write);
     }
 
     /// <summary>

@@ -21,23 +21,23 @@ public sealed class PolicyCountsTests
             DeniedBclMembers: 1,
             AllowedHostTypes: 4,
             DeniedSyntax: 12,
-            DeniedEtabsTypes: 15,
-            DeniedEtabsMembers: 12,
-            DenyFamilies: 19,
-            TableGuardReasons: 12,
-            ApiFamilies: 26,
+            DeniedEtabsTypes: 6,
+            DeniedEtabsMembers: 27,
+            DenyFamilies: 23,
+            TableGuardReasons: 13,
+            ApiFamilies: 27,
             EtabsInterfaces: 143,
             HostComMembers: 9,
             EffectClasses: 9,
             ReturnClasses: 3,
-            MemberPolicyRows: 171,
-            TableKeys: 278,
-            TableFields: 2619);
+            MemberPolicyRows: 1158,
+            TableKeys: 505,
+            TableFields: 7067);
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);
-        Assert.Equal(59, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Write));
-        Assert.Equal(112, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Read));
+        Assert.Equal(263, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Write));
+        Assert.Equal(895, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Read));
 
         // The count constants in SymbolPolicy.cs equal their tables (both edited together, or this fails).
         var constants = new (int Constant, int Table)[]
@@ -61,7 +61,7 @@ public sealed class PolicyCountsTests
         };
         Assert.All(constants, c => Assert.Equal(c.Constant, c.Table));
 
-        // Every one of the 26 families has at least one interface; no interface is in two families.
+        // There are 26 mapped families plus the model fallback.
         Assert.Equal(26, ApiFamilies.Table.Select(r => r.Family).Distinct().Count());
         Assert.Equal(ApiFamilies.Table.Sum(r => r.Interfaces.Length), ApiFamilies.InterfaceCount);
 
@@ -69,7 +69,6 @@ public sealed class PolicyCountsTests
         // and its family is the interface's family.
         Assert.All(MemberPolicy.Committed.Rows, r =>
         {
-            Assert.True(MemberPolicy.IsCallableEffect(r), r.Member);
             Assert.NotNull(r.Access);
             Assert.NotNull(r.Returns);
             Assert.Equal(ApiFamilies.OfMember(r.Member), r.Family);

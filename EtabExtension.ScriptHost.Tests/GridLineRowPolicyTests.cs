@@ -15,15 +15,15 @@ public sealed class GridLineRowPolicyTests
     private static readonly string[][] Existing = [ExistingX, ExistingY, Change(ExistingX, "Name", "SECOND")];
 
     [Fact]
-    public void only_the_reviewed_tables_admit_row_additions()
+    public void grid_additions_use_the_grid_system_inventory()
     {
         var tables = TablePolicy.Committed;
-        var addOnlyKeys = tables.Rows.Where(r => r.RowPolicy == TableRowPolicy.AddOnly)
+        var addOnlyKeys = tables.Rows.Where(r => r.TableClass is TableClass.GridLines or TableClass.UniformLoadSetAssignments)
             .Select(r => r.TableKey).Order(StringComparer.Ordinal);
         Assert.Equal(["Area Load Assignments - Uniform Load Sets", GridLines], addOnlyKeys);
         var grid = Assert.IsType<TablePolicyRow>(tables.Find(GridLines));
         Assert.Equal("cGridSys.GetNameList", grid.GridSystemSource);
-        Assert.Null(tables.Find("Grid Definitions - General"));
+        Assert.Equal(ApiFamily.Grid, tables.Find("Grid Definitions - General")!.Family);
     }
 
     [Fact]
@@ -171,23 +171,15 @@ public sealed class GridLineRowPolicyTests
     public void refuse_axis_lines_with_missing_or_nonfinite_ordinates(string lineType, string ordinate) =>
         Refused(Stage([.. Existing, Axis("2", lineType, ordinate)]), TableGuardReason.NewRowInvalid, "Ordinate (Name=GRID)");
 
-    [Theory]
-    [InlineData(200, true)]
-    [InlineData(201, false)]
-    public void cap_new_grid_lines_at_200_per_edit(int additions, bool accepted)
-    {
-        var run = Stage([.. Existing, .. Enumerable.Range(0, additions).Select(i => General($"G{i}"))]);
-        if (accepted)
-            Admitted(run);
-        else
-            Refused(run, TableGuardReason.NewRowLimitExceeded);
-    }
+    [Fact]
+    public void admits_more_than_two_hundred_distinct_grid_lines() =>
+        Admitted(Stage([.. Existing, .. Enumerable.Range(0, 201).Select(i => General($"G{i}"))]));
 
     [Fact]
-    public void refuse_adding_a_row_to_a_non_grid_table() =>
-        Refused(Stage([["SET", "PATTERN", "2", "guid"], ["SET", "NEW", "3", "new-guid"]],
+    public void add_a_load_set_row_with_an_etabs_assigned_guid() =>
+        Admitted(Stage([["SET", "PATTERN", "2", "guid"], ["SET", "NEW", "3", ""]],
             before: [["SET", "PATTERN", "1", "guid"]], fields: ["Name", "LoadPattern", "LoadValue", "GUID"],
-            key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged, "Name (Name=SET)");
+            key: "Shell Uniform Load Sets", family: "areaObject"));
 
     private static string[] General(string id) => ["GRID", "General (Cartesian)", id, "", "", "0", "0", "10", "0", "None", "No"];
 

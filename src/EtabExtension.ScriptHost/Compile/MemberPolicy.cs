@@ -4,14 +4,11 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using EtabExtension.ScriptHost.Contract;
+using Microsoft.CodeAnalysis;
 
 namespace EtabExtension.ScriptHost.Compile;
 
-/// <summary>
-/// One REVIEWED row per callable ETABSv1 member (CM1-L1, CM1-L4). The callable set IS the reviewed set:
-/// a member without a row, with an unreviewed effect, or without an
-/// access or return class is refused before attach. A status is never inferred from <c>Int32</c>.
-/// </summary>
+/// <summary>ETABS member metadata. Admission is decided by the deny rules.</summary>
 public sealed class MemberPolicy
 {
     public const string SchemaId = "scripthost.member-policy.v1";
@@ -34,13 +31,44 @@ public sealed class MemberPolicy
 
     public IEnumerable<MemberPolicyRow> Rows => rows.Values;
 
-    /// <summary>Model data and the exact reviewed analysis and viewport operations.</summary>
-    public static bool IsCallableEffect(MemberPolicyRow row) => ApiFamilies.IsViewRefresh(row.Member)
-        ? row is { Effect: EffectClass.ViewOnly, Family: ApiFamily.Application,
-            Access: MemberAccess.Write, Returns: ReturnClass.CsiStatus }
-        : row.Effect == EffectClass.ModelData
-            || row is { Member: "cAnalyze.RunAnalysis", Family: ApiFamily.Analysis,
-                Effect: EffectClass.Analysis, Access: MemberAccess.Write, Returns: ReturnClass.CsiStatus };
+    internal MemberPolicyRow Resolve(ISymbol member)
+    {
+        var derived = Describe(member);
+        return Find(derived.Member) is { Access: not null, Returns: not null } row
+            && row == derived ? row : derived;
+    }
+
+    internal static MemberPolicyRow Describe(ISymbol member)
+    {
+        var owner = member.ContainingType.Name;
+        var name = member.Name;
+        var key = owner + "." + name;
+        var family = ApiFamilies.OfMember(key);
+        var access = member is IPropertySymbol
+            || name.StartsWith("Get", StringComparison.Ordinal)
+            || name.StartsWith("Count", StringComparison.Ordinal)
+            || name is "IsSpringCoupled" or "TreeIsUpdateSuspended" or "VerifyPassed" or "VerifySections"
+            || owner is "cAnalysisResults" or "cAnalysisResultsSetup" or "cDesignForces" or "cDesignResults"
+            || owner == "cDatabaseTables" && (name.EndsWith("SelectedForDisplay", StringComparison.Ordinal)
+                || name == "SetOutputOptionsForDisplay")
+            ? MemberAccess.Read : MemberAccess.Write;
+        var returns = PolicyGenerator.ReturnKind(member) switch
+        {
+            "void" => ReturnClass.Void,
+            "int" when !name.StartsWith("Count", StringComparison.Ordinal) && !HasUndocumentedStatus(key) => ReturnClass.CsiStatus,
+            _ => ReturnClass.Data,
+        };
+        var effect = ApiFamilies.IsViewRefresh(key) ? EffectClass.ViewOnly
+            : key == "cAnalyze.RunAnalysis" ? EffectClass.Analysis : EffectClass.ModelData;
+        return new MemberPolicyRow(key, family, effect, access, returns);
+    }
+
+    // Cardex documents only Int32 for these existing calls. Keep their established data-return contract.
+    private static bool HasUndocumentedStatus(string key) => key is
+        "cAreaObj.GetDesignOrientation" or "cAreaObj.GetProperty" or "cAreaObj.SetGroupAssign"
+        or "cCaseResponseSpectrum.GetEccentricity" or "cCaseResponseSpectrum.GetLoads"
+        or "cCaseResponseSpectrum.SetEccentricity" or "cCaseResponseSpectrum.SetLoads"
+        or "cFrameObj.GetDesignOrientation" or "cPropMaterial.GetTypeOAPI";
 
     public MemberPolicyRow? Find(string member) => rows.TryGetValue(member, out var r) ? r : null;
 
@@ -70,8 +98,7 @@ public sealed class MemberPolicy
     }
 }
 
-/// <summary>A reviewed row. <see cref="Access"/> and <see cref="Returns"/> are nullable only so that an
-/// incomplete row can be represented and REFUSED (T24); the committed file has both on every row.</summary>
+/// <summary>Family, access, and return metadata for a member.</summary>
 public sealed record MemberPolicyRow(string Member, ApiFamily Family, EffectClass Effect, MemberAccess? Access, ReturnClass? Returns);
 
 public sealed record MemberPolicyFile(string Schema, string EtabsApi, int RowCount, IReadOnlyList<MemberPolicyRow> Rows);

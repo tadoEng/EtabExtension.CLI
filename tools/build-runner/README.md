@@ -24,7 +24,7 @@ COM connection. The model path and host location are engineer setup inputs, avai
 The state directory is fixed; environment overrides are ignored.
 
 Start also fixes a 600-second run budget, default script units (kip, ft, F), write families, host
-build ID, and SHA-256 pins for the executable, managed payload, both policy files and comparison
+build ID, and SHA-256 pins for the executable, managed payload, the member, deny and table policy files and comparison
 list. The policies beside this source tree must match the embedded policies reported by the
 published host's version command. A policy change requires a matching published host and a new session.
 The member policy with viewport refresh has SHA-256
@@ -86,28 +86,27 @@ An interrupted pending invocation also prevents reuse. Comparisons use an empty 
 array for both check and run. A check report containing a write member is refused before run,
 even if it says passed.
 
-Before completion, a write can return `REFUSED-NO-CHANGE` (exit 1) when ScriptHost attests to a
-pre-dispatch table or member guard refusal. The runner requires exactly one refusal and a complete,
-consistent trace with no apply, table edit, model-family write, or later exception, even if caught.
-The receipt must echo the request's `limits.maxReceipts` and the entered count must fit that cap.
-Read status counts cannot exceed entered reads. Any script writes must be successful
-`cSapModel.SetPresentUnits` calls, accounted for individually, with the original units restored.
-Both model paths must match the bound working copy. The runner also compares the bound .edb's
-SHA-256 before and after the run when the file exists. A changed file or an unreadable hash on a
-present file blocks the no-change verdict.
+Before completion, a write can return `REFUSED-NO-CHANGE` for an attested
+pre-dispatch guard refusal or `NO-CHANGE (thrown)` for a script exception
+before any model-family write. Both exit 1. The runner checks the complete
+trace and request cap, the bound model paths and content hash, and unit
+restoration. A qualifying guard run has one refusal with no later exception.
+A qualifying script-throw run has zero refusals. Both require zero apply
+calls, table edits and model-family write receipts. The only permitted
+entered writes in this proof are successful, accounted-for present-unit
+changes whose original units were restored.
 
-The verdict identifies the reason, field, row and script line when available and tells the agent
-to fix the script and retry. The runner logs the refusal and its session-wide count. The first
-three qualifying refusals keep earlier comparisons fresh and allow the next write. The fourth
-returns `FAILED refusal-limit` and latches the session, even if intervening writes succeeded.
-Use a matching ScriptHost build containing the guard attestation. Earlier receipts without the
-attestation follow the ordinary failure latch because their table guard can obscure other host failures.
+The first three qualifying runs share one session counter and preserve earlier
+comparisons. The fourth latches the session and returns `FAILED refusal-limit`.
+Failed and no-change verdicts report the exception type and first 500 message
+characters, plus the last script Log line. The fields show `null` when the
+run has no exception or has logged no lines.
 
 Every answer prints two lines: the verdict, then
 IDS session=<id|-> run=<id|-> digest=<sha256|->. A dash means the identifier is not available;
 early refusals have no run folder. Missing or empty -Script prints FAILED arguments and
 IDS session=- run=- digest=-, then exits 1. Receipts are bound to the printed run ID and code digest.
-The runner records runId, sequence, kind, name, gate outcome, counts and write members. Successful CSI
+The runner records the run ID, sequence, kind, name, outcome, counts, write members and write families. Successful CSI
 write members are identified through run return-code entries intersected with the check report.
 Data-returning write members are conservatively retained from the check report, since the result
 contract has no per-member execution trace for them. This can refuse the unlock exception but cannot
@@ -129,15 +128,12 @@ require the fields used by the comparison in `FieldsKeysIncluded`.
 
 ## Completion
 
-The pinned JSON file supplies 21 required names and flags the three comparisons that need analysis
-results. Complete checks the latest logged attempt for each name across the entire log. Unknown names, missing names, failures,
-zero examined items or any difference refuse completion. Non-results comparisons must follow the
-last model write. Results comparisons may precede one final successful unlock, provided its
-only observed model write member is `cSapModel.SetModelIsLocked` and the model was observed unlocked.
-They must follow every earlier model write. The log must have consecutive sequence numbers and match the
-session's persisted count. A test or latched session cannot print COMPLETE. A successful Complete
-saves the verified log sequence in the session. A logged comparison failure clears that sequence.
-Rerun the failed comparison successfully, then call `-Complete` to restore completion.
+The runner evaluates every log entry and requires the latest successful result
+for all 21 comparisons. The pinned comparison rules map model-write families
+to the comparisons they stale. A `model` write stales all comparisons, as do
+model-wide application writes. Analysis results require freshness after any
+model write, subject to the historical final-unlock exception. Viewport
+refreshes do not affect comparison freshness.
 
 After `COMPLETE`, run a `-Write` script containing `SapModel.View.RefreshView(0, false);` to show
 the finished model at the default zoom. The runner serializes this call with other ETABS work and

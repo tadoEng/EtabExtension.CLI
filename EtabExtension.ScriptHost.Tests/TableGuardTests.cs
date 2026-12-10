@@ -151,7 +151,7 @@ public sealed class TableGuardTests
         var negatives = new (string Name, string Code, string[] Families, TableGuardReason Reason, string? Field)[]
         {
             ("family outside intent", Edit(Grid, "\"Name\", \"Ordinate\""), ["tables"], TableGuardReason.FamilyOutsideIntent, null),
-            ("unknown key", Edit("No Such Table", "\"Name\""), ["tables", "grid"], TableGuardReason.UnknownKey, null),
+            ("unknown key", Edit("Program Control", "\"Name\""), ["tables", "grid"], TableGuardReason.DeniedKey, null),
             ("unknown field", Edit(Grid, "\"Name\", \"Bogus\""), ["tables", "grid"], TableGuardReason.UnknownField, "Bogus"),
         };
         foreach (var (name, code, families, reason, field) in negatives)
@@ -200,14 +200,14 @@ public sealed class TableGuardTests
             string[] names = { "L1" }; double[] h = { 12 }; bool[] m = { true }; string[] sim = { "" }; bool[] sp = { false }; double[] sph = { 0 }; int[] col = { 0 };
             SapModel.Story.SetStories_2(0, 1, ref names, ref h, ref m, ref sim, ref sp, ref sph, ref col);
             """;
-        var mixed = Instrumented.Run(storyThenTable + Edit("No Such Table", "\"Name\""), ["story", "tables"]);
+        var mixed = Instrumented.Run(storyThenTable + Edit("Program Control", "\"Name\""), ["story", "tables"]);
         var write = Assert.Single(mixed.Receipts!.Entries, e => e.Site.Member == "cStory.SetStories_2");
         Assert.Equal(ReceiptOutcome.Returned, write.Outcome);
         Assert.Equal(0, write.Code);
         Assert.Equal(1, mixed.Receipts.Calls.Write);
         Assert.Equal(mixed.Receipts.Calls.Entered, mixed.Receipts.Calls.Completed); // every receipt before the trip is kept and complete
         Assert.Contains(mixed.Receipts.ReturnCodes, l => l.Member == "cStory.SetStories_2" && l.Code == 0 && l.Count == 1);
-        Assert.Equal(TableGuardReason.UnknownKey, mixed.Receipts.TableGuard!.Reason);
+        Assert.Equal(TableGuardReason.DeniedKey, mixed.Receipts.TableGuard!.Reason);
         Assert.Contains("cStory.SetStories_2", mixed.Trace.Calls);
         cases++;
 
@@ -266,7 +266,7 @@ public sealed class TableGuardTests
     /// Mutation it catches: remove SetTableForEditingArray from TableMembers (its write would run as a plain call).
     /// </summary>
     [Fact]
-    public void every_table_write_member_has_a_run_time_guard()
+    public void table_apply_and_stage_use_the_guarded_surface()
     {
         Assert.Equal(CallRewriter.TableMembersCount, CallRewriter.TableMembers.Count);
         var writes = MemberPolicy.Committed.Rows.Where(r => r.Family == ApiFamily.Tables && r.Access == MemberAccess.Write).Select(r => r.Member).Order(StringComparer.Ordinal).ToList();
@@ -274,20 +274,29 @@ public sealed class TableGuardTests
         Assert.All(writes, w => Assert.True(CallRewriter.TableMembers.ContainsKey(w), w));
         Assert.Equal(CallSiteKind.TableEdit, CallRewriter.TableMembers["cDatabaseTables.SetTableForEditingArray"].Kind);
 
-        // and a script using a table write the rewriter has no guard for is refused before attach
-        var noGuard = MemberPolicy.FromRows(MemberPolicy.Committed.Rows.Append(
-            new MemberPolicyRow("cDatabaseTables.GetAvailableTables", ApiFamily.Tables, EffectClass.ModelData, MemberAccess.Write, ReturnClass.CsiStatus))
-            .Where((r, i) => !(r.Member == "cDatabaseTables.GetAvailableTables" && r.Access == MemberAccess.Read)));
-        var run = Instrumented.Run("int n = 0; string[] k = null, nm = null; int[] it = null; SapModel.DatabaseTables.GetAvailableTables(ref n, ref k, ref nm, ref it);", ["tables"], members: noGuard);
-        Assert.True(run.Instrumented!.Refused, run.Describe());
-        Assert.Contains(run.Instrumented.Refusals, r => r.Message.Contains("has no run-time guard", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void zero_status_does_not_hide_apply_errors(int fatal, int errors)
+    {
+        var run = Instrumented.Run(Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack), ["tables", "grid"], configure: trace =>
+        {
+            trace.ApplyFatalErrors = fatal;
+            trace.ApplyErrors = errors;
+        });
+        Assert.True(run.Receipts!.ScopeGuardFailed);
+        var edit = Assert.Single(run.Receipts.TableEdits);
+        Assert.False(edit.Applied);
+        Assert.False(edit.ReadBackObserved);
+    }
+
     // Mutation: guard display reads, or allow arbitrary table edits.
     [Fact]
-    public void five_unlisted_tables_allow_display_but_refuse_editing()
+    public void denied_tables_allow_display_but_refuse_editing()
     {
-        string[] keys = ["Point Object Connectivity", "Frame Section Property Definitions - Section Designer",
-            "Joint Assignments - Springs", "Group Assignments", "Story Definitions"];
+        string[] keys = ["Program Control", "Project Information", "Preferences - Tolerance", "Analysis Options - SAPFire Options", "Strip Object Connectivity"];
         var examined = 0;
         foreach (var key in keys)
         {
@@ -306,7 +315,7 @@ public sealed class TableGuardTests
 
             var edit = Instrumented.Run(Edit(key, "\"Name\""), AgentBuildPolicyRowsTests.AllWritableFamilies);
             Assert.False(edit.Instrumented!.Refused, edit.Describe());
-            Assert.Equal(TableGuardReason.UnknownKey, edit.Receipts!.TableGuard!.Reason);
+            Assert.Equal(TableGuardReason.DeniedKey, edit.Receipts!.TableGuard!.Reason);
             Assert.Equal(key, edit.Receipts.TableGuard.Key);
             Assert.Empty(edit.Receipts.TableEdits);
             Assert.DoesNotContain("cDatabaseTables.SetTableForEditingArray", edit.Trace.Calls);

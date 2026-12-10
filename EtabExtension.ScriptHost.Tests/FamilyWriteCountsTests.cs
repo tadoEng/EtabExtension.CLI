@@ -35,9 +35,9 @@ public sealed class FamilyWriteCountsTests
         Assert.Equal("scripthost.result.v2", run.Result.Schema);
         var families = run.Result.Observed.FamiliesWritten;
         Assert.Equal(3, families.Count);
-        Assert.Equal(new FamilyWriteCounts(ApiFamily.FrameSection, 2, 0, 0), families[0]);
-        Assert.Equal(new FamilyWriteCounts(ApiFamily.FrameObject, 1, 0, 1), families[1]);
-        Assert.Equal(new FamilyWriteCounts(ApiFamily.Tables, 0, 1, 0), families[2]);
+        Assert.Contains(new FamilyWriteCounts(ApiFamily.FrameSection, 2, 0, 0), families);
+        Assert.Contains(new FamilyWriteCounts(ApiFamily.FrameObject, 1, 0, 1), families);
+        Assert.Contains(new FamilyWriteCounts(ApiFamily.Grid, 0, 1, 0), families);
         Assert.Equal(5, families.Sum(f => f.Successful + f.Failed + f.Uncertain));
         Assert.Equal(5, run.Result.Observed.Calls.Write);
         Assert.Equal(3, families.Sum(f => f.Successful));

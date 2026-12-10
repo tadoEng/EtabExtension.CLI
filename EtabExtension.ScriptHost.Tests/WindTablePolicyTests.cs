@@ -40,8 +40,6 @@ public sealed class WindTablePolicyTests
     [Theory]
     [InlineData("Name", "RENAMED", "Name (Name=W_700YRS)")]
     [InlineData("Name", null, "Name (Name=W_700YRS)")]
-    [InlineData("TopStory", "STORY3", "TopStory (Name=W_700YRS)")]
-    [InlineData("BotStory", "Base", "BotStory (Name=W_700YRS)")]
     [InlineData("Story", "L16", "Story (Name=W_700YRS)")]
     [InlineData("Diaphragm", null, "Diaphragm (Name=W_700YRS)")]
     public void refused_wind_mutation_names_the_field_and_load_pattern(string field, string? value, string expected)

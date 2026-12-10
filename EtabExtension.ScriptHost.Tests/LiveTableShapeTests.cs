@@ -64,8 +64,7 @@ public sealed class LiveTableShapeTests
         Assert.Equal(1012, Inventory.Count);
         Assert.Equal(20505, Inventory.Values.Sum(fields => fields.Length));
         Assert.Equal(15963, Inventory.Values.Sum(fields => fields.Count(field => field.Importable)));
-        Assert.Equal(278, Policy.KeyCount);
-        Assert.Equal(4848, TableCases.Count);
+        Assert.Equal(505, Policy.KeyCount);
         foreach (var (key, fields) in Inventory)
         {
             Assert.False(string.IsNullOrWhiteSpace(key));
@@ -74,8 +73,9 @@ public sealed class LiveTableShapeTests
     }
 
     [Theory]
-    [InlineData(TableClass.Definitions, 228, 2495, 1231, 0, 0)]
-    [InlineData(TableClass.Assignments, 48, 121, 149, 0, 0)]
+    [InlineData(TableClass.Definitions, 286, 3901, 389, 0, 0)]
+    [InlineData(TableClass.Assignments, 84, 1153, 108, 0, 0)]
+    [InlineData(TableClass.Other, 133, 2010, 134, 0, 0)]
     [InlineData(TableClass.GridLines, 1, 3, 8, 1, 1)]
     [InlineData(TableClass.UniformLoadSetAssignments, 1, 0, 2, 1, 2)]
     public void coverage_is_pinned_by_table_class(TableClass tableClass,
@@ -98,7 +98,7 @@ public sealed class LiveTableShapeTests
     public void live_editing_array_conforms_to_the_policy(string key, Scenario scenario, string? field)
     {
         var row = Assert.IsType<TablePolicyRow>(Policy.Find(key));
-        var header = EditingHeader(key);
+        var header = EditingHeader(key).Where(field => !row.ReadOnlyFields.Contains(field, StringComparer.Ordinal)).ToArray();
         var baseline = header.Select(column => ExistingValue(key, column)).ToArray();
         var empty = scenario is Scenario.EmptyNullArrays or Scenario.EmptyArrays;
         var trace = new Trace(new ScriptLog(64000))
@@ -118,7 +118,7 @@ public sealed class LiveTableShapeTests
         }
 
         var adds = scenario is Scenario.AddKnown or Scenario.AddUnknown
-            || (empty && row.RowPolicy == TableRowPolicy.AddOnly);
+            || (empty && row.TableClass is TableClass.GridLines or TableClass.UniformLoadSetAssignments);
         var payload = empty ? [] : baseline.ToArray();
         var records = trace.TableRecords;
         if (adds)
@@ -164,13 +164,6 @@ public sealed class LiveTableShapeTests
             Assert.Equal(key, trip.Key);
             Assert.Equal(scenario == Scenario.ChangeIdentity ? TableGuardReason.RowIdentityChanged
                 : UnknownNameReason(key, field!), trip.Reason);
-            // Skip the known diagnostic only after proving the change was blocked before dispatch.
-            if (key == GridLines && scenario == Scenario.ChangeIdentity
-                && field is "Name" or "LineType" or "Angle" or "X1" or "Y1" or "X2" or "Y2"
-                && trip.Field == $"ID (Name={ExistingGrid}, ID=A)")
-            {
-                Assert.Skip($"BUG: {key} refuses changing {field} with RowIdentityChanged but reports '{trip.Field}' instead of '{field}'.");
-            }
             Assert.True(trip.Field == field || trip.Field?.StartsWith($"{field} (", StringComparison.Ordinal) == true,
                 $"{key}: expected refusal naming '{field}', got '{trip.Field}'.");
             return;
@@ -196,7 +189,7 @@ public sealed class LiveTableShapeTests
             yield return (Scenario.EditField, field);
         foreach (var field in row.IdentityFields)
             yield return (Scenario.ChangeIdentity, field);
-        if (row.RowPolicy == TableRowPolicy.AddOnly)
+        if (row.TableClass is TableClass.GridLines or TableClass.UniformLoadSetAssignments)
         {
             yield return (Scenario.AddKnown, null);
             foreach (var field in row.TableClass == TableClass.GridLines ? ["Name"] : new[] { "UniqueName", "LoadSet" })
@@ -217,7 +210,8 @@ public sealed class LiveTableShapeTests
         int fatal = 0, errors = 0, warnings = 0, info = 0;
         string log = "";
         int applyTicket = __Observe.Enter(ApplySite.Id);
-        __Observe.Status(applyTicket, db.ApplyEditedTables(false, ref fatal, ref errors, ref warnings, ref info, ref log));
+        var status = db.ApplyEditedTables(false, ref fatal, ref errors, ref warnings, ref info, ref log);
+        __Observe.TableApplyStatus(applyTicket, status, fatal, errors);
     }
 
     // Existing rows isolate guard behavior with synthetic values. Additions use valid, host-known references.

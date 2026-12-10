@@ -5,11 +5,13 @@ $script:RunnerRoot = $PSScriptRoot
 $script:ComparisonPath = Join-Path $PSScriptRoot 'required-comparisons.v1.json'
 $script:PolicyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../src/EtabExtension.ScriptHost/Policy'))
 $script:HomePath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'EtabExtension/build-sessions'
-$script:FixedFamilies = @('story','grid','material','frameSection','areaProperty','pointObject','frameObject','areaObject','label','diaphragm','group','loadPattern','loadCase','function','combo','tables','options','analysis','application')
+$script:FixedFamilies = @('story','grid','material','frameSection','areaProperty','pointObject','frameObject','areaObject','label','diaphragm','group','loadPattern','loadCase','function','combo','tables','edit','options','analysis','application','model')
 $script:ViewRefreshMembers = @('cView.RefreshView','cView.RefreshWindow')
 $script:RefusalVerdict = 'REFUSED-NO-CHANGE'
+$script:ThrownVerdict = 'NO-CHANGE (thrown)'
+$script:NoChangeVerdicts = @($script:RefusalVerdict,$script:ThrownVerdict)
 $script:RefusalLimit = 3
-$script:RuntimeGuardMembers = @('cDatabaseTables.SetTableForEditingArray','cDatabaseTables.ApplyEditedTables','cCaseStaticLinear.SetLoads','cCaseResponseSpectrum.SetLoads')
+$script:AnalysisRunLimit = 2
 
 function Assert-Build($Condition, [string]$Predicate) {
     if (-not $Condition) { throw $Predicate }
@@ -71,6 +73,7 @@ function Get-BuildPins([string]$HostPath) {
     $pins = @{
         scriptHost = Get-BuildHash $HostPath
         memberPolicy = Get-BuildHash (Join-Path $script:PolicyRoot 'member-policy.v23.json')
+        deniedMembers = Get-BuildHash (Join-Path $script:PolicyRoot 'denied-members.v23.json')
         tablePolicy = Get-BuildHash (Join-Path $script:PolicyRoot 'table-policy.v23.json')
         comparisons = Get-BuildHash $script:ComparisonPath
     }
@@ -81,7 +84,7 @@ function Get-BuildPins([string]$HostPath) {
 }
 function Assert-BuildPins($Session) {
     $now = Get-BuildPins $Session.hostPath
-    foreach ($key in @('scriptHost','memberPolicy','tablePolicy','comparisons','payload')) {
+    foreach ($key in @('scriptHost','memberPolicy','deniedMembers','tablePolicy','comparisons','payload')) {
         Assert-Build ($now[$key] -ceq $Session.pins[$key]) "pin-$key"
     }
 }
@@ -90,6 +93,7 @@ function Get-BuildRequired {
     Assert-Build ($items.Count -eq 21) 'comparison-list'
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($item in $items) {
+        Assert-Build ($item.families -is [array] -and @($item.families | Where-Object { $_ -cnotin $script:FixedFamilies }).Count -eq 0) 'comparison-families'
         Assert-Build ($item.name -is [string] -and $item.name -cmatch '^C-[A-Z-]+$' -and $item.results -is [bool] -and $seen.Add($item.name)) 'comparison-list'
     }
     Assert-Build (@($items | Where-Object results).Count -eq 3) 'comparison-list'
@@ -120,7 +124,7 @@ function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock =
     $hostFull = (Resolve-Path -LiteralPath $HostPath).Path
     $pins = Get-BuildPins $hostFull
     $version = Invoke-BuildHost $hostFull 'version' '' ''
-    Assert-Build ($version.contract -ceq 'scripthost.v2' -and $version.memberPolicySha256 -ceq $pins.memberPolicy -and $version.tablePolicySha256 -ceq $pins.tablePolicy) 'host-policy'
+    Assert-Build ($version.contract -ceq 'scripthost.v2' -and $version.memberPolicySha256 -ceq $pins.memberPolicy -and $version.tablePolicySha256 -ceq $pins.tablePolicy -and $version.deniedManifestSha256 -ceq $pins.deniedMembers) 'host-policy'
     $null = Get-BuildRequired
     $target = $etabs[0]
     Assert-Build ($target.pid -gt 0 -and $target.startTimeUtcTicks -gt 0 -and [IO.Path]::IsPathFullyQualified($target.exePath)) 'target-identity'
@@ -201,8 +205,12 @@ function Assert-BuildReceiptShape($Result, $Session, [bool]$IsRefusal = $false) 
         timing=@{compileMs='int';attachMs='int';runMs='int';totalMs='int'}
         limits=@{wallClockSec='int';outputChars='int';maxDiagnostics='int';memoryMb='int';maxReceipts='int'}
     }
+    if ($Result.Contains('lastLogLine')) { $spec.lastLogLine='text' }
+    if ($Result['limits'] -is [System.Collections.IDictionary] -and $Result.limits.Contains('maxAnalysisRuns')) {
+        $spec.limits.maxAnalysisRuns='int'
+    }
     if ($IsRefusal) {
-        $spec.observed.guardRefusal=@{member='text';reason='text';field='nullableText';row='nullableText';line='int';sequence='int'}
+        if ($Result.observed.Contains('guardRefusal')) { $spec.observed.guardRefusal=@{member='text';reason='text';field='nullableText';row='nullableText';line='int';sequence='int'} }
         if ($null -ne $Result.observed['tableGuard']) {
             $spec.observed.tableGuard=@{key='text';reason='text';field='nullableText';line='int';sequence='int'}
         }
@@ -212,6 +220,12 @@ function Assert-BuildReceiptShape($Result, $Session, [bool]$IsRefusal = $false) 
     }
     Assert-BuildShape $Result $spec
     Assert-Build ($Result.attached -and -not $Result.timedOut -and -not $Result.stdoutTruncated -and $null -eq $Result.observed.dialog -and $Result.hostBuildId -ceq $Session.hostBuildId) 'receipt-shape'
+}
+function Assert-BuildAnalysisLimit($Result, $Context) {
+    if ($Context.Contains('maxAnalysisRuns')) {
+        $limit=Get-BuildField $Result 'limits.maxAnalysisRuns'
+        Assert-Build ((Test-BuildInteger $limit) -and $limit -eq $Context.maxAnalysisRuns) 'receipt-analysis-run-cap'
+    }
 }
 function Assert-BuildGate($Result, $Session, $Context, [bool]$IsCompare) {
     Assert-Build ($Context.fresh -is [bool] -and $Context.fresh) 'receipt-fresh'
@@ -250,44 +264,60 @@ function Assert-BuildGate($Result, $Session, $Context, [bool]$IsCompare) {
     }
     foreach ($path in @('modelFileBefore','modelFileAfter')) { Assert-Build (Test-BuildModelPath (Get-BuildField $Result "observed.$path") $Session.modelPath) "model-$path" }
     Assert-BuildReceiptShape $Result $Session
+    Assert-BuildAnalysisLimit $Result $Context
     Assert-BuildPins $Session
 }
 # A guard trip alone can mask a second host failure in uncertainReason. Require the host's
 # independent attestation, then account for every entered write before releasing the session latch.
-function Get-BuildNoChangeRefusal($Result, $Session, $Context, $Check, $ModelHashBefore) {
+function Get-BuildNoChangeRefusal($Result, $Session, $Context, $Check, $ModelHashBefore, [bool]$ScriptThrew) {
     try {
         Assert-BuildReceiptShape $Result $Session $true
+        Assert-BuildAnalysisLimit $Result $Context
         Assert-Build ($Context.fresh -and $Result.schema -ceq $Session.schema -and $Result.runId -ceq $Context.runId -and
-            $Result.scriptDigest -ceq $Context.digest -and $Result.class -ceq 'uncertain' -and
-            $Result.uncertainReason -ceq 'hostFailure' -and $Result.denied.Count -eq 0) 'refusal-binding'
+            $Result.scriptDigest -ceq $Context.digest -and $Result.denied.Count -eq 0) 'refusal-binding'
+        if ($ScriptThrew) {
+            Assert-Build ($Result.class -cin @('readOnly','mutated') -and $null -eq $Result.uncertainReason -and
+                $null -ne $Result.thrown -and $null -eq $Result.observed.tableGuard -and
+                -not $Result.observed.Contains('guardRefusal')) 'thrown-binding'
+        } else {
+            Assert-Build ($Result.class -ceq 'uncertain' -and $Result.uncertainReason -ceq 'hostFailure') 'refusal-binding'
+            Assert-Build ($null -eq $Result.thrown -or $Result.thrown.type -ceq 'EtabExtension.ScriptHost.Api.EtabsCallRefusedException') 'refusal-thrown'
+        }
         Assert-Build ($Result.limits.maxReceipts -eq $Context.maxReceipts) 'refusal-receipt-cap'
-        Assert-Build ($null -eq $Result.thrown -or $Result.thrown.type -ceq 'EtabExtension.ScriptHost.Api.EtabsCallRefusedException') 'refusal-thrown'
         $observed=$Result.observed
-        $guard=$observed.guardRefusal
+        $guard=$observed['guardRefusal']
         $calls=$observed.calls
+        $refusedCount=if ($ScriptThrew) { 0 } else { 1 }
         Assert-Build ($observed.trace.complete -and -not $observed.trace.truncated -and
             $observed.trace.receipts -eq $calls.entered -and $calls.completed -eq $calls.entered -and
             $calls.entered -le $Context.maxReceipts -and
-            $calls.read -eq ($calls.entered - $calls.write) -and $calls.refused -eq 1) 'refusal-trace'
+            $calls.read -eq ($calls.entered - $calls.write) -and $calls.refused -eq $refusedCount) 'refusal-trace'
         foreach ($name in @('nonZeroStatus','threw','incomplete')) { Assert-BuildZero $calls $name "refusal-calls-$name" }
-        Assert-Build ($guard.line -gt 0 -and $guard.sequence -gt 0 -and $guard.sequence -le ($calls.entered + 1) -and
-            -not [string]::IsNullOrWhiteSpace($guard.reason)) 'refusal-guard'
-        $writeMembers=@($Check.members | Where-Object access -CEQ 'write')
-        Assert-Build ($guard.member -cin $writeMembers.member) 'refusal-member'
-        $detail=@{member=$guard.member;reason=$guard.reason;field=$guard.field;row=$guard.row;line=$guard.line;key=$null}
-        if ($null -ne $observed.tableGuard) {
-            $trip=$observed.tableGuard
-            Assert-Build ($guard.member -ceq 'cDatabaseTables.SetTableForEditingArray' -and $guard.reason -ceq 'tableGuard' -and
-                $guard.sequence -eq ($calls.entered + 1) -and $guard.sequence -eq $trip.sequence -and $guard.line -eq $trip.line -and
-                -not [string]::IsNullOrWhiteSpace($trip.reason)) 'refusal-table-guard'
-            $detail.reason=$trip.reason; $detail.field=$trip.field; $detail.key=$trip.key
-            if ($trip.field -cmatch '^(.+?) \((.+)\)$') {
-                $detail.field=$Matches[1]; $detail.row=$Matches[2]
+        $detail=@{reason='thrown';field=$null;row=$null;line=$null}
+        if (-not $ScriptThrew) {
+            Assert-Build ($guard.line -gt 0 -and $guard.sequence -gt 0 -and $guard.sequence -le ($calls.entered + 1) -and
+                -not [string]::IsNullOrWhiteSpace($guard.reason)) 'refusal-guard'
+            $writeMembers=@($Check.members | Where-Object access -CEQ 'write')
+            $checkedMembers=if ($guard.reason -ceq 'designReadRequiresAnalysis') {
+                @($Check.members | Where-Object { $_.access -ceq 'read' -and $_.family -ceq 'design' })
+            } else { $writeMembers }
+            Assert-Build ($guard.member -cin $checkedMembers.member) 'refusal-member'
+            $detail=@{member=$guard.member;reason=$guard.reason;field=$guard.field;row=$guard.row;line=$guard.line;key=$null}
+            if ($null -ne $observed.tableGuard) {
+                $trip=$observed.tableGuard
+                Assert-Build ($guard.member -ceq 'cDatabaseTables.SetTableForEditingArray' -and $guard.reason -ceq 'tableGuard' -and
+                    $guard.sequence -eq ($calls.entered + 1) -and $guard.sequence -eq $trip.sequence -and $guard.line -eq $trip.line -and
+                    -not [string]::IsNullOrWhiteSpace($trip.reason)) 'refusal-table-guard'
+                $detail.reason=$trip.reason; $detail.field=$trip.field; $detail.key=$trip.key
+                if ($trip.field -cmatch '^(.+?) \((.+)\)$') {
+                    $detail.field=$Matches[1]; $detail.row=$Matches[2]
+                }
+            } else {
+                $targeted=$guard.reason -cin @('namedTargetsRequired','guidReadOnly','analysisRunLimit','designReadRequiresAnalysis')
+                Assert-Build (($targeted -and
+                    $guard.sequence -eq ($calls.entered + 1)) -or
+                    ($guard.member -ceq 'cDatabaseTables.ApplyEditedTables' -and $guard.reason -ceq 'applyWithoutCheckedStages')) 'refusal-member-guard'
             }
-        } else {
-            Assert-Build (($guard.member -cin @('cCaseStaticLinear.SetLoads','cCaseResponseSpectrum.SetLoads') -and
-                $guard.sequence -eq ($calls.entered + 1)) -or
-                ($guard.member -ceq 'cDatabaseTables.ApplyEditedTables' -and $guard.reason -ceq 'applyWithoutCheckedStages')) 'refusal-member-guard'
         }
         Assert-Build ($observed.tableEdits.Count -eq 0) 'refusal-table-edits'
         $familyWrites=0
@@ -328,7 +358,7 @@ function Get-BuildNoChangeRefusal($Result, $Session, $Context, $Check, $ModelHas
         foreach ($path in @('modelFileBefore','modelFileAfter')) {
             Assert-Build (Test-BuildModelPath $observed[$path] $Session.modelPath) "model-$path"
         }
-        Assert-Build ($null -ne $observed.modelIsLocked -and $ModelHashBefore.checked -and
+        Assert-Build ($null -ne $observed.modelIsLocked -and $ModelHashBefore.checked -and $null -ne $ModelHashBefore.hash -and
             $ModelHashBefore.hash -ceq (Get-BuildModelHash $Session.modelPath)) 'refusal-model-file'
         Assert-BuildPins $Session
         return $detail
@@ -357,12 +387,13 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
     Assert-Build ($Session.testSession -is [bool] -and -not $Session.testSession) 'test-session'
     Assert-BuildPins $Session
     $lastWrite=0; $lastOtherWrite=0; $trailingUnlocks=0; $refusalCount=0
+    $lastByFamily=@{}
     for ($i=0; $i -lt $Rows.Count; $i++) {
         $row=$Rows[$i]
         Assert-Build ($row.sequence -eq ($i+1) -and $row.kind -cin @('write','compare')) 'log-sequence'
         if ($row.kind -ceq 'compare') { Assert-Build ($row.name -cin $Required.name) "unknown-comparison:$($row.name)" }
         else {
-            if ($row.gate -ceq $script:RefusalVerdict) {
+            if ($row.gate -cin $script:NoChangeVerdicts) {
                 $refusalCount++
                 Assert-Build ($refusalCount -le $script:RefusalLimit -and
                     (Test-BuildInteger $row['refusalCount']) -and $row.refusalCount -eq $refusalCount) 'log-refusal-count'
@@ -375,6 +406,12 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
                 if ($modelMembers.Count -eq 0) { continue }
             }
             $lastWrite=$row.sequence
+            $families=$row['writeFamilies']
+            if ($families -isnot [array] -or $families.Count -eq 0) { $families=@('model') }
+            foreach ($family in $families) {
+                Assert-Build ($family -cin $script:FixedFamilies) 'log-write-family'
+                $lastByFamily[$family]=$row.sequence
+            }
             # View refreshes do not affect the results exception for one final model unlock.
             $unlockOnly = $row.Contains('unlocked') -and $row.unlocked -is [bool] -and $row.unlocked -and $modelMembers.Count -eq 1 -and $modelMembers[0] -ceq 'cSapModel.SetModelIsLocked'
             if ($unlockOnly) { $trailingUnlocks++ }
@@ -387,10 +424,36 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
         $latest = $attempts[-1]
         Assert-Build ($latest.gate -ceq 'OK' -and (Test-BuildInteger $latest.examined) -and $latest.examined -gt 0 -and (Test-BuildInteger $latest.different) -and $latest.different -eq 0) "comparison-failed:$($item.name)"
         $boundary = $lastWrite
-        if ($item.results -and $trailingUnlocks -eq 1) { $boundary=$lastOtherWrite }
+        if ($item.results) {
+            if ($trailingUnlocks -eq 1) { $boundary=$lastOtherWrite }
+        } else {
+            $boundary=[int]$lastByFamily['model']
+            foreach ($family in @($item.families)+@('application','tables')) {
+                $boundary=[Math]::Max($boundary,[int]$lastByFamily[$family])
+            }
+        }
         Assert-Build ($latest.sequence -gt $boundary) "comparison-stale:$($item.name)"
     }
     return 'COMPLETE'
+}
+function Format-BuildFailureDetails($Result) {
+    $exception=$null; $lastLog=$null
+    if ($Result -is [System.Collections.IDictionary]) {
+        if ($Result['thrown'] -is [System.Collections.IDictionary]) {
+            $type=[string]$Result.thrown['type']; $message=[string]$Result.thrown['message']
+            if ($message.Length -gt 500) { $message=$message.Substring(0,500) }
+            $exception=@{type=$type;message=$message}
+        }
+        if ($Result['lastLogLine'] -is [string]) { $lastLog=$Result['lastLogLine'] }
+        elseif ($Result['stdout'] -is [string] -and $Result.stdout.Length -gt 0) {
+            $logText=$Result.stdout -replace '\r?\n$',''
+            $lastLog=($logText -split '\r?\n')[-1]
+        }
+    }
+    if ($null -eq $exception -and $null -eq $lastLog) { return '' }
+    $exceptionJson=ConvertTo-Json -InputObject $exception -Compress -EscapeHandling EscapeNonAscii
+    $lastLogJson=ConvertTo-Json -InputObject $lastLog -Compress -EscapeHandling EscapeNonAscii
+    return " exception=$exceptionJson lastLog=$lastLogJson"
 }
 function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
@@ -402,6 +465,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     $gate='FAILED host'; $counts=@{examined=$null;different=$null}; $members=@(); $unlocked=$false
     $refusal=$null; $refusalCount=0; $refusalText=$null
     $canReleaseRefusal=-not $compareRun -and -not $completed
+    $scriptThrew=$false; $runReceipt=$null; $families=@(); $analysisRuns=0
     $modelHashBefore=@{checked=$false;hash=$null}
     try {
         Assert-BuildPins $Session
@@ -420,12 +484,15 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         foreach ($verb in $verbs) {
             if ($verb -ceq 'run') {
                 # Compilation and its pins have passed; only now can a write be armed.
-                if ($canReleaseRefusal -and @($check.members | Where-Object { $_.member -cin $script:RuntimeGuardMembers }).Count -gt 0) {
+                if ($canReleaseRefusal) {
                     try {
                         $modelHashBefore.hash=Get-BuildModelHash $Session.modelPath
                         $modelHashBefore.checked=$true
                     } catch { } # A failed fingerprint check only prevents the no-change verdict.
                 }
+                $alreadyRun=0
+                foreach ($row in $rows) { $alreadyRun += [int]$row['analysisRuns'] }
+                $request.limits.maxAnalysisRuns=[Math]::Max(0,$script:AnalysisRunLimit-$alreadyRun)
                 $runEntered=$true
                 $Session.pending=$true
                 if (-not $compareRun) { $Session.latched=$true }
@@ -437,6 +504,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
             $requestPath=Join-Path $folder "$verb.request.json"
             Save-BuildJson $requestPath $request
             $context=@{fresh=$fresh;runId=$runId;digest=$digest;maxReceipts=$request.limits.maxReceipts}
+        if ($verb -ceq 'run') { $context.maxAnalysisRuns=$request.limits.maxAnalysisRuns }
             $exitCode=Invoke-BuildHost $Session.hostPath $verb $requestPath (Join-Path $folder $verb)
             Assert-Build ($exitCode -eq 0) "host-$verb-exit"
             Assert-Build (Test-Path -LiteralPath $request.resultPath -PathType Leaf) 'receipt-missing'
@@ -459,12 +527,14 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                 if ($compareRun) { Assert-Build (@($result.members | Where-Object { $_.access -ceq 'write' }).Count -eq 0) 'compare-write-before-attach' }
                 Assert-BuildPins $Session
             } else {
+                $runReceipt=$result
                 if ($canReleaseRefusal -and $result -is [System.Collections.IDictionary] -and
-                    $result['observed'] -is [System.Collections.IDictionary] -and $result.observed.Contains('guardRefusal')) {
-                    $refusal=Get-BuildNoChangeRefusal $result $Session $context $check $modelHashBefore
+                    $result['observed'] -is [System.Collections.IDictionary] -and ($result.observed.Contains('guardRefusal') -or $null -ne $result['thrown'])) {
+                    $scriptThrew=-not $result.observed.Contains('guardRefusal')
+                    $refusal=Get-BuildNoChangeRefusal $result $Session $context $check $modelHashBefore $scriptThrew
                     if ($null -ne $refusal) {
-                        $refusalCount=1+@($rows | Where-Object gate -CEQ $script:RefusalVerdict).Count
-                        $refusalText=Format-BuildRefusal $refusal $refusalCount
+                        $refusalCount=1+@($rows | Where-Object { $_.gate -cin $script:NoChangeVerdicts }).Count
+                        $refusalText=if ($scriptThrew) { "count=$refusalCount" } else { Format-BuildRefusal $refusal $refusalCount }
                         break
                     }
                 }
@@ -475,6 +545,21 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                 $members=@($result.observed.returnCodes | Where-Object { $_.member -cin $writeNames } | ForEach-Object member)
                 $dataWrites=@($check.members | Where-Object { $_.access -ceq 'write' -and $_.returns -cne 'csiStatus' } | ForEach-Object member)
                 $members=@(@($members)+@($dataWrites) | Sort-Object -Unique)
+                $families=@($result.observed.familiesWritten | Where-Object { $_.successful -gt 0 } | ForEach-Object family)
+                if ($result.observed.tableEdits.Count -gt 0) {
+                    $policy=Read-BuildJson (Join-Path $script:PolicyRoot 'table-policy.v23.json')
+                    $byKey=@{}
+                    foreach ($table in $policy.tables) { $byKey[$table.tableKey]=$table.family }
+                    $families=@($families | Where-Object { $_ -cne 'tables' })
+                    $families+=@($result.observed.tableEdits | ForEach-Object { $byKey[$_.key] ?? 'model' })
+                }
+                $analysisRuns=0
+                foreach ($entry in $result.observed.returnCodes) {
+                    if ($entry.member -ceq 'cAnalyze.RunAnalysis') { $analysisRuns += $entry.count }
+                }
+                Assert-Build ($analysisRuns -le $request.limits.maxAnalysisRuns) 'analysis-run-limit'
+                Assert-Build ($analysisRuns -eq 0 -or $result.observed.modelIsLocked -ceq $true) 'analysis-model-lock'
+                if ($members -ccontains 'cSapModel.SetModelIsLocked') { $families=@('model') }
                 $unlocked=($result.observed.modelIsLocked -is [bool] -and -not $result.observed.modelIsLocked)
                 if ($compareRun) {
                     $counts=Get-BuildComparisonCounts $result $Name
@@ -485,14 +570,16 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
             if ($verb -ceq 'check') { $check=$result }
         }
         $gate=if ($null -ne $refusalText) {
-            if ($refusalCount -le $script:RefusalLimit) { $script:RefusalVerdict }
+            if ($refusalCount -le $script:RefusalLimit) {
+                if ($scriptThrew) { $script:ThrownVerdict } else { $script:RefusalVerdict }
+            }
             else { "FAILED refusal-limit $refusalText" }
         } elseif ($Kind -ceq 'check') { 'CHECKED' } else { 'OK' }
     } catch { $gate="FAILED $($_.Exception.Message)" }
     # Before completion, a refused comparison is still recorded as the latest attempt.
     if ($Kind -ceq 'check' -or (-not $runEntered -and ($completed -or -not $compareRun))) { return $gate }
     $Session.sequence++
-    $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);unlocked=$unlocked}
+    $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);writeFamilies=@($families | Sort-Object -CaseSensitive -Unique);analysisRuns=$analysisRuns;unlocked=$unlocked}
     if ($null -ne $refusalText) {
         $row.refusal=$refusal
         $row.refusalCount=$refusalCount
@@ -500,9 +587,10 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     [IO.File]::AppendAllText((Join-Path $script:HomePath "$($Session.id)/runs.jsonl"), ($row | ConvertTo-Json -Compress -Depth 10)+[Environment]::NewLine)
     $Session.pending=$false
     if ($compareRun -and $gate -cne 'OK') { $Session['completedAtSequence']=$null }
-    if (-not $compareRun -and $gate -cin @('OK',$script:RefusalVerdict)) { $Session.latched=$false }
+    if (-not $compareRun -and ($gate -ceq 'OK' -or $gate -cin $script:NoChangeVerdicts)) { $Session.latched=$false }
     Save-BuildSession $Session
-    if ($gate -ceq $script:RefusalVerdict) { return "$gate $refusalText. No change was made; fix the script and retry." }
+    if ($gate -cin $script:NoChangeVerdicts) { return "$gate $refusalText$(Format-BuildFailureDetails $runReceipt)" }
+    if ($gate.StartsWith('FAILED')) { return "$gate$(Format-BuildFailureDetails $runReceipt)" }
     return $gate
 }
 function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0) {
@@ -555,6 +643,8 @@ function Invoke-BuildAnswer([string]$Mode, [string]$Name='', [string]$ScriptPath
         Assert-Build ($Mode -cne 'Library') 'arguments'
         $answer=Invoke-BuildCommand $Mode $Name $ScriptPath $Model $HostPath $TestClock
     } catch { $answer="FAILED $($_.Exception.Message)" }
+    if (($answer.StartsWith('FAILED') -or $answer.StartsWith($script:ThrownVerdict) -or $answer.StartsWith($script:RefusalVerdict)) -and
+        -not $answer.Contains(' lastLog=')) { $answer+=' exception=null lastLog=null' }
     Write-Output $answer
     Write-Output "IDS session=$($script:AnswerIds.session) run=$($script:AnswerIds.run) digest=$($script:AnswerIds.digest)"
 }
@@ -604,7 +694,7 @@ function Invoke-BuildArguments([object[]]$RawArguments) {
         }
         Invoke-BuildCli @parameters
     } catch {
-        Write-Output 'FAILED arguments'
+        Write-Output 'FAILED arguments exception=null lastLog=null'
         Write-Output 'IDS session=- run=- digest=-'
     }
 }
@@ -612,6 +702,6 @@ $script:AnswerIds=@{session='-';run='-';digest='-'}
 if ($MyInvocation.InvocationName -ne '.') {
     $answer=@(Invoke-BuildArguments $args)
     Write-Output $answer
-    if ($answer[0].StartsWith('FAILED') -or $answer[0].StartsWith($script:RefusalVerdict+' ')) { exit 1 }
+    if ($answer[0].StartsWith('FAILED') -or $answer[0].StartsWith($script:RefusalVerdict+' ') -or $answer[0].StartsWith($script:ThrownVerdict+' ')) { exit 1 }
     exit 0
 }

@@ -239,7 +239,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             }
 
             // step 12: the script, with the host receipts installed on ITS flow
-            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate, session.SapModel);
+            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate, session.SapModel, request.Limits.MaxAnalysisRuns);
             gate.Commit(() =>
             {
                 receipts = book;
@@ -354,6 +354,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         Thrown: thrown,
         Receipts: receipts?.Snapshot(),
         Log: log.Snapshot(),
+        LastLogLine: log.LastLine,
         Claims: [.. checks.Claims.Select(c => new ClaimItem(c.Key, c.Value))],
         AttachMs: attachMs,
         RunMs: runMs));
@@ -373,6 +374,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         ThrownInfo? Thrown,
         ReceiptSnapshot? Receipts,
         (string Text, bool Truncated) Log,
+        string? LastLogLine,
         IReadOnlyList<ClaimItem> Claims,
         long AttachMs,
         long RunMs);
@@ -449,6 +451,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             Diagnostics = outcome.Diagnostics,
             Denied = outcome.Denied,
             Stdout = f.Log.Text,
+            LastLogLine = f.LastLogLine,
             StdoutTruncated = f.Log.Truncated,
             Thrown = f.Thrown,
             Observed = new Observed

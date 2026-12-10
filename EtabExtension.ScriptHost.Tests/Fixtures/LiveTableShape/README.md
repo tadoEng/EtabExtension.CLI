@@ -8,8 +8,8 @@ Each field is a pair of its key and importable flag. The tests filter out
 non-importable columns without sorting to construct the editing-array header.
 The tests use synthetic rows and the production host guard hooks with a managed
 ETABS fake. The zero-row reads return null or empty arrays. The setter receives
-the live header with zero rows for existing-row-only tables or a valid first
-row for add-only tables.
+the live editable columns with zero rows or a valid first row for Grid Lines
+and uniform load set assignments.
 
 To regenerate from the capture, run this filter with `jq -c` and save the
 output as UTF-8 JSON Lines.

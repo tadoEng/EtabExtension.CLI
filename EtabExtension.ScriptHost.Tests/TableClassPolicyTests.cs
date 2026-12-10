@@ -11,7 +11,6 @@ public sealed class TableClassPolicyTests
 {
     private const string Definition = "Material Properties - General";
     private const string Assignment = "Frame Loads Assignments - Distributed";
-    private const string Closed = "Point Object Connectivity";
     private const string Releases = "Frame Assignments - Releases and Partial Fixity";
     private const string EdgeReleases = "Area Assignments - Edge Releases";
     private const string FrameInsertion = "Frame Assignments - Insertion Point";
@@ -40,8 +39,9 @@ public sealed class TableClassPolicyTests
         "1", "P1", "101", "0", "0", "0", "No"];
 
     [Theory]
-    [InlineData(TableClass.Definitions, 228, 2495)]
-    [InlineData(TableClass.Assignments, 48, 121)]
+    [InlineData(TableClass.Definitions, 286, 3901)]
+    [InlineData(TableClass.Assignments, 84, 1153)]
+    [InlineData(TableClass.Other, 133, 2010)]
     [InlineData(TableClass.GridLines, 1, 3)]
     [InlineData(TableClass.UniformLoadSetAssignments, 1, 0)]
     public void inventory_counts_are_pinned_by_class(TableClass tableClass, int keys, int fields)
@@ -52,7 +52,7 @@ public sealed class TableClassPolicyTests
     }
 
     [Fact]
-    public void closed_inventory_count_is_pinned() => Assert.Equal(734, TablePolicy.Committed.ClosedKeyCount);
+    public void closed_inventory_count_is_pinned() => Assert.Equal(507, TablePolicy.Committed.ClosedKeyCount);
 
     [Fact]
     public void existing_definition_accepts_a_new_value_field()
@@ -75,8 +75,8 @@ public sealed class TableClassPolicyTests
         var run = Run(Assignment, "frameObject", AssignmentFields, AssignedRow, [.. AssignedRow[..^1], "7"], 1);
         AssertApplied(run);
         var dispatch = Assert.Single(run.Trace.Snapshot().Items, item => item.StartsWith($"call:{Setter}", StringComparison.Ordinal));
-        Assert.StartsWith($"call:{Setter}({Assignment},0,[UniqueName;LoadPattern;Dir;GUID;LoadType;DistType;RelDistA;RelDistB;AbsDistA;AbsDistB;ForceA],1,[42;LIVE;Gravity;load-guid;Force;Relative;0;1;;;7])", dispatch, StringComparison.Ordinal);
-        Assert.Equal(11, Assert.Single(run.Receipts!.TableEdits).FieldCount);
+        Assert.StartsWith($"call:{Setter}({Assignment},0,[UniqueName;LoadPattern;Dir;LoadType;DistType;RelDistA;RelDistB;AbsDistA;AbsDistB;ForceA],1,[42;LIVE;Gravity;Force;Relative;0;1;;;7])", dispatch, StringComparison.Ordinal);
+        Assert.Equal(10, Assert.Single(run.Receipts!.TableEdits).FieldCount);
         Assert.Contains("script arrays: 13/13", run.Log.Text, StringComparison.Ordinal);
     }
 
@@ -95,47 +95,38 @@ public sealed class TableClassPolicyTests
     }
 
     [Fact]
-    public void adding_a_definition_row_is_refused() => AssertRefused(
-        Run(Definition, "material", DefinitionFields, DefinedRow, [.. DefinedRow, "NEW", "Steel", "Isotropic", "new-guid", "A50"], 2),
-        TableGuardReason.RowIdentityChanged, "Material (Material=NEW)");
+    public void adding_a_definition_row_is_admitted() => AssertApplied(
+        Run(Definition, "material", DefinitionFields, DefinedRow, [.. DefinedRow, "NEW", "Steel", "Isotropic", "", "A50"], 2));
 
     [Fact]
     public void removing_an_assignment_row_is_refused() => AssertRefused(
         Run(Assignment, "frameObject", AssignmentFields, AssignedRow, [], 0),
         TableGuardReason.RowIdentityChanged, "UniqueName (UniqueName=42)");
 
-    [Theory]
-    [InlineData(Closed)]
-    [InlineData("Material Properties - Uninventoried")]
-    public void closed_and_uninventoried_keys_are_refused_before_the_trusted_read(string key)
+    [Fact]
+    public void an_uninventoried_table_uses_trusted_schema_and_model_intent()
     {
-        var run = Run(key, "material", DefinitionFields, DefinedRow, DefinedRow, 1);
-        AssertRefused(run, TableGuardReason.UnknownKey, null);
-        Assert.DoesNotContain(TrustedRead, run.Trace.Calls);
+        var run = Run("Future Definition", "model", ["Name", "Value"], ["Existing", "1"], ["Existing", "2", "New", "3"], 2);
+        AssertApplied(run);
+        Assert.Contains("cDatabaseTables.GetAllFieldsInTable", run.Trace.Calls);
     }
 
-    // Mutation: re-admit a geometry-only assignment or either program-wide options table.
     [Theory]
-    [InlineData("Area Assignments - Slab Rib Locations", "areaObject", "X")]
-    [InlineData("Area Assignments - Slab Rib Locations", "areaObject", "Y")]
-    [InlineData("Area Assignments - Thickness Overwrites", "areaObject", "Thickness")]
-    [InlineData("Frame Assignments - Advanced Nonprismatic Section Parameters", "frameObject", "ClearLength")]
-    [InlineData("Frame Assignments - Column Splice Overwrites", "frameObject", "SpliceHt")]
-    [InlineData("Joint Loads Assignments - Ground Displacement", "pointObject", "UX")]
-    [InlineData("Joint Loads Assignments - Ground Displacement", "pointObject", "RX")]
-    [InlineData("Analysis Options - Design and Response Recovery Options", "options", "NumDThreads")]
-    [InlineData("Analysis Options - Design and Response Recovery Options", "options", "NumRThreads")]
-    [InlineData("Analysis Options - Design and Response Recovery Options", "options", "UseMMFiles")]
-    [InlineData("Analysis Options - Design and Response Recovery Options", "options", "AllowDiff")]
-    [InlineData("Analysis Options - SAPFire Options", "options", "SolverOpt")]
-    [InlineData("Analysis Options - SAPFire Options", "options", "AnalysisPro")]
-    [InlineData("Analysis Options - SAPFire Options", "options", "NumParallel")]
-    [InlineData("Analysis Options - SAPFire Options", "options", "NumAThreads")]
-    [InlineData("Analysis Options - SAPFire Options", "options", "MaxFileSize")]
-    public void readmitting_a_geometry_or_program_settings_edit_fails(string key, string family, string field)
+    [InlineData(" Program Control ")]
+    [InlineData("project information - notes")]
+    [InlineData("Analysis Options - Design and Response Recovery Options")]
+    [InlineData("Analysis Options - SAPFire Options")]
+    [InlineData("Analysis Options - Active Degrees of Freedom")]
+    [InlineData("Analysis Options - Analysis Model for Nonlinear Hinges")]
+    [InlineData("Analysis Options - Cracking Analysis Options")]
+    [InlineData("Preferences - Tolerance")]
+    [InlineData("Steel Frame Design Preferences - AISC 360-22")]
+    [InlineData("Design Optimization - Time Period Targets")]
+    [InlineData("Strip Object Connectivity")]
+    public void denied_table_writes_stop_before_the_trusted_read(string key)
     {
-        var run = Run(key, family, [field], ["1"], ["2"], 1);
-        AssertRefused(run, TableGuardReason.UnknownKey, null);
+        var run = Run(key, "model", ["Field"], ["1"], ["2"], 1);
+        AssertRefused(run, TableGuardReason.DeniedKey, null);
         Assert.DoesNotContain(TrustedRead, run.Trace.Calls);
     }
 
@@ -145,21 +136,20 @@ public sealed class TableClassPolicyTests
 
     // Mutation: make any end spring stiffness editable, or remove a release flag from the allowlist.
     [Fact]
-    public void release_flags_are_editable_and_every_partial_fixity_stiffness_is_guarded()
+    public void release_flags_and_partial_fixity_stiffness_are_editable()
     {
         string[] flags = ["PI", "PJ", "V2I", "V2J", "V3I", "V3J", "TI", "TJ", "M2I", "M2J", "M3I", "M3J"];
         var springs = flags.Select(flag => flag + "Spring").ToArray();
         var policy = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(Releases));
-        Assert.Equal(flags, policy.Fields);
-        Assert.Equal(["UniqueName", .. springs], policy.IdentityFields);
+        Assert.All(flags.Concat(springs), field => Assert.Contains(field, policy.Fields));
+        Assert.Equal(["UniqueName"], policy.IdentityFields);
         string[] fields = ["Story", "Label", "UniqueName", .. flags, .. springs];
         string[] before = ["LEVEL1", "B1", "42", .. flags.Select(_ => "No"), .. springs.Select(_ => "0")];
         string[] after = [.. before];
         after[Array.IndexOf(fields, "M3J")] = "Yes";
         AssertApplied(Run(Releases, "frameObject", fields, before, after, 1));
         after[Array.IndexOf(fields, "M3JSpring")] = "100";
-        AssertRefused(Run(Releases, "frameObject", fields, before, after, 1),
-            TableGuardReason.RowIdentityChanged, "M3JSpring (UniqueName=42)");
+        AssertApplied(Run(Releases, "frameObject", fields, before, after, 1));
     }
 
     // Mutation: admit any of the five edge spring stiffness fields as an editable value.
@@ -169,8 +159,8 @@ public sealed class TableClassPolicyTests
     [InlineData("SOutShear")]
     [InlineData("SBending")]
     [InlineData("STwisting")]
-    public void changing_edge_spring_stiffness_is_refused(string field) =>
-        AssertAssignmentFieldLocked(EdgeReleases, "areaObject", EdgeFields, EdgeRow, field, "100");
+    public void changing_edge_release_stiffness_is_admitted(string field) =>
+        AssertAssignmentFieldEditable(EdgeReleases, "areaObject", EdgeFields, EdgeRow, field, "100");
 
     // Mutation: lock one or more reviewed release or insertion point controls.
     [Fact]
@@ -193,8 +183,8 @@ public sealed class TableClassPolicyTests
     [InlineData("XJ", "2")]
     [InlineData("YJ", "2")]
     [InlineData("ZJ", "2")]
-    public void changing_a_frame_end_offset_is_refused(string field, string value) =>
-        AssertAssignmentFieldLocked(FrameInsertion, "frameObject", FrameInsertionFields, FrameInsertionRow, field, value);
+    public void changing_a_frame_end_offset_is_admitted(string field, string value) =>
+        AssertAssignmentFieldEditable(FrameInsertion, "frameObject", FrameInsertionFields, FrameInsertionRow, field, value);
 
     // Mutation: admit a shell corner offset or its coordinate system.
     [Theory]
@@ -202,8 +192,8 @@ public sealed class TableClassPolicyTests
     [InlineData("Offset1", "2")]
     [InlineData("Offset2", "2")]
     [InlineData("Offset3", "2")]
-    public void changing_a_shell_corner_offset_is_refused(string field, string value) =>
-        AssertAssignmentFieldLocked(AreaInsertion, "areaObject", AreaInsertionFields, AreaInsertionRow, field, value);
+    public void changing_a_shell_corner_offset_is_admitted(string field, string value) =>
+        AssertAssignmentFieldEditable(AreaInsertion, "areaObject", AreaInsertionFields, AreaInsertionRow, field, value);
 
     // Mutation: omit a length, unitless geometric selector, or stiffness modifier from identity.
     [Theory]
@@ -216,10 +206,10 @@ public sealed class TableClassPolicyTests
     [InlineData("Frame Assignments - Property Modifiers", "AMod A2Mod A3Mod JMod I2Mod I3Mod")]
     [InlineData("Frame Loads Assignments - Open Structure Wind Parameters", "IceThick")]
     [InlineData("Joint Loads Assignments - Force", "XDim YDim")]
-    public void remaining_assignment_lengths_coordinates_and_stiffness_are_identity(string key, string fields)
+    public void assignment_values_are_editable(string key, string fields)
     {
         var policy = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(key));
-        Assert.All(fields.Split(' '), field => Assert.Contains(field, policy.IdentityFields));
+        Assert.All(fields.Split(' '), field => Assert.Contains(field, policy.Fields));
     }
 
     // Mutation: treat distributed load force and moment intensities as spring stiffness.
@@ -227,18 +217,17 @@ public sealed class TableClassPolicyTests
     public void distributed_force_and_moment_intensities_are_editable()
     {
         var policy = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(Assignment));
-        Assert.Equal(["ForceA", "ForceB", "MomentA", "MomentB"], policy.Fields);
+        Assert.All(new[] { "ForceA", "ForceB", "MomentA", "MomentB" }, field => Assert.Contains(field, policy.Fields));
     }
 
     // Mutation: make BasePattern editable while keeping LoadPattern and LoadDir constant.
     [Fact]
-    public void changing_the_base_pattern_reference_is_refused_but_the_ratio_can_change()
+    public void base_pattern_and_ratio_can_change_on_the_same_notional_load_row()
     {
         string[] fields = ["LoadPattern", "BasePattern", "LoadDir", "LoadRatio"];
         string[] before = ["NOTIONAL", "DEAD", "X", "0.002"];
         AssertApplied(Run(Notional, "loadPattern", fields, before, ["NOTIONAL", "DEAD", "X", "0.004"], 1));
-        AssertRefused(Run(Notional, "loadPattern", fields, before, ["NOTIONAL", "LIVE", "X", "0.004"], 1),
-            TableGuardReason.RowIdentityChanged, "BasePattern (LoadPattern=NOTIONAL)");
+        AssertApplied(Run(Notional, "loadPattern", fields, before, ["NOTIONAL", "LIVE", "X", "0.004"], 1));
     }
 
     [Fact]
@@ -269,13 +258,12 @@ public sealed class TableClassPolicyTests
             TableGuardReason.RowIdentityChanged, "UniqueName (UniqueName=42)");
     }
 
-    private static void AssertAssignmentFieldLocked(string key, string family, string[] fields, string[] before,
+    private static void AssertAssignmentFieldEditable(string key, string family, string[] fields, string[] before,
         string field, string value)
     {
         string[] after = [.. before];
         after[Array.IndexOf(fields, field)] = value;
-        AssertRefused(Run(key, family, fields, before, after, 1),
-            TableGuardReason.RowIdentityChanged, $"{field} (UniqueName=42)");
+        AssertApplied(Run(key, family, fields, before, after, 1));
     }
 
     private static FakeRun Run(string key, string family, string[] fields, string[] baseline, string[] data, int count) =>

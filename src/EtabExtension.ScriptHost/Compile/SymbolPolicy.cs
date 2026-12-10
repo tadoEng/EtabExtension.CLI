@@ -115,19 +115,10 @@ public static class SymbolPolicy
         ("cOAPI", DenyFamily.EtabsApplication),
         ("cHelper", DenyFamily.EtabsApplication),
         ("Helper", DenyFamily.EtabsApplication),
-        ("cDesignCompositeBeam", DenyFamily.EtabsDesign),
-        ("cDesignCompositeColumn", DenyFamily.EtabsDesign),
-        ("cDesignConcrete", DenyFamily.EtabsDesign),
-        ("cDesignConcreteShell", DenyFamily.EtabsDesign),
-        ("cDesignConcreteSlab", DenyFamily.EtabsDesign),
-        ("cDesignStrip", DenyFamily.EtabsDesign),
-        ("cDesignShearWall", DenyFamily.EtabsDesign),
-        ("cDesignSteel", DenyFamily.EtabsDesign),
-        ("cDesignForces", DenyFamily.EtabsDesign),
-        ("cDesignResults", DenyFamily.EtabsDesign),
-        ("cDetailing", DenyFamily.EtabsDesign),
+        ("cPluginCallback", DenyFamily.EtabsApplication),
+        ("cPluginContract", DenyFamily.EtabsApplication),
     ];
-    public const int DeniedEtabsTypesCount = 15;
+    public const int DeniedEtabsTypesCount = 6;
 
     /// <summary>Single members denied by documented effect; the family follows the EFFECT (CM1-L1).</summary>
     public static readonly (string Member, DenyFamily Family)[] DeniedEtabsMembers =
@@ -144,27 +135,66 @@ public static class SymbolPolicy
         ("cDatabaseTables.SetTableForEditingCSVFile", DenyFamily.EtabsFile),
         ("cDatabaseTables.ShowTablesInExcel", DenyFamily.EtabsExternalExecution),
         ("cPropFrame.ImportProp", DenyFamily.EtabsFile),
+        ("cSapModel.SetModelIsLocked", DenyFamily.EtabsModelLock),
+        ("cAnalyze.SetActiveDOF", DenyFamily.EtabsAnalysisRun),
+        ("cAnalyze.SetDesignResponseOption", DenyFamily.EtabsAnalysisRun),
+        ("cSapModel.SetMergeTol", DenyFamily.EtabsOptions),
+        ("cSapModel.SetProjectInfo", DenyFamily.EtabsOptions),
+        ("cSapModel.TreeSuspendUpdateData", DenyFamily.EtabsOptions),
+        ("cSapModel.TreeResumeUpdateData", DenyFamily.EtabsOptions),
+        ("cOptions.SetDefaultFunctionFolder", DenyFamily.EtabsOptions),
+        ("cLoadCases.SetDesignType", DenyFamily.EtabsDesign),
+        ("cFrameObj.SetDesignProcedure", DenyFamily.EtabsDesign),
+        ("cEditGeneral.Move", DenyFamily.EtabsModelMutation),
+        ("cEditArea.MergeToCreateUserMesh", DenyFamily.EtabsModelMutation),
+        ("cLoadCases.Delete", DenyFamily.EtabsModelMutation),
+        ("cGridSys.Delete", DenyFamily.EtabsModelMutation),
+        ("cDatabaseTables.SetTableForEditingCSVString", DenyFamily.EtabsTableEditing),
     ];
-    public const int DeniedEtabsMembersCount = 12;
+    public const int DeniedEtabsMembersCount = 27;
 
-    /// <summary>The ETABS deny families of the generated manifest (7).</summary>
+    private static readonly FrozenSet<string> RestrictedMutationInterfaces = new[]
+    {
+        "cPropAreaSpring", "cPropLineSpring", "cPropPointSpring", "cPropLink", "cPropTendon",
+        "cLinkObj", "cTendonObj", "cConstraint", "cGenDispl", "cSectionCut", "cTower",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    internal static DenyFamily? EtabsDenial(string owner, string name, MemberAccess? access)
+    {
+        if (DeniedEtabsTypeMap.TryGetValue(owner, out var typeFamily)) return typeFamily;
+        if (DeniedEtabsMemberMap.TryGetValue(owner + "." + name, out var memberFamily)) return memberFamily;
+        if (owner == "cAnalyze" && name.StartsWith("SetSolverOption", StringComparison.Ordinal))
+            return DenyFamily.EtabsAnalysisRun;
+        if (owner == "cCombo" && name.StartsWith("AddDesignDefaultCombos", StringComparison.Ordinal))
+            return DenyFamily.EtabsDesign;
+        if (access != MemberAccess.Write) return null;
+        if (ApiFamilies.Of(owner) == ApiFamily.Design) return DenyFamily.EtabsDesign;
+        if (owner == "cSelect" || (name.StartsWith("Set", StringComparison.Ordinal) && name.Contains("Selected", StringComparison.Ordinal)))
+            return DenyFamily.EtabsSelection;
+        if (name.StartsWith("SetGUID", StringComparison.OrdinalIgnoreCase) || RestrictedMutationInterfaces.Contains(owner))
+            return DenyFamily.EtabsModelMutation;
+        return null;
+    }
+
+    /// <summary>The ETABS deny families of the generated manifest.</summary>
     public static readonly DenyFamily[] EtabsManifestFamilies =
     [
         DenyFamily.EtabsFile, DenyFamily.EtabsApplication, DenyFamily.EtabsDesign, DenyFamily.EtabsAnalysisRun,
         DenyFamily.EtabsModelLock, DenyFamily.EtabsUnits, DenyFamily.EtabsExternalExecution,
+        DenyFamily.EtabsOptions, DenyFamily.EtabsSelection, DenyFamily.EtabsModelMutation, DenyFamily.EtabsTableEditing,
     ];
-    public const int EtabsManifestFamiliesCount = 7;
+    public const int EtabsManifestFamiliesCount = 11;
 
-    public const int DenyFamiliesCount = 19;
-    public const int TableGuardReasonsCount = 12;
-    public const int ApiFamiliesCount = 26;
+    public const int DenyFamiliesCount = 23;
+    public const int TableGuardReasonsCount = 13;
+    public const int ApiFamiliesCount = 27;
     public const int EtabsInterfacesCount = 143;
     public const int EffectClassesCount = 9;
     public const int ReturnClassesCount = 3;
 
     /// <summary>API families that can never be in a request's <c>writeFamilies</c> (bad request).</summary>
     public static readonly ApiFamily[] NeverWritable =
-        [ApiFamily.Design, ApiFamily.Results];
+        [ApiFamily.Design];
 
     /// <summary>The host's own COM surface (§6): the ONLY members the run pipeline (CM-1c) may dispatch.</summary>
     public static readonly string[] HostComMembers =

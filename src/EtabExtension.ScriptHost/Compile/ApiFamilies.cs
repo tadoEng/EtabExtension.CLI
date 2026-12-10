@@ -8,7 +8,7 @@ namespace EtabExtension.ScriptHost.Compile;
 /// <summary>
 /// EVERY ETABSv1 interface (ETABS 23: 143) in exactly one of the 26 API families (CM-1 card §6.3).
 /// Reviewed by hand from the interface names; <c>tools/gen-scripthost-policy.ps1</c> lists any interface of a
-/// newer DLL that is missing here, and an interface with no family is <c>unmapped</c> (never writable, never read).
+/// newer DLL that is missing here, and an interface with no family uses the conservative <c>model</c> family.
 /// </summary>
 public static class ApiFamilies
 {
@@ -73,11 +73,11 @@ public static class ApiFamilies
     public static int InterfaceCount => ByInterface.Count;
 
     /// <summary>Reviewed overrides for model locking and viewport refreshes.</summary>
-    public static ApiFamily? OfMember(string member) => member switch
+    public static ApiFamily OfMember(string member) => member switch
     {
         "cSapModel.SetModelIsLocked" => ApiFamily.Analysis,
         _ when IsViewRefresh(member) => ApiFamily.Application,
-        _ => Of(member[..member.IndexOf('.', StringComparison.Ordinal)]),
+        _ => Of(member[..member.IndexOf('.', StringComparison.Ordinal)]) ?? ApiFamily.Model,
     };
 
     internal static bool IsViewRefresh(string member) => member is "cView.RefreshView" or "cView.RefreshWindow";

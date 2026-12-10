@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using EtabExtension.ScriptHost.Api;
 using EtabExtension.ScriptHost.Contract;
+using EtabExtension.ScriptHost.Etabs;
 
 namespace EtabExtension.ScriptHost.Compile;
 
@@ -53,6 +54,7 @@ public sealed class Receipt(int sequence, CallSite site)
 
     /// <summary>The CSI status, for a <c>csiStatus</c> member that returned; else null.</summary>
     public int? Code { get; internal set; }
+    internal bool ApplyErrors { get; set; }
 
     /// <summary>The exception type, for a call that threw; else null.</summary>
     public string? ExceptionType { get; internal set; }
@@ -81,9 +83,12 @@ public sealed class Receipts : IObserveSink
     private readonly TablePolicy tables;
     private readonly IReadOnlySet<ApiFamily> writeFamilies;
     private readonly int maxReceipts;
+    private readonly int maxAnalysisRuns;
+    private int analysisRuns;
     private readonly List<Receipt> entries = [];
     private readonly List<EditState> edits = [];
     private readonly Dictionary<int, EditState> editByTicket = [];
+    private readonly Dictionary<int, ApiFamily> editFamilies = [];
     private readonly Dictionary<int, string?> readKeyByTicket = [];
     private int refused;
     private GuardRefusal? guardRefusal;
@@ -96,7 +101,7 @@ public sealed class Receipts : IObserveSink
     private bool stageFailed;
 
     /// <param name="run">The run's terminal state (CM1-C1 ruling 2); a new one when the book stands alone (tests).</param>
-    public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts, RunGate? run = null, object? model = null)
+    public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts, RunGate? run = null, object? model = null, int maxAnalysisRuns = 2)
     {
         ArgumentNullException.ThrowIfNull(sites);
         this.run = run ?? new RunGate();
@@ -107,6 +112,7 @@ public sealed class Receipts : IObserveSink
         this.tables = tables;
         this.writeFamilies = writeFamilies;
         this.maxReceipts = maxReceipts;
+        this.maxAnalysisRuns = maxAnalysisRuns;
     }
 
     /// <summary>Installs this book as the receipt sink of the calling flow (the script runs inside the scope).</summary>
@@ -198,7 +204,58 @@ public sealed class Receipts : IObserveSink
 
     public bool ScopeGuardFailed { get; private set; }
 
-    int IObserveSink.Enter(int site) => Admit(site);
+    int IObserveSink.Enter(int site)
+    {
+        var s = Site(site);
+        if (s.Family == ApiFamily.Design && s.Access == MemberAccess.Read && !HasAnalyzedModel())
+            return RefuseTarget(s, "designReadRequiresAnalysis");
+        return Admit(site);
+    }
+
+    private bool HasAnalyzedModel()
+    {
+        lock (gate)
+        {
+            RefuseIfClosed();
+            RefuseIfLatched();
+        }
+        try
+        {
+            return model is not null && ComSession.HasAnalyzedModel(model, run);
+        }
+        catch
+        {
+            lock (gate)
+            {
+                if (!run.Terminal)
+                {
+                    ScopeGuardFailed = true;
+                    latched = true;
+                }
+            }
+            throw;
+        }
+    }
+
+    int IObserveSink.EnterTargeted(int site, bool invalidItemType, string? proposedGuid)
+    {
+        if (invalidItemType) return RefuseTarget(Site(site), "namedTargetsRequired", "ItemType");
+        if (!string.IsNullOrEmpty(proposedGuid)) return RefuseTarget(Site(site), "guidReadOnly", "GUID");
+        return Admit(site);
+    }
+
+    private int RefuseTarget(CallSite site, string reason, string? field = null)
+    {
+        lock (gate)
+        {
+            RefuseIfClosed();
+            RefuseIfLatched();
+            ScopeGuardFailed = true;
+            latched = true;
+            refused++;
+            throw RecordGuardRefusal(new GuardRefusal(site.Member, reason, field, null, site.Line, entries.Count + 1), reason);
+        }
+    }
 
     int IObserveSink.EnterChecked(int site, object receiver, object?[] arguments)
     {
@@ -209,22 +266,16 @@ public sealed class Receipts : IObserveSink
             RefuseIfLatched();
         }
         (TableGuardReason Reason, string? Field)? trip = null;
-        (string Reason, string? Field)? loadTrip = null;
         Exception? failure = null;
-        if (s.Kind == CallSiteKind.TableEdit)
-        {
-            // Key and family checks precede even the trusted read.
-            trip = Guard(arguments[0] as string, arguments[2] as string[]);
-        }
+        var key = (arguments[0] as string)?.Trim();
+        var policy = key is null ? null : tables.Find(key);
+        if (key is not null) arguments[0] = key = policy?.TableKey ?? key;
+        trip = Guard(key, policy, arguments[2] as string[]);
         if (trip is null)
         {
             try
             {
-                if (s.Kind == CallSiteKind.TableEdit)
-                    trip = EditScopeGuard.CheckTable(tables.Find((string)arguments[0]!)!, model, receiver, arguments, run);
-                else if (s.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
-                    loadTrip = EditScopeGuard.CheckLoads(s.Member, model ?? throw new InvalidOperationException("no trusted model"), receiver, arguments, run);
-                else throw new InvalidOperationException("unreviewed checked setter");
+                trip = EditScopeGuard.CheckTable(key!, policy, model, receiver, arguments, run);
             }
             catch (Exception e)
             {
@@ -236,27 +287,21 @@ public sealed class Receipts : IObserveSink
         {
             RefuseIfClosed(); // a late read cannot admit a setter after timeout
             RefuseIfLatched();
-            if (trip is not null || loadTrip is not null)
+            if (trip is { } t)
             {
                 if (s.Kind == CallSiteKind.TableEdit) stageFailed = true;
                 latched = true;
                 ScopeGuardFailed = true;
                 refused++;
                 var sequence = entries.Count + 1;
-                if (s.Kind == CallSiteKind.TableEdit && trip is { } t)
-                {
-                    TableGuard = new TableGuardTrip(arguments[0] as string ?? string.Empty, t.Reason, t.Field, s.Line, sequence);
-                    var detail = t.Field is null ? t.Reason.ToString() : $"{t.Reason}: {t.Field}";
-                    throw RecordGuardRefusal(new GuardRefusal(s.Member, "tableGuard", null, null, s.Line, sequence),
-                        "edit scope guard: " + (failure?.Message ?? detail));
-                }
-                var message = loadTrip?.Reason ?? failure?.Message ?? TableGuardReason.TrustedReadFailed.ToString();
-                throw RecordGuardRefusal(new GuardRefusal(s.Member, message, loadTrip?.Field, arguments[0] as string, s.Line, sequence),
-                    "edit scope guard: " + message);
+                TableGuard = new TableGuardTrip(key ?? string.Empty, t.Reason, t.Field, s.Line, sequence);
+                var detail = t.Field is null ? t.Reason.ToString() : $"{t.Reason}: {t.Field}";
+                throw RecordGuardRefusal(new GuardRefusal(s.Member, "tableGuard", null, null, s.Line, sequence),
+                    "edit scope guard: " + (failure?.Message ?? detail));
             }
             var ticket = Admit(site);
-            if (s.Kind == CallSiteKind.TableEdit)
-                editByTicket[ticket] = new EditState((string)arguments[0]!, ((string[])arguments[2]!).Length);
+            editByTicket[ticket] = new EditState(key!, ((string[])arguments[2]!).Length);
+            editFamilies[ticket] = policy?.Family ?? ApiFamily.Model;
             return ticket;
         }
     }
@@ -271,7 +316,12 @@ public sealed class Receipts : IObserveSink
         }
     }
 
-    void IObserveSink.Status(int ticket, int code)
+    void IObserveSink.Status(int ticket, int code) => RecordStatus(ticket, code, applyErrors: false);
+
+    void IObserveSink.TableApplyStatus(int ticket, int code, int fatalErrors, int errors) =>
+        RecordStatus(ticket, code, applyErrors: fatalErrors != 0 || errors != 0);
+
+    private void RecordStatus(int ticket, int code, bool applyErrors)
     {
         lock (gate)
         {
@@ -282,7 +332,9 @@ public sealed class Receipts : IObserveSink
             var e = Entry(ticket);
             e.Outcome = ReceiptOutcome.Returned;
             e.Code = code;
-            Completed(e, code);
+            e.ApplyErrors = applyErrors;
+            if (applyErrors) ScopeGuardFailed = true;
+            Completed(e, code, applyErrors);
         }
     }
 
@@ -343,6 +395,11 @@ public sealed class Receipts : IObserveSink
                 refused++;
                 throw new EtabsCallRefusedException("limits.maxReceipts reached: no further ETABS call is admitted");
             }
+            if (s.Member == "cAnalyze.RunAnalysis")
+            {
+                if (analysisRuns >= maxAnalysisRuns) return RefuseTarget(s, "analysisRunLimit");
+                analysisRuns++;
+            }
             var r = new Receipt(entries.Count + 1, s);
             entries.Add(r);
             return r.Sequence;
@@ -355,13 +412,14 @@ public sealed class Receipts : IObserveSink
         lock (gate)
         {
             var families = entries.Where(e => e.Site.Access == MemberAccess.Write)
-                .GroupBy(e => e.Site.Family)
+                .GroupBy(e => e.Site.Kind == CallSiteKind.TableEdit && editFamilies.TryGetValue(e.Sequence, out var family)
+                    ? family : e.Site.Family)
                 .OrderBy(g => g.Key)
                 .Select(g => new FamilyWriteCounts(g.Key,
                     Successful: g.Count(e => e.Outcome == ReceiptOutcome.Returned
-                        && (e.Site.Returns != ReturnClass.CsiStatus || e.Code == 0)),
+                        && !e.ApplyErrors && (e.Site.Returns != ReturnClass.CsiStatus || e.Code == 0)),
                     Failed: g.Count(e => e.Outcome == ReceiptOutcome.Returned
-                        && e.Site.Returns == ReturnClass.CsiStatus && e.Code is not null and not 0),
+                        && (e.ApplyErrors || e.Site.Returns == ReturnClass.CsiStatus && e.Code is not null and not 0)),
                     Uncertain: g.Count(e => e.Outcome != ReceiptOutcome.Returned
                         || (e.Site.Returns == ReturnClass.CsiStatus && e.Code is null))))
                 .ToArray();
@@ -419,14 +477,14 @@ public sealed class Receipts : IObserveSink
         }
     }
 
-    private (TableGuardReason Reason, string? Field)? Guard(string? tableKey, string[]? fields)
+    private (TableGuardReason Reason, string? Field)? Guard(string? tableKey, TablePolicyRow? row, string[]? fields)
     {
-        var row = tableKey is null ? null : tables.Find(tableKey);
-        if (row is null)
+        if (string.IsNullOrWhiteSpace(tableKey))
         {
             return (TableGuardReason.UnknownKey, null);
         }
-        if (!writeFamilies.Contains(row.Family))
+        if (tables.IsDenied(tableKey)) return (TableGuardReason.DeniedKey, null);
+        if (!writeFamilies.Contains(row?.Family ?? ApiFamily.Model))
         {
             return (TableGuardReason.FamilyOutsideIntent, null);
         }
@@ -444,7 +502,7 @@ public sealed class Receipts : IObserveSink
         return null;
     }
 
-    private void Completed(Receipt e, int? code)
+    private void Completed(Receipt e, int? code, bool applyErrors = false)
     {
         switch (e.Site.Kind)
         {
@@ -457,19 +515,19 @@ public sealed class Receipts : IObserveSink
             case CallSiteKind.TableApply:
                 foreach (var pending in stages)
                 {
-                    if (code == 0)
+                    if (code == 0 && !applyErrors)
                     {
                         pending.Applied = true;
                         pending.AppliedAt = e.Sequence;
                     }
                 }
-                ClearStages(failed: code != 0);
+                ClearStages(failed: code != 0 || applyErrors);
                 break;
             case CallSiteKind.TableCancel:
                 ClearStages(failed: code != 0);
                 break;
             case CallSiteKind.TableRead when code == 0 && readKeyByTicket.Remove(e.Sequence, out var key) && key is not null:
-                foreach (var applied in edits.Where(x => x.Applied && x.AppliedAt < e.Sequence && string.Equals(x.Key, key, StringComparison.Ordinal)))
+                foreach (var applied in edits.Where(x => x.Applied && x.AppliedAt < e.Sequence && string.Equals(x.Key, key.Trim(), StringComparison.OrdinalIgnoreCase)))
                 {
                     applied.ReadBack = true;
                 }

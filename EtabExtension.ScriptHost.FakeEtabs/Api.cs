@@ -82,10 +82,16 @@ namespace ETABSv1
         int SetPresentUnits(eUnits Units);
         bool GetModelIsLocked();
         int SetModelIsLocked(bool Lockit);
+        int SetProjectInfo(string Item, string Data);
+        cSelect SelectObj { get; }
+        cFuture Future { get; }
         int InitializeNewModel(eUnits Units = eUnits.kip_in_F);
         eUnits GetDatabaseUnits();
         int GetVersion(ref string Version, ref double MyVersionNumber);
     }
+
+    public interface cFuture { int SetValue(string Name, double Value); }
+    public interface cSelect { int ClearSelection(); }
 
     public interface cView
     {
@@ -174,6 +180,7 @@ namespace ETABSv1
     public interface cAnalyze
     {
         int SetRunCaseFlag(string Name, bool Run, bool All = false);
+        int GetCaseStatus(ref int NumberItems, ref string[] CaseName, ref int[] Status);
         int GetRunCaseFlag(ref int NumberItems, ref string[] CaseName, ref bool[] Run);
         int RunAnalysis();
         int CreateAnalysisModel();
@@ -223,6 +230,8 @@ namespace ETABSv1
 
     public interface cFrameObj
     {
+        int SetReleases(string Name, ref bool[] II, ref bool[] JJ, ref double[] StartValue, ref double[] EndValue, eItemType ItemType = eItemType.Objects);
+        int Delete(string Name, eItemType ItemType = eItemType.Objects);
         int SetSpandrel ( string Name , string SpandrelName , eItemType ItemType = eItemType.Objects );
         int GetSpandrel ( string Name , ref string SpandrelName );
         int GetNameListOnStory ( string StoryName , ref int NumberNames , ref string[] MyName );
@@ -277,6 +286,7 @@ namespace ETABSv1
         int ShowTablesInExcel(ref string[] TableKeyList, int WindowHandle);
         int GetTableForEditingArray(string TableKey, string GroupName, ref int TableVersion, ref string[] FieldsKeysIncluded, ref int NumberRecords, ref string[] TableData);
         int SetTableForEditingArray(string TableKey, ref int TableVersion, ref string[] FieldsKeysIncluded, int NumberRecords, ref string[] TableData);
+        int SetTableForEditingCSVString(string TableKey, ref int TableVersion, ref string CSVString);
         int ApplyEditedTables(bool FillImportLog, ref int NumFatalErrors, ref int NumErrorMsgs, ref int NumWarnMsgs, ref int NumInfoMsgs, ref string ImportLog);
         int CancelTableEditing();
         int GetTableForDisplayArray(string TableKey, ref string[] FieldKeyList, string GroupName, ref int TableVersion, ref string[] FieldsKeysIncluded, ref int NumberRecords, ref string[] TableData);

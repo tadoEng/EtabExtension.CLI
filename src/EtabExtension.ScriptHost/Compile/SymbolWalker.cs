@@ -187,43 +187,20 @@ public sealed class SymbolWalker
         if (owner.TypeKind == TypeKind.Enum) return; // enum constants are values, not calls
         var key = owner.Name + "." + member.Name;
         var loc = node.GetLocation();
-        if (SymbolPolicy.DeniedEtabsTypeMap.TryGetValue(owner.Name, out var typeFamily))
+        var row = members.Resolve(member);
+        if (SymbolPolicy.EtabsDenial(owner.Name, member.Name, row.Access) is { } denial)
         {
-            Deny("ETABSv1." + key, typeFamily, loc);
+            Deny("ETABSv1." + key, denial, loc);
             return;
         }
-        if (SymbolPolicy.DeniedEtabsMemberMap.TryGetValue(key, out var memberFamily))
-        {
-            Deny("ETABSv1." + key, memberFamily, loc);
-            return;
-        }
-
-        var row = members.Find(key);
-        var family = ApiFamilies.OfMember(key);
-        var callable = row is { Access: not null, Returns: not null } && MemberPolicy.IsCallableEffect(row) && family is not null;
-        named.TryAdd(key, new NamedMember(key, family, row?.Access, row?.Returns, callable));
+        named.TryAdd(key, new NamedMember(key, row.Family, row.Access, row.Returns, true));
 
         if (!IsDirectCallOrRead(member, node))
         {
-            Deny("ETABSv1." + key, DenyFamily.Other, loc); // a method group, a delegate or a write would escape §6.4
+            Deny("ETABSv1." + key, DenyFamily.Other, loc);
             return;
         }
-        if (row is null || row.Access is null || row.Returns is null)
-        {
-            Deny("ETABSv1." + key, DenyFamily.EtabsUnclassified, loc);
-            return;
-        }
-        if (!MemberPolicy.IsCallableEffect(row))
-        {
-            Deny("ETABSv1." + key, FamilyOfEffect(row.Effect), loc);
-            return;
-        }
-        if (family is null)
-        {
-            Deny("ETABSv1." + key, DenyFamily.ApiFamilyOutsideIntent, loc); // unmapped: never callable
-            return;
-        }
-        if (row.Access == MemberAccess.Write && !writeFamilies.Contains(family.Value))
+        if (row.Access == MemberAccess.Write && !writeFamilies.Contains(row.Family))
             Deny("ETABSv1." + key, DenyFamily.ApiFamilyOutsideIntent, loc);
     }
 
@@ -251,16 +228,6 @@ public sealed class SymbolWalker
         }
         return false; // ETABSv1 has no public fields or events on interfaces; anything else is refused
     }
-
-    private static DenyFamily FamilyOfEffect(EffectClass effect) => effect switch
-    {
-        EffectClass.File => DenyFamily.EtabsFile,
-        EffectClass.ExternalExecution => DenyFamily.EtabsExternalExecution,
-        EffectClass.Attach or EffectClass.Lifecycle => DenyFamily.EtabsApplication,
-        EffectClass.Analysis => DenyFamily.EtabsAnalysisRun,
-        EffectClass.Design => DenyFamily.EtabsDesign,
-        _ => DenyFamily.EtabsUnclassified,
-    };
 
     private void CheckType(ITypeSymbol? type, SyntaxNode node)
     {

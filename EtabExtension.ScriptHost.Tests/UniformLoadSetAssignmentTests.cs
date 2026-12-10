@@ -25,7 +25,6 @@ public sealed class UniformLoadSetAssignmentTests
     {
         var policy = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(AssignmentKey));
         Assert.Equal(TableClass.UniformLoadSetAssignments, policy.TableClass);
-        Assert.Equal(TableRowPolicy.AddOnly, policy.RowPolicy);
         Assert.Equal(ApiFamily.AreaObject, policy.Family);
         Assert.Equal(EditingFields, policy.IdentityFields);
         Assert.Equal(["Story", "Label"], policy.ReadOnlyFields);

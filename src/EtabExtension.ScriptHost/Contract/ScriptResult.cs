@@ -46,6 +46,8 @@ public sealed record ScriptResult
     public required IReadOnlyList<ResultDiagnostic> Diagnostics { get; init; }
     public required IReadOnlyList<DeniedItem> Denied { get; init; }
     public required string Stdout { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LastLogLine { get; init; }
     public required bool StdoutTruncated { get; init; }
     public required ThrownInfo? Thrown { get; init; }
     public required Observed Observed { get; init; }

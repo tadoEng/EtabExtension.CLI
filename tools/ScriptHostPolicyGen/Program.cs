@@ -15,6 +15,10 @@ switch (args.FirstOrDefault())
         File.WriteAllBytes(Arg("--out"), PolicyGenerator.GenerateDeniedManifest(Arg("--dll")));
         Console.WriteLine("wrote " + Arg("--out"));
         return 0;
+    case "members":
+        File.WriteAllBytes(Arg("--out"), PolicyGenerator.GenerateMemberPolicy(Arg("--dll")));
+        Console.WriteLine("wrote " + Arg("--out"));
+        return 0;
     case "families":
         {
             var (unmapped, extra) = PolicyGenerator.CheckFamilies(Arg("--dll"));

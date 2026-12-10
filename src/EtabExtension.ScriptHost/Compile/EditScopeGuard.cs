@@ -9,48 +9,16 @@ namespace EtabExtension.ScriptHost.Compile;
 /// <summary>Fresh host reads only. No baseline, type, schema or row identity comes from script claims.</summary>
 internal static class EditScopeGuard
 {
-    private const int MaxNewGridLines = 200;
-
-    internal static (string Reason, string? Field)? CheckLoads(string member, object model, object receiver, object?[] edit, RunGate run)
+    internal static (TableGuardReason Reason, string? Field)? CheckTable(string tableKey, TablePolicyRow? policy, object? model, object receiver, object?[] edit, RunGate run)
     {
-        var spectrum = member == "cCaseResponseSpectrum.SetLoads";
-        string[] fields = spectrum ? ["LoadName", "Func", "SF", "CSys", "Ang"] : ["LoadType", "LoadName", "SF"];
-        var cases = ComSession.GuardRead(model, "cSapModel.LoadCases", [], run)
-            ?? throw new InvalidDataException("missing load cases");
-        object?[] type = [edit[0], ComSession.GuardCaseType("0"), -1];
-        var code = ComSession.GuardRead(cases, "cLoadCases.GetTypeOAPI", type, run);
-        if (code is not 0 || !Equals(type[1], ComSession.GuardCaseType(spectrum ? "ResponseSpectrum" : "LinearStatic")))
-            return ("case missing, wrong type, or type read failed", null);
-
-        object?[] before = spectrum ? [edit[0], -1, null, null, null, null, null] : [edit[0], -1, null, null, null];
-        var read = member.Replace(".SetLoads", ".GetLoads", StringComparison.Ordinal);
-        if (ComSession.GuardRead(receiver, read, before, run) is not 0)
-            return ("load read failed", null);
-        if (before[1] is not int count || count < 0 || !Equals(edit[1], count))
-            return ("NumberLoads changed", "NumberLoads");
-        for (var column = 2; column < before.Length; column++)
-        {
-            var field = fields[column - 2];
-            if (before[column] is not Array baseline || edit[column] is not Array proposed
-                || baseline.Length != count || proposed.Length != count)
-                return ("malformed load arrays", field);
-            if (field != "SF" && !baseline.Cast<object?>().SequenceEqual(proposed.Cast<object?>()))
-                return ("non-SF load entry changed", field);
-        }
-        return null;
-    }
-
-    internal static (TableGuardReason Reason, string? Field)? CheckTable(TablePolicyRow policy, object? model, object receiver, object?[] edit, RunGate run)
-    {
-        var uniformLoadSets = policy.TableClass == TableClass.UniformLoadSetAssignments;
-        var gridLines = policy.TableClass == TableClass.GridLines;
-        var blankFields = uniformLoadSets ? policy.ReadOnlyFields : null;
-        if (ReadEditingTable(receiver, policy.TableKey, run) is not { } baseline)
+        var uniformLoadSets = policy?.TableClass == TableClass.UniformLoadSetAssignments;
+        var gridLines = policy?.TableClass == TableClass.GridLines;
+        if (ReadEditingTable(receiver, tableKey, run) is not { } baseline)
             return (TableGuardReason.TrustedReadFailed, null);
         var (oldFields, oldCount, oldData) = baseline;
-        if (FindNullCell(oldFields, oldData, blankFields) >= 0)
+        policy ??= ReadTableSchema(receiver, tableKey, run);
+        if (policy is null || FindNullCell(oldFields, oldData, policy.ReadOnlyFields) >= 0)
             return (TableGuardReason.TrustedReadFailed, null);
-
         var required = policy.IdentityFields;
         var baselineFields = oldFields.ToHashSet(StringComparer.Ordinal);
         if (oldFields.Length != 0)
@@ -79,44 +47,34 @@ internal static class EditScopeGuard
         // CSI may return display-only columns. Check any the script sent against
         // the same trusted rows, then omit them from the actual setter call.
         var identity = required.Concat(fields.Where(readOnly.Contains)).ToArray();
-        var addedCount = count - oldCount;
         var nameColumn = Array.FindIndex(identity, f => f is "Name" or "UniqueName" or "Material" or "LoadPattern");
         if (nameColumn < 0 && identity.Length > 0) nameColumn = 0;
-        var nullCell = FindNullCell(fields, data, blankFields);
+        var nullCell = FindNullCell(fields, data, policy.ReadOnlyFields);
         var nullRowOffset = nullCell < 0 ? -1 : nullCell / fields.Length * fields.Length;
 
         var existing = new Dictionary<string[], int>(RowIdentityComparer.Instance);
-        foreach (var (_, key) in Rows(oldFields, oldData, identity, uniformLoadSets))
+        foreach (var (_, key) in Rows(oldFields, oldData, identity))
             existing[key] = existing.GetValueOrDefault(key) + 1;
 
-        List<int>? addedOffsets = policy.RowPolicy == TableRowPolicy.AddOnly && addedCount > 0
-            && (!gridLines || addedCount <= MaxNewGridLines) ? [] : null;
+        var seenIdentities = Rows(oldFields, oldData, [.. required])
+            .Select(row => row.Key).ToHashSet(RowIdentityComparer.Instance);
+        var addedOffsets = new List<int>();
         var unmatched = new List<string[]>();
         string[]? nullRow = null;
-        foreach (var (offset, key) in Rows(fields, data, identity, uniformLoadSets))
+        foreach (var (offset, key) in Rows(fields, data, identity))
         {
             if (offset == nullRowOffset) nullRow = key;
             var copies = existing.GetValueOrDefault(key);
             if (copies == 0)
             {
                 unmatched.Add(key);
-                addedOffsets?.Add(offset);
+                addedOffsets.Add(offset);
             }
             else
                 existing[key] = copies - 1;
         }
 
         var missing = existing.FirstOrDefault(pair => pair.Value != 0).Key;
-        if (missing is not null && policy.RowPolicy == TableRowPolicy.AddOnly)
-        {
-            // Unmatched proposed rows can be independent additions. Identify the missing trusted row directly.
-            var idColumn = Array.IndexOf(identity, "ID");
-            var field = idColumn >= 0 && nameColumn >= 0
-                ? $"ID (Name={missing[nameColumn]}, ID={missing[idColumn]})"
-                : DescribeIdentityChange(identity, nameColumn, missing, unmatched, 1);
-            return (TableGuardReason.RowIdentityChanged, field);
-        }
-
         if (nullRow is not null)
         {
             // Account for the other rows first so a null or changed Name can be traced to the trusted row.
@@ -126,12 +84,21 @@ internal static class EditScopeGuard
                 identity, nameColumn, original ?? nullRow, nullRowOffset / fields.Length + 1));
         }
 
-        if (missing is not null || (addedCount != 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
-            return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched,
-                Math.Min(oldCount, count) + 1));
-        if (gridLines && addedCount > MaxNewGridLines)
-            return (TableGuardReason.NewRowLimitExceeded, null);
-        if (addedOffsets is not null && gridLines)
+        if (missing is not null)
+            return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched, Math.Min(oldCount, count) + 1));
+
+        foreach (var key in unmatched)
+        {
+            if (!seenIdentities.Add(key[..required.Count]))
+                return (gridLines ? TableGuardReason.DuplicateGridLineId : uniformLoadSets
+                    ? TableGuardReason.DuplicateAreaAssignment : TableGuardReason.RowIdentityChanged,
+                    DescribeIdentityChange(identity, nameColumn, null, [key], 1));
+            for (var i = required.Count; i < key.Length; i++)
+                if (!string.IsNullOrEmpty(key[i]))
+                    return (uniformLoadSets ? TableGuardReason.NewRowInvalid : TableGuardReason.RowIdentityChanged,
+                        DescribeField(identity[i], identity, nameColumn, key, 1));
+        }
+        if (addedOffsets.Count > 0 && gridLines)
         {
             var grid = model is null ? null : ComSession.GuardRead(model, "cSapModel.GridSys", [], run);
             object?[] names = [-1, null];
@@ -143,7 +110,7 @@ internal static class EditScopeGuard
             if (CheckNewGridLines(systems.ToHashSet(StringComparer.Ordinal), oldFields, oldData, fields, data, addedOffsets) is { } invalidGrid)
                 return invalidGrid;
         }
-        if (addedOffsets is not null && uniformLoadSets
+        if (addedOffsets.Count > 0 && uniformLoadSets
             && CheckNewUniformLoadSetAssignments(model, receiver, run, oldFields, oldData, fields, data, addedOffsets, readOnly) is { } invalidAssignment)
             return invalidAssignment;
         if (readOnly.Count > 0)
@@ -167,20 +134,22 @@ internal static class EditScopeGuard
     {
         if (fields.Length == 0) return $"NumberRecords (row {rowNumber})";
         var row = missing ?? unmatched[0];
+        var idColumn = Array.IndexOf(fields, "ID");
         if (missing is not null)
         {
             // A matched copy still leaves any missing copies available for field-by-field comparison.
             var proposed = ClosestIdentity(missing, unmatched, nameColumn);
             if (proposed is not null)
             {
-                if (nameColumn >= 0 && proposed[nameColumn] != row[nameColumn])
-                    return DescribeField(fields[nameColumn], fields, nameColumn, row, rowNumber);
-                for (var i = 0; i < fields.Length; i++)
-                    if (missing[i] != proposed[i]) return DescribeField(fields[i], fields, nameColumn, row, rowNumber);
+                var differences = Enumerable.Range(0, fields.Length).Where(i => missing[i] != proposed[i]).ToArray();
+                if (differences.Length == 1 && differences[0] != idColumn)
+                    return DescribeField(fields[differences[0]], fields, nameColumn, row, rowNumber);
             }
         }
 
-        return DescribeField(fields[nameColumn], fields, nameColumn, row, rowNumber);
+        if (idColumn >= 0 && nameColumn >= 0 && fields[nameColumn] == "Name")
+            return $"ID (Name={row[nameColumn]}, ID={row[idColumn]})";
+        return DescribeField(fields[idColumn >= 0 ? idColumn : nameColumn], fields, nameColumn, row, rowNumber);
     }
 
     private static string DescribeField(string field, string[] identity, int nameColumn, string[] row, int rowNumber) =>
@@ -302,6 +271,23 @@ internal static class EditScopeGuard
     private static bool TryFinite(string? value, out double number) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number) && double.IsFinite(number);
 
+    private static TablePolicyRow? ReadTableSchema(object receiver, string key, RunGate run)
+    {
+        object?[] args = [key, 0, -1, null, null, null, null, null];
+        if (ComSession.GuardRead(receiver, "cDatabaseTables.GetAllFieldsInTable", args, run) is not 0
+            || args[3] is not string[] fields || args[7] is not bool[] importable
+            || !Equals(args[2], fields.Length) || fields.Length != importable.Length
+            || fields.Length == 0 || fields.Any(string.IsNullOrEmpty)
+            || fields.Distinct(StringComparer.Ordinal).Count() != fields.Length)
+            return null;
+        var writable = fields.Where((field, index) => importable[index] && !field.EndsWith("GUID", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (writable.Length == 0) return null;
+        var identity = writable.Where(field => field is "Name" or "UniqueName" or "ID" or "LoadPattern" or "LoadCase" or "Story" or "Mode").ToArray();
+        return new TablePolicyRow(key, TableClass.Other, ApiFamily.Model, identity,
+            fields.Except(writable, StringComparer.Ordinal).ToArray(),
+            writable.Except(identity, StringComparer.Ordinal).ToArray());
+    }
+
     private static (string[] Fields, int Count, string[] Data)? ReadEditingTable(object receiver, string key, RunGate run)
     {
         object?[] args = [key, "", 0, null, -1, null];
@@ -326,11 +312,11 @@ internal static class EditScopeGuard
         return -1;
     }
 
-    private static IEnumerable<(int Offset, string[] Key)> Rows(string[] fields, string[] data, string[] identity, bool normalizeBlanks)
+    private static IEnumerable<(int Offset, string[] Key)> Rows(string[] fields, string[] data, string[] identity)
     {
         var columns = identity.Select(f => Array.IndexOf(fields, f)).ToArray();
         for (var offset = 0; offset < data.Length; offset += fields.Length)
-            yield return (offset, columns.Select(c => normalizeBlanks ? data[offset + c] ?? "" : data[offset + c]).ToArray());
+            yield return (offset, columns.Select(c => data[offset + c] ?? "").ToArray());
     }
 
     private sealed class RowIdentityComparer : IEqualityComparer<string[]>

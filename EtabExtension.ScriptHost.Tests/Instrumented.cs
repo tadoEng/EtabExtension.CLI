@@ -64,7 +64,8 @@ public class FakeModel : DispatchProxy
             "cFrameObj.AddByCoord" => Set(a, 6, "F-new:" + a[6] + ":" + a[7] + ":" + a[9], 0),
             "cFrameObj.GetSection" => Fill(a, 1, "SEC-" + a[0], 2, string.Empty, 0),
             "cFrameObj.Count" => 7,
-            "cSapModel.SetModelIsLocked" when (bool)a[0]! => 7, // test-only failed lock status
+            "cAnalyze.GetCaseStatus" => ReadAnalysisStatus(a),
+            "cAnalyze.SetRunCaseFlag" when (string?)a[0] == "FAIL" => 7,
             "cView.RefreshView" or "cView.RefreshWindow" when (int)a[0]! == -1 => 7, // test-only failed refresh status
             "cFrameObj.SetSection" when (string?)a[0] == "BOOM" => Boom(),
             "cStory.GetNameList" => Fill(a, 0, 1, 1, StoryNames, 3), // a NON-ZERO status
@@ -77,7 +78,8 @@ public class FakeModel : DispatchProxy
             "cDatabaseTables.GetTableForEditingArray" => ReadTable(a),
             "cDatabaseTables.GetTableForDisplayArray" => ReadTable(a, offset: 1),
             "cDatabaseTables.CancelTableEditing" => trace.CancelTables(),
-            "cDatabaseTables.ApplyEditedTables" => trace.ApplyTables(),
+            "cDatabaseTables.ApplyEditedTables" => ApplyTables(a),
+            "cDatabaseTables.GetAllFieldsInTable" => ReadTableFields(a),
             "cDatabaseTables.SetTableForEditingArray" when ((string[])a[4]!).Contains("NONZERO", StringComparer.Ordinal) => 7, // valid existing-row edit, NON-ZERO setter
             "cDatabaseTables.SetTableForEditingArray" when ((string[])a[4]!).Contains("THROW", StringComparer.Ordinal) => Boom(), // valid existing-row edit, throwing setter
             _ => m.ReturnType == typeof(void) ? null : m.ReturnType.IsValueType ? Activator.CreateInstance(m.ReturnType) : null,
@@ -96,6 +98,30 @@ public class FakeModel : DispatchProxy
             trace.Add("changed-then-throw");
             throw new COMException("fake RPC failure", unchecked((int)0x80010105));
         }
+    }
+
+    private int ReadAnalysisStatus(object?[] args)
+    {
+        args[0] = 1;
+        args[1] = new[] { "CASE" };
+        args[2] = new[] { trace.AnalysisCaseStatus };
+        return 0;
+    }
+
+    private int ApplyTables(object?[] args)
+    {
+        args[1] = trace.ApplyFatalErrors;
+        args[2] = trace.ApplyErrors;
+        return trace.ApplyTables();
+    }
+
+    private int ReadTableFields(object?[] args)
+    {
+        var fields = trace.TableFields ?? [];
+        args[2] = fields.Length;
+        args[3] = fields.ToArray();
+        args[7] = fields.Select(field => !field.EndsWith("GUID", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return 0;
     }
 
     private int ReadTable(object?[] a, int offset = 0)
@@ -171,12 +197,15 @@ public sealed class Trace(ScriptLog log)
     public string[] AreaNames { get; set; } = [];
     public int AreaNameReadStatus { get; set; }
     public (string[]? Fields, int Records, string[]? Data, int Status)? LoadSetDefinitions { get; set; }
+    public int AnalysisCaseStatus { get; set; }
     public int CaseTypeStatus { get; set; }
     public int LoadsReadStatus { get; set; }
     public bool ThrowOnLoadsRead { get; set; }
     public int CancelStatus { get; set; }
     public bool CancelThrows { get; set; }
     public int ApplyStatus { get; set; }
+    public int ApplyFatalErrors { get; set; }
+    public int ApplyErrors { get; set; }
     public bool ApplyThrows { get; set; }
     public int PendingUncheckedTables { get; set; }
     public int AppliedUncheckedTables { get; private set; }
@@ -240,11 +269,18 @@ internal sealed class TracingSink(Receipts inner, Trace trace) : IObserveSink
 
     public int EnterChecked(int site, object receiver, object?[] arguments) => Rec(sink.EnterChecked(site, receiver, arguments), "enter", site);
 
+    public int EnterTargeted(int site, bool invalidItemType, string? proposedGuid) => Rec(sink.EnterTargeted(site, invalidItemType, proposedGuid), "enter", site);
     public int EnterTableRead(int site, string? tableKey) => Rec(sink.EnterTableRead(site, tableKey), "enter", site);
 
     public void Status(int ticket, int code)
     {
         sink.Status(ticket, code);
+        trace.Add($"status:{ticket}={code}");
+    }
+
+    public void TableApplyStatus(int ticket, int code, int fatalErrors, int errors)
+    {
+        sink.TableApplyStatus(ticket, code, fatalErrors, errors);
         trace.Add($"status:{ticket}={code}");
     }
 

@@ -15,6 +15,7 @@ public sealed class ScriptLog
     private object gate = new(); // the run's lock once bound (CM1-C2): the host snapshots it from another thread
     private Func<bool> open = () => true;
     private bool truncated;
+    private string? lastLine;
 
     public ScriptLog(int maxChars) => this.maxChars = maxChars;
 
@@ -66,11 +67,28 @@ public sealed class ScriptLog
         }
     }
 
+    internal string? LastLine
+    {
+        get
+        {
+            lock (gate)
+            {
+                return lastLine;
+            }
+        }
+    }
+
     private void Append(string line)
     {
         lock (gate)
         {
-            if (truncated || !open())
+            if (!open())
+            {
+                return;
+            }
+            var start = line.LastIndexOf('\n') + 1;
+            lastLine = line.Substring(start, Math.Min(maxChars, line.Length - start));
+            if (truncated)
             {
                 return; // capped, or the run is closed: the finished line is not committed
             }

@@ -32,31 +32,10 @@ public sealed class ViewRefreshPolicyTests
             Assert.Contains(refused.Result.Denied, d => d.Symbol == "ETABSv1." + member && d.Family == DenyFamily.ApiFamilyOutsideIntent);
         }
 
-        var otherRows = MemberPolicy.Committed.Rows.Where(r => r.Member != member);
-        foreach (var changed in new[]
-        {
-            row with { Effect = EffectClass.ModelData },
-            row with { Access = MemberAccess.Read },
-            row with { Family = ApiFamily.View },
-            row with { Returns = ReturnClass.Data },
-        })
-        {
-            var refused = h.CheckWith(MemberPolicy.FromRows(otherRows.Append(changed)), code, "application");
-            Assert.False(refused.Result!.Passed, refused.Describe());
-            Assert.Contains(refused.Result.Denied, d => d.Symbol == "ETABSv1." + member && d.Family == DenyFamily.EtabsUnclassified);
-        }
-    }
-
-    [Fact]
-    public void another_application_write_cannot_be_admitted_under_the_view_only_effect()
-    {
-        const string member = "cSapModel.SetPresentUnits";
-        var changed = MemberPolicy.Committed.Find(member)! with { Effect = EffectClass.ViewOnly };
-        var policy = MemberPolicy.FromRows(MemberPolicy.Committed.Rows.Where(r => r.Member != member).Append(changed));
-        using var h = new Harness();
-        var refused = h.CheckWith(policy, "SapModel.SetPresentUnits(eUnits.kip_ft_F);", "application");
-        Assert.False(refused.Result!.Passed, refused.Describe());
-        Assert.Contains(refused.Result.Denied, d => d.Symbol == "ETABSv1." + member && d.Family == DenyFamily.EtabsUnclassified);
+        // Metadata cannot turn a refresh into a read or move it outside application intent.
+        var changed = row with { Family = ApiFamily.View, Access = MemberAccess.Read };
+        var check = h.CheckWith(MemberPolicy.FromRows([changed]), code);
+        Assert.Contains(check.Result!.Denied, d => d.Family == DenyFamily.ApiFamilyOutsideIntent);
     }
 
     [Fact]
