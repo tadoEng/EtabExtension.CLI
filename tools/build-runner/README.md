@@ -15,6 +15,7 @@ pwsh tools/build-runner/build-runner.ps1 -Inputs 'C:\geometry\inputs.json'
 pwsh tools/build-runner/build-runner.ps1 -Check -Script 'C:\scripts\build.cs'
 pwsh tools/build-runner/build-runner.ps1 -Write -Script 'C:\scripts\build.cs' -Label 'materials'
 pwsh tools/build-runner/build-runner.ps1 -Compare C-MATERIAL -Script 'C:\scripts\compare.cs'
+pwsh tools/build-runner/build-runner.ps1 -Practice -Script 'C:\scripts\practice-lint.cs'
 pwsh tools/build-runner/build-runner.ps1 -Complete
 ~~~
 
@@ -78,7 +79,7 @@ registration must be renewed. Sessions without a registered record can still run
 
 ## Execution and receipt checks
 
-An exclusive file handle covers Start, Inputs, Check, Write, Compare and Complete.
+An exclusive file handle covers Start, Inputs, Check, Write, Compare, Practice and Complete.
 Check compiles with the session pins and write families in its own run folder, writing
 check.request.json and check.result.json. It returns CHECKED or FAILED followed by a predicate,
 without attaching, adding a log row, or arming a latch. Before completion, a Write or Compare
@@ -147,6 +148,22 @@ COMPARE C-MATERIAL examined=1 different=0
 
 Counts are agent-reported; they are never inferred from a successful compile or process exit.
 Failed comparisons remain in the log, including their counts when the summary parses.
+
+### Practice
+
+Use `-Practice -Script <path>` for advisory reads before the first write and after analysis.
+Practice uses the session's pinned target, inputs and host, admits only read members, and requests zero
+analysis runs. The runner saves the check and run receipts alongside `practice.log` in the run folder.
+Practice leaves the ledger, latch and COMPLETE bytes unchanged.
+
+Log one line per check as `PRACTICE <check> examined=<n> flagged=<m> <reason>`.
+Validated lines follow `OK` and `IDS` in runner output. Any flag count up to the examined count is
+advisory. If the read or verification fails, the runner returns
+`PRACTICE unavailable examined=0 flagged=0 <reason>` and `IDS` with exit status 0.
+The runner supplies `template-units` from the receipt's original force and length units.
+It compares them with the pinned `units.force` and `units.length` and the independent
+`units.workbook` and `units.drawing` declarations when present. Use ETABS unit names such as
+`kip` and `ft` in those declarations. Missing declarations are reported as unavailable.
 
 For ASCE 7-16 `C-ELF` comparisons, read `Load Pattern Definitions - Auto Seismic - ASCE 7-16`
 with `cDatabaseTables.GetTableForDisplayArray`. Use a single blank field request to read all display

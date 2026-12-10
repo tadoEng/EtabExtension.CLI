@@ -366,7 +366,7 @@ function Assert-BuildAnalysisLimit($Result, $Context) {
         Assert-Build ((Test-BuildInteger $limit) -and $limit -eq $Context.maxAnalysisRuns) 'receipt-analysis-run-cap'
     }
 }
-function Assert-BuildGate($Result, $Session, $Context, [bool]$IsCompare) {
+function Assert-BuildGate($Result, $Session, $Context, [bool]$ReadOnly) {
     Assert-Build ($Context.fresh -is [bool] -and $Context.fresh) 'receipt-fresh'
     Assert-Build ((Get-BuildField $Result 'schema') -ceq $Session.schema) 'receipt-schema'
     Assert-Build ((Get-BuildField $Result 'runId') -ceq $Context.runId) 'receipt-runId'
@@ -374,7 +374,7 @@ function Assert-BuildGate($Result, $Session, $Context, [bool]$IsCompare) {
     Assert-BuildInputReceipt $Result $Session
     $class = Get-BuildField $Result 'class'
     Assert-Build ($class -cin @('readOnly','mutated')) 'outcome-class'
-    Assert-Build (-not $IsCompare -or $class -ceq 'readOnly') 'compare-readOnly'
+    Assert-Build (-not $ReadOnly -or $class -ceq 'readOnly') 'compare-readOnly'
     Assert-Build ($null -eq (Get-BuildField $Result 'uncertainReason')) 'outcome-uncertainReason'
     Assert-Build ($null -eq (Get-BuildField $Result 'thrown')) 'outcome-thrown'
     $denied = Get-BuildField $Result 'denied'
@@ -623,16 +623,79 @@ function Format-BuildFailureDetails($Result) {
     } else { '' }
     return " exception=$exceptionJson$scriptDetail lastLog=$lastLogJson"
 }
+function Format-BuildPracticeUnavailable([string]$Reason) {
+    return "PRACTICE unavailable examined=0 flagged=0 $($Reason -replace '[\p{C}\p{Zl}\p{Zp}]+',' ')"
+}
+function Get-BuildPracticeUnits($Session, $Result) {
+    if ($null -eq $Session['inputs']) {
+        return 'PRACTICE template-units examined=0 flagged=0 unavailable: no pinned unit declarations'
+    }
+    $bytes=[IO.File]::ReadAllBytes($Session.inputs.path)
+    $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+    Assert-Build ($digest -ceq $Session.inputs.sha256) 'pin-inputs'
+    $units=([Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF) | ConvertFrom-Json -AsHashtable).units
+    $before=$Result.observed.unitsBefore
+    $examined=0
+    $missing=[Collections.Generic.List[string]]::new()
+    $differences=@(foreach ($dimension in @('force','length')) {
+        foreach ($source in @('inputs','workbook','drawing')) {
+            $declaration=if ($source -ceq 'inputs') { $units } else { $units[$source] }
+            if ($declaration -isnot [System.Collections.IDictionary] -or $declaration[$dimension] -isnot [string] -or
+                [string]::IsNullOrWhiteSpace($declaration[$dimension])) {
+                $missing.Add("$source $dimension")
+                continue
+            }
+            $examined++
+            if ($before[$dimension] -ine $declaration[$dimension].Trim()) {
+                "$dimension template=$($before[$dimension]) $source=$($declaration[$dimension])"
+            }
+        }
+    })
+    $reason=if ($differences.Count) { $differences -join ', ' } else { 'template and available pinned units agree' }
+    if ($missing.Count) { $reason += '; unavailable: ' + ($missing -join ', ') }
+    $reason=$reason -replace '[\p{C}\p{Zl}\p{Zp}]+',' '
+    return "PRACTICE template-units examined=$examined flagged=$($differences.Count) $reason"
+}
+function Get-BuildPracticeLines($Result) {
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $lines=@(foreach ($line in ($Result.stdout -split '\r?\n')) {
+        if ($line -cnotmatch '^PRACTICE\b') { continue }
+        Assert-Build ($line -cmatch '^PRACTICE (?<check>[A-Za-z][A-Za-z0-9_-]*) examined=(?<examined>0|[1-9][0-9]*) flagged=(?<flagged>0|[1-9][0-9]*) (?<reason>[^\p{Cc}\p{Zl}\p{Zp}]+)\z') 'practice-output'
+        $check=$Matches.check; $examined=0L; $flagged=0L
+        Assert-Build ([long]::TryParse($Matches.examined,[ref]$examined) -and [long]::TryParse($Matches.flagged,[ref]$flagged) -and
+            $flagged -le $examined -and ($check -ine 'unavailable' -or $examined -eq 0) -and
+            -not [string]::IsNullOrWhiteSpace($Matches.reason) -and $check -ine 'template-units' -and $seen.Add($check)) 'practice-output'
+        $line
+    })
+    Assert-Build ($lines.Count -gt 0) 'practice-output'
+    return $lines
+}
+function Assert-BuildPracticeGate($Result, $Session, $Context) {
+    # Uncertain receipts can have missing postflight fields. Preserve the host's reason.
+    if ($Result -is [System.Collections.IDictionary]) {
+        $reason=$Result['uncertainReason']
+        if ($reason -is [string] -and $reason -cmatch '^[a-zA-Z]+\z') { throw "host-$reason" }
+    }
+    Assert-BuildGate $Result $Session $Context $true
+    foreach ($unit in @('force','length','temperature')) {
+        Assert-Build ($Result.observed.unitsSet[$unit] -ceq $Session.units[$unit]) 'practice-units-set'
+    }
+    Assert-BuildZero $Result 'observed.calls.write' 'practice-write'
+    Assert-Build ($Result.observed.familiesWritten.Count -eq 0 -and $Result.observed.tableEdits.Count -eq 0) 'practice-write'
+    Assert-Build (@($Result.observed.returnCodes | Where-Object { $_.member -ceq 'cAnalyze.RunAnalysis' }).Count -eq 0) 'analysis-run-limit'
+}
 function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
-    $rows = @(Read-BuildLog $Session)
+    $practiceRun = $Kind -ceq 'practice'
+    $rows = if (-not $practiceRun) { @(Read-BuildLog $Session) }
     $compareRun = $Kind -ceq 'compare'
+    $readOnlyRun = $compareRun -or $practiceRun
     $completed = $null -ne $Session['completedAtSequence']
     if ($compareRun) { Assert-Build ($Name -cin (Get-BuildRequired).name) "unknown-comparison:$Name" }
     $runId='-'; $runEntered=$false
     $gate='FAILED host'; $counts=@{examined=$null;different=$null}; $members=@(); $unlocked=$false
     $refusal=$null; $refusalCount=0; $refusalText=$null
-    $canReleaseRefusal=-not $compareRun -and -not $completed
+    $canReleaseRefusal=-not $readOnlyRun -and -not $completed
     $scriptThrew=$false; $runReceipt=$null; $families=@(); $analysisRuns=0
     $modelHashBefore=@{checked=$false;hash=$null}
     try {
@@ -650,7 +713,8 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         if ($null -ne $Session['inputs']) {
             $request.inputs=@{path=$Session.inputs.path;sha256=$Session.inputs.sha256}
         }
-        if (-not $compareRun) { $request.writeFamilies=@($Session.families) }
+        if ($practiceRun) { $request.limits.maxAnalysisRuns=0 }
+        if (-not $readOnlyRun) { $request.writeFamilies=@($Session.families) }
         $verbs=if ($Kind -ceq 'check') { @('check') } else { @('check','run') }
         foreach ($verb in $verbs) {
             if ($verb -ceq 'run') {
@@ -661,13 +725,15 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                         $modelHashBefore.checked=$true
                     } catch { } # A failed fingerprint check only prevents the no-change verdict.
                 }
-                $alreadyRun=0
-                foreach ($row in $rows) { $alreadyRun += [int]$row['analysisRuns'] }
-                $request.limits.maxAnalysisRuns=[Math]::Max(0,$script:AnalysisRunLimit-$alreadyRun)
-                $runEntered=$true
-                $Session.pending=$true
-                if (-not $compareRun) { $Session.latched=$true }
-                Save-BuildSession $Session
+                if (-not $practiceRun) {
+                    $alreadyRun=0
+                    foreach ($row in $rows) { $alreadyRun += [int]$row['analysisRuns'] }
+                    $request.limits.maxAnalysisRuns=[Math]::Max(0,$script:AnalysisRunLimit-$alreadyRun)
+                    $runEntered=$true
+                    $Session.pending=$true
+                    if (-not $compareRun) { $Session.latched=$true }
+                    Save-BuildSession $Session
+                }
                 $request.target=$Session.target; $request.expectedModelPath=$Session.modelPath; $request.resultPath=Join-Path $folder 'run.result.json'
             }
             $fresh = -not (Test-Path -LiteralPath $request.resultPath)
@@ -693,13 +759,22 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                 Assert-BuildShape $result $checkShape
                 Assert-BuildInputReceipt $result $Session
                 Assert-Build ($result.hostBuildId -ceq $Session.hostBuildId) 'check-build'
-                if ($completed) {
+                if ($completed -and -not $practiceRun) {
                     foreach ($member in $result.members) {
                         Assert-Build ($member.access -ceq 'read' -or ($member.access -ceq 'write' -and $member.member -cin $script:ViewRefreshMembers)) "complete-write-before-attach:$($member.member)"
                     }
                 }
-                if ($compareRun) { Assert-Build (@($result.members | Where-Object { $_.access -ceq 'write' }).Count -eq 0) 'compare-write-before-attach' }
+                if ($readOnlyRun) {
+                    Assert-Build (@($result.members | Where-Object { $_.access -cne 'read' }).Count -eq 0) "$Kind-write-before-attach"
+                }
                 Assert-BuildPins $Session
+            } elseif ($practiceRun) {
+                Assert-BuildPracticeGate $result $Session $context
+                $lines=@(Get-BuildPracticeLines $result)
+                $lines+=Get-BuildPracticeUnits $Session $result
+                [IO.File]::WriteAllLines((Join-Path $folder 'practice.log'),[string[]]$lines)
+                $script:AnswerIds.practice=$lines
+                return 'OK'
             } else {
                 $runReceipt=$result
                 if ($canReleaseRefusal -and $result -is [System.Collections.IDictionary] -and
@@ -749,7 +824,14 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
             }
             else { "FAILED refusal-limit $refusalText" }
         } elseif ($Kind -ceq 'check') { 'CHECKED' } else { 'OK' }
-    } catch { $gate="FAILED $($_.Exception.Message)" }
+    } catch {
+        if ($practiceRun) {
+            $unavailable=Format-BuildPracticeUnavailable $_.Exception.Message
+            if ($runId -cne '-') { [IO.File]::WriteAllLines((Join-Path $folder 'practice.log'),[string[]]@($unavailable)) }
+            return $unavailable
+        }
+        $gate="FAILED $($_.Exception.Message)"
+    }
     # Before completion, a refused comparison is still recorded as the latest attempt.
     if ($Kind -ceq 'check' -or (-not $runEntered -and ($completed -or -not $compareRun))) { return $gate }
     $Session.sequence++
@@ -769,7 +851,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     return $gate
 }
 function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0) {
-    $script:AnswerIds=@{session='-';run='-';digest='-';inputs=$null}
+    $script:AnswerIds=@{session='-';run='-';digest='-';inputs=$null;practice=@()}
     try { $lock = Enter-BuildLock }
     catch {
         $lockError=$_
@@ -819,16 +901,19 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
 }
 # One answer boundary for the CLI and offline tests, including early refusals.
 function Invoke-BuildAnswer([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0) {
-    $script:AnswerIds=@{session='-';run='-';digest='-';inputs=$null}
+    $script:AnswerIds=@{session='-';run='-';digest='-';inputs=$null;practice=@()}
     try {
         Assert-Build ($Mode -cne 'Library') 'arguments'
         $answer=Invoke-BuildCommand $Mode $Name $ScriptPath $Model $HostPath $TestClock
-    } catch { $answer="FAILED $($_.Exception.Message)" }
+    } catch {
+        $answer=if ($Mode -ceq 'Practice') { Format-BuildPracticeUnavailable $_.Exception.Message } else { "FAILED $($_.Exception.Message)" }
+    }
     if (($answer.StartsWith('FAILED') -or $answer.StartsWith($script:ThrownVerdict) -or $answer.StartsWith($script:RefusalVerdict)) -and
         -not $answer.Contains(' lastLog=')) { $answer+=' exception=null lastLog=null' }
     Write-Output $answer
     Write-Output "IDS session=$($script:AnswerIds.session) run=$($script:AnswerIds.run) digest=$($script:AnswerIds.digest)"
     if ($null -ne $script:AnswerIds.inputs) { Write-Output ("INPUTS " + ($script:AnswerIds.inputs | ConvertTo-Json -Compress)) }
+    if ($script:AnswerIds.practice.Count -gt 0) { Write-Output $script:AnswerIds.practice }
 }
 # Keep binding inside the answer boundary so malformed CLI arguments also get IDs.
 function Invoke-BuildCli {
@@ -843,8 +928,10 @@ function Invoke-BuildCli {
         [Parameter(Mandatory,ParameterSetName='Write')][switch]$Write,
         [Parameter(Mandatory,ParameterSetName='Write')][string]$Label,
         [Parameter(Mandatory,ParameterSetName='Compare')][string]$Compare,
+        [Parameter(Mandatory,ParameterSetName='Practice')][switch]$Practice,
         [Parameter(Mandatory,ParameterSetName='Write')]
         [Parameter(Mandatory,ParameterSetName='Compare')]
+        [Parameter(Mandatory,ParameterSetName='Practice')]
         [Parameter(Mandatory,ParameterSetName='Check')][string]$Script,
         [Parameter(Mandatory,ParameterSetName='Complete')][switch]$Complete
     )
@@ -868,7 +955,7 @@ function Invoke-BuildArguments([object[]]$RawArguments) {
                 $parameters[$key]=$RawArguments[$i]
             }
         }
-        $modes=@(@('Start','Check','Write','Compare','Complete','Inputs') | Where-Object { $parameters.ContainsKey($_) })
+        $modes=@(@('Start','Check','Write','Compare','Complete','Inputs','Practice') | Where-Object { $parameters.ContainsKey($_) })
         Assert-Build ($modes.Count -eq 1) 'arguments'
         $set=@($command.ParameterSets | Where-Object Name -CEQ $modes[0])[0]
         foreach ($parameter in $set.Parameters) {

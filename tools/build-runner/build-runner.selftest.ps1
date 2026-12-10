@@ -35,6 +35,10 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     }
     $req=Read-BuildJson $RequestPath
     $script:SeenFamilies=@($req.writeFamilies)
+    if ($script:FakeMode -clike 'practice-*') {
+        Check ($req.writeFamilies.Count -eq 0 -and $req.limits.maxAnalysisRuns -eq 0) "practice $Verb must have no write families or analysis budget"
+        Check ((Get-TestPracticeState (Get-BuildSession)) -ceq $script:PracticeState) 'practice must preserve persisted state even while ScriptHost is executing'
+    }
     $applicationWrites=@(foreach ($member in @('cView.RefreshView','cView.RefreshWindow','cSapModel.SetPresentUnits')) {
         if ($req.code.Contains('.'+$member.Split('.')[1]+'(')) { $member }
     })
@@ -56,7 +60,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     }
     $tableRefusal=$script:FakeMode -clike 'refusal-table-*'
     $memberRefusal=$script:FakeMode -cin @('refusal-member','refusal-member-sequence')
-    $throws=$script:FakeMode -clike 'script-throw*'
+    $throws=$script:FakeMode -clike 'script-throw*' -or $script:FakeMode -ceq 'practice-script-throw'
     $typedWrite=switch -CaseSensitive ($script:FakeMode) {
         'releases' { @{member='cFrameObj.SetReleases'; family='frameObject'} }
         'unmapped' { @{member='cFuture.SetValue'; family='model'} }
@@ -111,7 +115,13 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         $result.runId=$req.runId; $result.scriptDigest=Get-BuildDigest $req.code
         $result.limits.maxAnalysisRuns=$req.limits.maxAnalysisRuns
         $result.observed.modelFileBefore=$req.expectedModelPath; $result.observed.modelFileAfter=$req.expectedModelPath
-        $result.stdout=if ($req.code -cmatch '^COMPARE ') { $req.code } else { '' }
+        $result.stdout=if ($req.code -cmatch '^(COMPARE|PRACTICE) ') { $req.code } else { '' }
+        switch -CaseSensitive ($script:FakeMode) {
+            'practice-original-units' { $result.observed.unitsBefore.length='m'; $result.observed.unitsRestored.length='m' }
+            'practice-invalid-receipt' { $result.scriptDigest='0'*64 }
+            'practice-units-not-restored' { $result.class='uncertain'; $result.uncertainReason='unitsNotRestored' }
+            'practice-target-changed' { $result.class='uncertain'; $result.uncertainReason='targetChanged'; $result.attached=$false }
+        }
         if ($null -ne $tableEdit) {
             $result.class='mutated'
             $result.observed.calls=@{entered=3;completed=3;threw=0;incomplete=0;refused=0;read=1;write=2;nonZeroStatus=0}
@@ -254,6 +264,13 @@ function Set-TestRefusalReceipt($Result, $Request, [bool]$IsMember) {
     }
 }
 function New-TestSession { Start-BuildSession $script:FakeModel $script:FakeHost }
+function Get-TestPracticeState($Session) {
+    $paths=@('current.json',"$($Session.id)/runs.jsonl","$($Session.id)/session.json",'lock-refused.latch')
+    (@(foreach ($relative in $paths) {
+        $path=Join-Path $script:HomePath $relative
+        if ([IO.File]::Exists($path)) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($path)) } else { '-' }
+    }) -join '|')
+}
 function Read-LogFixture([string]$Name) { @(Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/logs/$Name.jsonl") | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }) }
 try {
     # Mutation T14: remove a writable policy family (for example grid or options) from FixedFamilies.
@@ -923,6 +940,66 @@ try {
     Expect-Failure { Invoke-BuildCommand 'Complete' } 'pin-inputs'
     [IO.File]::WriteAllBytes($state.inputs.path,$originalBytes)
     Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'restored pin and receipts complete'
+
+    $state=Get-BuildSession
+    $script:PracticeState=Get-TestPracticeState $state
+    $practiceCases=@(
+        # Mutation: hide clean findings or compare temporary units to the input record.
+        @{mode='practice-original-units';code='PRACTICE geometry examined=2 flagged=0 clean';expected='PRACTICE template-units examined=2 flagged=1 length template=m inputs=ft; unavailable: workbook force, drawing force, workbook length, drawing length';runs=1},
+        # Mutation: fail advisory flags or append a Practice row and advance COMPLETE.
+        @{mode='practice-flags';code="PRACTICE geometry examined=4 flagged=2 F1 F2`nPRACTICE materials examined=1 flagged=0 clean";expected='PRACTICE geometry examined=4 flagged=2 F1 F2';runs=1},
+        # Mutation: omit the independent write-member guard after a passing compile receipt.
+        @{mode='passed-write-check';code='SapModel.SetModelIsLocked(false);';expected='PRACTICE unavailable examined=0 flagged=0 practice-write-before-attach';runs=0},
+        # Mutation: bypass the busy session lock, or route a Practice refusal through the ledger.
+        @{mode='busy';code='PRACTICE geometry examined=1 flagged=0 clean';expected='PRACTICE unavailable examined=0 flagged=0 one-writer';runs=0},
+        # Mutation: echo findings before verifying the run ID/digest, restore status or target.
+        @{mode='practice-invalid-receipt';code='PRACTICE geometry examined=1 flagged=0 unverified';expected='PRACTICE unavailable examined=0 flagged=0 receipt-digest';runs=1},
+        @{mode='practice-units-not-restored';code='PRACTICE geometry examined=1 flagged=0 unverified';expected='PRACTICE unavailable examined=0 flagged=0 host-unitsNotRestored';runs=1},
+        @{mode='practice-target-changed';code='PRACTICE geometry examined=1 flagged=0 unverified';expected='PRACTICE unavailable examined=0 flagged=0 host-targetChanged';runs=1},
+        @{mode='practice-output';code='PRACTICE geometry examined=1 flagged=2 impossible';expected='PRACTICE unavailable examined=0 flagged=0 practice-output';runs=1},
+        # Mutation: arm or clear the write latch after a Practice script throws.
+        @{mode='practice-script-throw';code='PRACTICE geometry examined=1 flagged=0 unverified';expected='PRACTICE unavailable examined=0 flagged=0 outcome-thrown';runs=1}
+    )
+    foreach ($case in $practiceCases) {
+        $script:FakeMode=$case.mode; $script:RunCalls=0
+        [IO.File]::WriteAllText($scriptFile,$case.code)
+        $busy=if ($case.mode -ceq 'busy') { Enter-BuildLock }
+        try { $answer=@(Invoke-BuildArguments @('-Practice','-Script',$scriptFile)) }
+        finally { if ($null -ne $busy) { $busy.Dispose() } }
+        Check ($case.expected -cin $answer -and $script:RunCalls -eq $case.runs) "Practice $($case.mode) evidence and attach count ($answer)"
+        if ($case.expected.StartsWith('PRACTICE unavailable')) {
+            Check ($answer.Count -eq 2) "Practice $($case.mode) must suppress unverified findings"
+        } else {
+            Check ($answer[0] -ceq 'OK') "Practice $($case.mode) must keep flags advisory"
+            $ids=Assert-AnswerIds $answer[0..1] $state $case.code
+            $folder=Join-Path $script:HomePath "$($state.id)/$($ids.run)"
+            $logged=@(Get-Content -LiteralPath (Join-Path $folder 'practice.log'))
+            Check (($answer[2..($answer.Count-1)] -join "`n") -ceq ($logged -join "`n")) 'Practice log must echo all validated lines'
+            foreach ($verb in 'check','run') {
+                $request=Read-BuildJson (Join-Path $folder "$verb.request.json")
+                Check ($request.inputs.sha256 -ceq $digest) "Practice $verb must bind the pinned input"
+            }
+        }
+        Check ((Get-TestPracticeState $state) -ceq $script:PracticeState) "Practice $($case.mode) changed ledger, latch or COMPLETE bytes"
+        Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') "Practice $($case.mode) must preserve verified COMPLETE"
+    }
+
+    # Mutations: a busy Practice run arms the lock marker before COMPLETE, or a refusal clears an existing latch.
+    $script:FakeMode='good'; $state=New-TestSession
+    $script:PracticeState=Get-TestPracticeState $state
+    $busy=Enter-BuildLock
+    try { $answer=@(Invoke-BuildArguments @('-Practice','-Script',$scriptFile)) } finally { $busy.Dispose() }
+    Check ($answer[0] -ceq 'PRACTICE unavailable examined=0 flagged=0 one-writer' -and
+        (Get-TestPracticeState $state) -ceq $script:PracticeState) 'busy Practice before COMPLETE must leave the lock latch absent'
+    $state.latched=$true
+    Save-BuildSession $state
+    Write-BuildLockRefusal
+    $script:PracticeState=Get-TestPracticeState $state
+    $answer=@(Invoke-BuildArguments @('-Practice','-Script',$scriptFile))
+    Check ($answer[0] -ceq 'PRACTICE unavailable examined=0 flagged=0 lock-refused.latch' -and
+        (Get-TestPracticeState $state) -ceq $script:PracticeState) 'Practice must preserve existing latch markers'
+    "Practice: examined=$($practiceCases.Count + 2) cases; ledger, latch and COMPLETE unchanged"
+
     $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
     Check ((Invoke-BuildCommand 'Write' 'legacy write' $scriptFile) -ceq 'OK') 'legacy write still works'
     Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'inputs-before-first-write'
