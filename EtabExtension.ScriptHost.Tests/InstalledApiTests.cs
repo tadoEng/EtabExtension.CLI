@@ -54,7 +54,7 @@ public sealed class InstalledApiTests
 
         var problems = PolicyGenerator.CheckMemberPolicy(InstalledDll, MemberPolicy.Committed);
         Assert.Empty(problems);
-        Assert.Equal(168, MemberPolicy.Committed.RowCount); // includes five additional reviewed members
+        Assert.Equal(171, MemberPolicy.Committed.RowCount);
 
         // the generator's own guard: a void member classed csiStatus and a row naming nothing are reported
         var broken = MemberPolicy.FromRows(

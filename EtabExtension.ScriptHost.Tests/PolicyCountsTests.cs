@@ -28,16 +28,16 @@ public sealed class PolicyCountsTests
             ApiFamilies: 26,
             EtabsInterfaces: 143,
             HostComMembers: 9,
-            EffectClasses: 8,
+            EffectClasses: 9,
             ReturnClasses: 3,
-            MemberPolicyRows: 168, // includes five additional reviewed members
+            MemberPolicyRows: 171,
             TableKeys: 278,
             TableFields: 2620);
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);
-        Assert.Equal(57, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Write));
-        Assert.Equal(111, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Read));
+        Assert.Equal(59, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Write));
+        Assert.Equal(112, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Read));
 
         // The count constants in SymbolPolicy.cs equal their tables (both edited together, or this fails).
         var constants = new (int Constant, int Table)[]

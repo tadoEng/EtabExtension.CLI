@@ -75,6 +75,7 @@ namespace ETABSv1
         cPropFrame PropFrame { get; }
         cPropMaterial PropMaterial { get; }
         cStory Story { get; }
+        cView View { get; }
         string GetModelFilename(bool IncludePath = true);
         int GetPresentUnits_2(ref eForce forceUnits, ref eLength lengthUnits, ref eTemperature temperatureUnits);
         int SetPresentUnits_2(eForce forceUnits, eLength lengthUnits, eTemperature temperatureUnits);
@@ -84,6 +85,12 @@ namespace ETABSv1
         int InitializeNewModel(eUnits Units = eUnits.kip_in_F);
         eUnits GetDatabaseUnits();
         int GetVersion(ref string Version, ref double MyVersionNumber);
+    }
+
+    public interface cView
+    {
+        int RefreshView(int Window = 0, bool Zoom = true);
+        int RefreshWindow(int Window = 0);
     }
 
     public interface cGridSys

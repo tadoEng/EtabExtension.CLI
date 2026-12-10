@@ -243,17 +243,25 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
     Assert-Build ($Session.testSession -is [bool] -and -not $Session.testSession) 'test-session'
     Assert-BuildPins $Session
-    $lastWrite=0; $lastOtherWrite=0
+    $memberPolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'member-policy.v23.json')
+    $viewMembers=@($memberPolicy.rows | Where-Object effect -CEQ 'viewOnly' | ForEach-Object member)
+    $lastWrite=0; $lastOtherWrite=0; $trailingUnlocks=0
     for ($i=0; $i -lt $Rows.Count; $i++) {
         $row=$Rows[$i]
         Assert-Build ($row.sequence -eq ($i+1) -and $row.kind -cin @('write','compare')) 'log-sequence'
         if ($row.kind -ceq 'compare') { Assert-Build ($row.name -cin $Required.name) "unknown-comparison:$($row.name)" }
         else {
             Assert-Build ($row.gate -ceq 'OK') 'failed-write'
+            $modelMembers=@()
+            if ($row.Contains('writeMembers') -and $row.writeMembers -is [array]) {
+                $modelMembers=@($row.writeMembers | Where-Object { $_ -cnotin $viewMembers })
+                if ($row.writeMembers.Count -gt 0 -and $modelMembers.Count -eq 0) { continue }
+            }
             $lastWrite=$row.sequence
-            # Only an executed unlock-only last write qualifies for the results exception.
-            $unlockOnly = $row.Contains('unlocked') -and $row.unlocked -is [bool] -and $row.unlocked -and $row.writeMembers -is [array] -and $row.writeMembers.Count -eq 1 -and $row.writeMembers[0] -ceq 'cSapModel.SetModelIsLocked'
-            if (-not $unlockOnly) { $lastOtherWrite=$row.sequence }
+            # View refreshes do not affect the results exception for one final model unlock.
+            $unlockOnly = $row.Contains('unlocked') -and $row.unlocked -is [bool] -and $row.unlocked -and $modelMembers.Count -eq 1 -and $modelMembers[0] -ceq 'cSapModel.SetModelIsLocked'
+            if ($unlockOnly) { $trailingUnlocks++ }
+            else { $lastOtherWrite=$row.sequence; $trailingUnlocks=0 }
         }
     }
     foreach ($item in $Required) {
@@ -262,10 +270,7 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
         $latest = $attempts[-1]
         Assert-Build ($latest.gate -ceq 'OK' -and (Test-BuildInteger $latest.examined) -and $latest.examined -gt 0 -and (Test-BuildInteger $latest.different) -and $latest.different -eq 0) "comparison-failed:$($item.name)"
         $boundary = $lastWrite
-        if ($item.results -and $lastWrite -gt $lastOtherWrite) {
-            $writesAfter = @($Rows | Where-Object { $_.kind -ceq 'write' -and $_.sequence -gt $lastOtherWrite })
-            if ($writesAfter.Count -eq 1) { $boundary=$lastOtherWrite }
-        }
+        if ($item.results -and $trailingUnlocks -eq 1) { $boundary=$lastOtherWrite }
         Assert-Build ($latest.sequence -gt $boundary) "comparison-stale:$($item.name)"
     }
     return 'COMPLETE'

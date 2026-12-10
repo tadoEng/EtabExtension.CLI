@@ -65,6 +65,7 @@ public class FakeModel : DispatchProxy
             "cFrameObj.GetSection" => Fill(a, 1, "SEC-" + a[0], 2, string.Empty, 0),
             "cFrameObj.Count" => 7,
             "cSapModel.SetModelIsLocked" when (bool)a[0]! => 7, // test-only failed lock status
+            "cView.RefreshView" or "cView.RefreshWindow" when (int)a[0]! == -1 => 7, // test-only failed refresh status
             "cFrameObj.SetSection" when (string?)a[0] == "BOOM" => Boom(),
             "cStory.GetNameList" => Fill(a, 0, 1, 1, StoryNames, 3), // a NON-ZERO status
             "cPropFrame.GetNameList" => Fill(a, 0, 0, 1, Array.Empty<string>(), 5), // a NON-ZERO status

@@ -28,10 +28,19 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($script:FakeMode -ceq 'stale-table-policy') {
             $pins.tablePolicy='7c03327feeb21f26d947cfc689a4ee9895b114edf53cbb4a267a31f70f2f4ad0'
         }
+        if ($script:FakeMode -ceq 'stale-member-policy') {
+            $pins.memberPolicy='314d23955096fba5a725b0f77abfb0aba44adf3806a6ce57957e56e38567c75e'
+        }
         return @{hostBuildId='fixture-build';contract='scripthost.v2';memberPolicySha256=$pins.memberPolicy;tablePolicySha256=$pins.tablePolicy}
     }
     $req=Read-BuildJson $RequestPath
     $script:SeenFamilies=@($req.writeFamilies)
+    $applicationWrites=@(foreach ($member in @('cView.RefreshView','cView.RefreshWindow','cSapModel.SetPresentUnits')) {
+        if ($req.code.Contains('.'+$member.Split('.')[1]+'(')) { $member }
+    })
+    if ($applicationWrites.Count -gt 0) {
+        Check ('application' -cin $req.writeFamilies) "viewport $Verb requires application intent"
+    }
     $tableEdit=switch -CaseSensitive ($script:FakeMode) {
         'grid-add' { @{key='Grid Definitions - Grid Lines';fieldCount=11;family='grid'} }
         'auto-seismic-edit' { @{key=$script:AutoSeismicKey;fieldCount=27;family='loadPattern'} }
@@ -50,6 +59,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($null -ne $tableEdit) {
             $members=@($tableWrites | ForEach-Object { @{member=$_;family='tables';access='write';returns='csiStatus';callable=$true} })
         }
+        $members+=@($applicationWrites | ForEach-Object { @{member=$_;family='application';access='write';returns='csiStatus';callable=$true} })
         $denied=@(); $passed=$true
         if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
         if ($req.code -ceq 'compile error') { $passed=$false }
@@ -69,6 +79,11 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $result.observed.familiesWritten=@(@{family='tables';successful=2;failed=0;uncertain=0})
             $result.observed.returnCodes=@($tableWrites + 'cDatabaseTables.GetTableForDisplayArray' | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
             $result.observed.tableEdits=@(@{key=$tableEdit.key;fieldCount=$tableEdit.fieldCount;applied=$true;readBackObserved=$true})
+        } elseif ($applicationWrites.Count -gt 0) {
+            $result.class='mutated'
+            $result.observed.calls.write=$applicationWrites.Count
+            $result.observed.familiesWritten=@(@{family='application';successful=$applicationWrites.Count;failed=0;uncertain=0})
+            $result.observed.returnCodes=@($applicationWrites | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
         } elseif ($req.writeFamilies.Count -gt 0 -or $script:FakeMode -ceq 'mutated') {
             $result.class='mutated'
             $result.observed.calls.write=1
@@ -389,6 +404,28 @@ try {
     [IO.File]::WriteAllLines($logPath,@((Read-LogFixture 'good') | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
     Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'persisted completion'
     'T10 unlock and persistence: examined=2; locked model refused, persisted good log COMPLETE'
+    # T18 mutations: refresh must not stale C-*; mixing a refresh with a model write must not preserve stale C-*.
+    $script:FakeMode='stale-member-policy'
+    Expect-Failure { New-TestSession } 'host-policy'
+    $script:FakeMode='good'
+    Check ($session.pins.memberPolicy -ceq '6104cfc28391034795e3e6f7aab8625f11524b7a1a1a729b0d04affb30b5d063') 'T18 member policy hash'
+    $refreshScript=Join-Path $script:TestRoot 'refresh.cs'
+    foreach ($method in @('RefreshView','RefreshWindow')) {
+        $code=if ($method -ceq 'RefreshView') { 'SapModel.View.RefreshView(0, false);' } else { 'SapModel.View.RefreshWindow(0);' }
+        [IO.File]::WriteAllText($refreshScript,$code)
+        Check ((Invoke-BuildCommand 'Write' $method $refreshScript) -ceq 'OK') "T18 $method is allowed after COMPLETE"
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($rows[-1].writeMembers.Count -eq 1 -and $rows[-1].writeMembers[0] -ceq "cView.$method") "T18 $method receipt"
+        Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') "T18 $method must not stale C-*"
+    }
+    $rows[22].writeMembers+= 'cView.RefreshView'
+    Check ((Test-BuildCompletion $state $rows $required) -ceq 'COMPLETE') 'T18 refresh alongside unlock preserves the results exception'
+    [IO.File]::WriteAllText($refreshScript,'SapModel.SetPresentUnits(eUnits.kip_ft_F); SapModel.View.RefreshView(0, false);')
+    Check ((Invoke-BuildCommand 'Write' 'units and refresh' $refreshScript) -ceq 'OK') 'T18 mixed application write'
+    $rows=@(Read-BuildLog (Get-BuildSession))
+    Check ($rows[-1].writeMembers.Count -eq 2) 'T18 mixed application receipt'
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'comparison-stale:C-MATERIAL'
+    'T18 refresh staleness: examined=5; old host refused, each refresh preserves C-*, mixed unlock exempt, mixed model write stales C-*'
     # Mutation: accept a string as the check's Boolean success flag, then attach.
     $session=New-TestSession; $script:FakeMode='malformed-check'; $script:RunCalls=0
     $result=Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile

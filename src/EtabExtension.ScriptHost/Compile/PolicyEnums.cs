@@ -78,6 +78,7 @@ public enum EffectClass
     Analysis,
     Design,
     Unclassified,
+    ViewOnly,
 }
 
 /// <summary>What a member's return value means (CM1-L4); never inferred from <c>Int32</c>.</summary>
@@ -88,7 +89,7 @@ public enum ReturnClass
     Void,
 }
 
-/// <summary>Whether a reviewed member reads or changes the model (replaces r0's name rule).</summary>
+/// <summary>Whether a reviewed member requires write intent (replaces r0's name rule).</summary>
 public enum MemberAccess
 {
     Read,

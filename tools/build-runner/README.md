@@ -27,6 +27,8 @@ Start also fixes a 600-second run budget, default script units (kip, ft, F), wri
 build ID, and SHA-256 pins for the executable, managed payload, both policy files and comparison
 list. The policies beside this source tree must match the embedded policies reported by the
 published host's version command. A policy change requires a matching published host and a new session.
+The member policy with viewport refresh has SHA-256
+`6104cfc28391034795e3e6f7aab8625f11524b7a1a1a729b0d04affb30b5d063`.
 The table class policy has SHA-256
 `dfc2de9f5f3f081b65bb8945a8bde565386230e0fd8c3c318ae09d941f16848a`.
 This pin includes the Grid Lines policy that reads existing grid system names through
@@ -110,10 +112,16 @@ require the fields used by the comparison in `FieldsKeysIncluded`.
 The pinned JSON file supplies 21 required names and flags the three comparisons that need analysis
 results. Complete checks the latest attempt for each name. Unknown names, missing names, failures,
 zero examined items or any difference refuse completion. Non-results comparisons must follow the
-last write. Results comparisons may precede one final successful unlock-only write, provided its
-only observed write member is cSapModel.SetModelIsLocked and the model was observed unlocked.
-They must follow every earlier write. The log must have consecutive sequence numbers and match the
+last model write. Results comparisons may precede one final successful unlock, provided its
+only observed model write member is `cSapModel.SetModelIsLocked` and the model was observed unlocked.
+They must follow every earlier model write. The log must have consecutive sequence numbers and match the
 session's persisted count. A test or latched session cannot print COMPLETE.
+
+After `COMPLETE`, run a `-Write` script containing `SapModel.View.RefreshView(0, false);` to show
+the finished model at the default zoom. The runner serializes this call with other ETABS work and
+checks its receipt. A successful refresh-only write preserves all `C-*` comparisons, including when
+the script uses `RefreshWindow` instead. A write that also changes the model follows the usual
+comparison ordering rules.
 
 The agent authors the comparison code and reports its counts. The runner establishes read-only
 execution, ordering and coverage of the required names; it does not independently establish that
@@ -144,4 +152,6 @@ runner requests and acceptance of an applied and read-back table edit receipt.
 T16 checks that Start rejects a host with the previous table policy hash and accepts the ASCE 7-16
 edit receipt with `loadPattern` intent in both runner requests.
 T17 checks material definition and frame load assignment receipts and their write families in both requests.
+T18 checks the member policy pin, successful refreshes after COMPLETE, and comparison staleness
+for refresh-only and mixed writes.
 Do not store working scripts, model information or live receipts in this repository.

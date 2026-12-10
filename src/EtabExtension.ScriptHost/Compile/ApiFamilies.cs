@@ -72,10 +72,15 @@ public static class ApiFamilies
     /// <summary>Number of interfaces in the table.</summary>
     public static int InterfaceCount => ByInterface.Count;
 
-    /// <summary>Member-specific ownership for the reviewed model-lock operation; other members retain their interface family.</summary>
-    public static ApiFamily? OfMember(string member) => member == "cSapModel.SetModelIsLocked"
-        ? ApiFamily.Analysis
-        : Of(member[..member.IndexOf('.', StringComparison.Ordinal)]);
+    /// <summary>Reviewed overrides for model locking and viewport refreshes.</summary>
+    public static ApiFamily? OfMember(string member) => member switch
+    {
+        "cSapModel.SetModelIsLocked" => ApiFamily.Analysis,
+        _ when IsViewRefresh(member) => ApiFamily.Application,
+        _ => Of(member[..member.IndexOf('.', StringComparison.Ordinal)]),
+    };
+
+    internal static bool IsViewRefresh(string member) => member is "cView.RefreshView" or "cView.RefreshWindow";
 
     /// <summary>All mapped interface names.</summary>
     public static IEnumerable<string> Interfaces => ByInterface.Keys;

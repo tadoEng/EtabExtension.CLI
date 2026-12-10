@@ -34,10 +34,13 @@ public sealed class MemberPolicy
 
     public IEnumerable<MemberPolicyRow> Rows => rows.Values;
 
-    /// <summary>Model data plus the exact reviewed check-analysis effect. Other analysis operations stay denied.</summary>
-    public static bool IsCallableEffect(MemberPolicyRow row) => row.Effect == EffectClass.ModelData
-        || row is { Member: "cAnalyze.RunAnalysis", Family: ApiFamily.Analysis,
-            Effect: EffectClass.Analysis, Access: MemberAccess.Write, Returns: ReturnClass.CsiStatus };
+    /// <summary>Model data and the exact reviewed analysis and viewport operations.</summary>
+    public static bool IsCallableEffect(MemberPolicyRow row) => ApiFamilies.IsViewRefresh(row.Member)
+        ? row is { Effect: EffectClass.ViewOnly, Family: ApiFamily.Application,
+            Access: MemberAccess.Write, Returns: ReturnClass.CsiStatus }
+        : row.Effect == EffectClass.ModelData
+            || row is { Member: "cAnalyze.RunAnalysis", Family: ApiFamily.Analysis,
+                Effect: EffectClass.Analysis, Access: MemberAccess.Write, Returns: ReturnClass.CsiStatus };
 
     public MemberPolicyRow? Find(string member) => rows.TryGetValue(member, out var r) ? r : null;
 

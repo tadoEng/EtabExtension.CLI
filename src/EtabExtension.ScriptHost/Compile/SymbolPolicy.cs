@@ -159,7 +159,7 @@ public static class SymbolPolicy
     public const int TableGuardReasonsCount = 9;
     public const int ApiFamiliesCount = 26;
     public const int EtabsInterfacesCount = 143;
-    public const int EffectClassesCount = 8;
+    public const int EffectClassesCount = 9;
     public const int ReturnClassesCount = 3;
 
     /// <summary>API families that can never be in a request's <c>writeFamilies</c> (bad request).</summary>

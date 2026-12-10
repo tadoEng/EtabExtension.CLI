@@ -35,7 +35,7 @@ Exit codes:
 | File | Contents | Made by |
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
+| `member-policy.v23.json` | 171 reviewed rows (59 writes, 112 reads) | hand-reviewed against Cardex `etabs-api-23.3` |
 | `table-policy.v23.json` | 278 editable table keys and 2,620 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
@@ -76,7 +76,7 @@ so these methods are reviewed as `modelData` / `read`, with documented CSI statu
 They require no write intent and do not enter `familiesWritten`; `results` remains never writable.
 `GetModelIsLocked` is an application `modelData` / `read` with return class `data` (Boolean).
 
-Five additional model-data members bring the policy to 168 rows (57 writes, 111 reads).
+Five additional model-data members cover area group assignment, spectrum eccentricity and run flags.
 Area group assignment uses `cAreaObj.SetGroupAssign` in `areaObject`; spectrum eccentricity
 uses `cCaseResponseSpectrum.SetEccentricity` / `GetEccentricity` in `loadCase`;
 case run flags use `cAnalyze.SetRunCaseFlag` / `GetRunCaseFlag` in `analysis`.
@@ -84,10 +84,22 @@ Only the run-flag documentation explicitly defines zero-success status, so those
 `csiStatus`. The other three document only Int32 and use `data`. No file, path or program
 parameter occurs in these five signatures. Unreviewed neighbouring members remain refused.
 
-Display reads do not consult the editable-table key map. Unlisted tables can be read with
-empty write intent; editing an unlisted table is still refused as `unknownKey`.
+### View refresh
+
+`cView.RefreshView(Window, Zoom)` and `cView.RefreshWindow(Window)` are reviewed with the
+`viewOnly` effect and require `application` write intent. Scripts reach them through the
+`cSapModel.View` navigation property. `SapModel.View.RefreshView(0, false)` refreshes all
+windows and restores the default zoom. `Zoom: true` preserves the current zoom.
+
+Both calls are recorded as `application` writes in the v2 receipt so the runner checks their
+return codes. Cardex documents zero as success for `RefreshView`. Its `RefreshWindow` page
+specifies `Int32`, so the policy conservatively checks for zero there as well. The runner uses the
+pinned member policy to exclude these view-only calls when determining comparison staleness.
 
 ### Table classes
+
+Display reads do not consult the editable-table key map. Unlisted tables can be read with
+empty write intent; editing an unlisted table is still refused as `unknownKey`.
 
 | Class | Inventory tables | Editable fields |
 | --- | ---: | ---: |
