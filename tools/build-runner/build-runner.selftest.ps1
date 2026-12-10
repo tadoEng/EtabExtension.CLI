@@ -54,6 +54,8 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         Check ('tables' -cin $req.writeFamilies -and $tableEdit.family -cin $req.writeFamilies) "$($tableEdit.key) $Verb requires tables and $($tableEdit.family)"
         $tableWrites=@('cDatabaseTables.SetTableForEditingArray','cDatabaseTables.ApplyEditedTables')
     }
+    $tableRefusal=$script:FakeMode -clike 'refusal-table-*'
+    $memberRefusal=$script:FakeMode -ceq 'refusal-member'
     if ($Verb -ceq 'check') {
         $script:CheckCalls++
         $writing=$req.code.Contains('SetModelIsLocked')
@@ -61,6 +63,16 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($writing) { $members=@(@{member='cSapModel.SetModelIsLocked';family='analysis';access='write';returns='csiStatus';callable=$true}) }
         if ($null -ne $tableEdit) {
             $members=@($tableWrites | ForEach-Object { @{member=$_;family='tables';access='write';returns='csiStatus';callable=$true} })
+        }
+        if ($tableRefusal) {
+            $members+=@(
+                @{member='cDatabaseTables.GetTableForEditingArray';family='tables';access='read';returns='csiStatus';callable=$true}
+                @{member='cDatabaseTables.SetTableForEditingArray';family='tables';access='write';returns='csiStatus';callable=$true}
+                @{member='cDatabaseTables.ApplyEditedTables';family='tables';access='write';returns='csiStatus';callable=$true}
+            )
+        }
+        if ($memberRefusal) {
+            $members+=@{member='cCaseStaticLinear.SetLoads';family='loadCase';access='write';returns='csiStatus';callable=$true}
         }
         $members+=@($applicationWrites | ForEach-Object { @{member=$_;family='application';access='write';returns='csiStatus';callable=$true} })
         if ($req.code.Contains('.GetModelIsLocked(')) {
@@ -97,10 +109,75 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $result.observed.returnCodes=@(@{member='cSapModel.SetModelIsLocked';code=0;count=1;firstLine=1})
         }
         if ($script:FakeMode -ceq 'failed-write') { $result.observed.calls.nonZeroStatus=1 }
+        if ($tableRefusal -or $memberRefusal) {
+            Set-TestRefusalReceipt $result $req $memberRefusal
+        }
         Save-BuildJson $req.resultPath $result
     }
     if ($Verb -ceq 'check' -and $req.code -ceq 'compile error') { return 1 }
     return 0
+}
+function Set-TestRefusalReceipt($Result, $Request, [bool]$IsMember) {
+    $mode=$script:FakeMode
+    $withUnits=$mode -ceq 'refusal-table-r9'
+    $Result.class='uncertain'; $Result.uncertainReason='hostFailure'; $Result.stdout=''
+    $Result.thrown=@{
+        type='EtabExtension.ScriptHost.Api.EtabsCallRefusedException'
+        message=$(if ($withUnits) { 'an earlier refusal latched: no further ETABS call is admitted' } else { 'edit scope guard: UnknownGridSystem' })
+        line=$null
+    }
+    $o=$Result.observed
+    $o.modelFileBefore=[IO.Path]::ChangeExtension($Request.expectedModelPath,'.$et')
+    $o.modelFileAfter=$o.modelFileBefore
+    $o.unitsBefore.length='inch'; $o.unitsRestored.length='inch'
+    $o.calls=@{entered=4;completed=4;threw=0;incomplete=0;refused=1;read=4;write=0;nonZeroStatus=0}
+    $o.trace=@{receipts=4;complete=$true;truncated=$false}
+    $o.returnCodes=@(@{member='cDatabaseTables.GetTableForEditingArray';code=0;count=1;firstLine=5})
+    $o.familiesWritten=@()
+    $o.tableGuard=@{key='Grid Definitions - Grid Lines';reason='unknownGridSystem';field='Name (Name=G1)';line=16;sequence=5}
+    $o.guardRefusal=@{member='cDatabaseTables.SetTableForEditingArray';reason='tableGuard';field=$null;row=$null;line=16;sequence=5}
+    if ($withUnits) {
+        $o.calls.entered=5; $o.calls.completed=5; $o.calls.refused=2; $o.calls.write=1
+        $o.trace.receipts=5
+        $o.returnCodes+=@{member='cSapModel.SetPresentUnits';code=0;count=1;firstLine=3}
+        $o.familiesWritten=@(@{family='application';successful=1;failed=0;uncertain=0})
+        $o.tableGuard=@{key='Area Load Assignments - Uniform Load Sets';reason='trustedReadFailed';field='Story';line=13;sequence=6}
+        $o.guardRefusal.line=13; $o.guardRefusal.sequence=6
+    }
+    if ($IsMember) {
+        $Result.thrown=$null
+        $o.returnCodes=@()
+        $o.tableGuard=$null
+        $o.guardRefusal=@{member='cCaseStaticLinear.SetLoads';reason='NumberLoads changed';field='Name';row='LC1';line=3;sequence=5}
+    }
+    switch -CaseSensitive ($mode) {
+        'refusal-table-applied' {
+            $o.tableEdits=@(@{key='Grid Definitions - Grid Lines';fieldCount=2;applied=$true;readBackObserved=$true})
+            $o.calls.entered=6; $o.calls.completed=6; $o.calls.write=2; $o.trace.receipts=6
+            $o.tableGuard.sequence=7; $o.guardRefusal.sequence=7
+            $o.familiesWritten=@(@{family='tables';successful=2;failed=0;uncertain=0})
+            $o.returnCodes+=@(
+                @{member='cDatabaseTables.SetTableForEditingArray';code=0;count=1;firstLine=6}
+                @{member='cDatabaseTables.ApplyEditedTables';code=0;count=1;firstLine=7}
+            )
+        }
+        'refusal-table-truncated' { $o.trace.truncated=$true }
+        'refusal-table-model-family' {
+            $o.calls.read=3; $o.calls.write=1
+            $o.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
+            $o.returnCodes+=@{member='cSapModel.SetModelIsLocked';code=0;count=1;firstLine=3}
+        }
+        'refusal-table-exception' { $Result.thrown.type='System.InvalidOperationException' }
+        'refusal-table-unrestored' { $o.unitsRestored.length='ft' }
+        'refusal-table-changed-file' { [IO.File]::AppendAllText($Request.expectedModelPath,'changed') }
+        'refusal-table-no-attestation' { [void]$o.Remove('guardRefusal') }
+        'refusal-table-unaccounted-write' { $o.calls.read=3; $o.calls.write=1 }
+        'refusal-table-refresh' {
+            $o.calls.read=3; $o.calls.write=1
+            $o.familiesWritten=@(@{family='application';successful=1;failed=0;uncertain=0})
+            $o.returnCodes+=@{member='cView.RefreshView';code=0;count=1;firstLine=3}
+        }
+    }
 }
 function New-TestSession { Start-BuildSession $script:FakeModel $script:FakeHost }
 function Read-LogFixture([string]$Name) { @(Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/logs/$Name.jsonl") | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }) }
@@ -535,6 +612,74 @@ try {
     $answer=@(Invoke-BuildArguments @('-Write','-Label','uniform load set missing read-back','-Script',$scriptFile))
     Check ($answer[0] -ceq 'FAILED table-readBack') "T17 missing read-back: $($answer[0])"
     'T17 table classes: examined=4; intent and applied/read-back receipts required'
+    # T20 mutations: latch clean r7/r9 receipts, skip counting restored units or erase the refusal details.
+    $script:FakeMode='good'
+    $session=New-TestSession
+    foreach ($item in $required) {
+        [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=0")
+        Check ((Invoke-BuildCommand 'Compare' $item.name $scriptFile) -ceq 'OK') "T20 compare $($item.name)"
+    }
+    $cleanCases=@(
+        @{mode='refusal-table-r7';code='// Grid Lines';reason='unknownGridSystem';field='Name';row='Name=G1'}
+        @{mode='refusal-table-r9';code='SapModel.SetPresentUnits(eUnits.kip_ft_F);';reason='trustedReadFailed';field='Story';row='unavailable'}
+        @{mode='refusal-member';code='// SetLoads';reason='NumberLoads changed';field='Name';row='LC1'}
+    )
+    $count=0
+    foreach ($case in $cleanCases) {
+        $script:FakeMode=$case.mode
+        [IO.File]::WriteAllText($scriptFile,$case.code)
+        $answer=@(Invoke-BuildArguments @('-Write','-Label',$case.mode,'-Script',$scriptFile))
+        $ids=Assert-AnswerIds $answer $session $case.code
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        $count++
+        $row=$rows[-1]
+        $prefix='REFUSED-NO-CHANGE reason="{0}" field="{1}" row="{2}"' -f $case.reason,$case.field,$case.row
+        Check ($answer[0].StartsWith($prefix) -and $answer[0].EndsWith("count=$count. No change was made; fix the script and retry.") -and
+            $row.runId -ceq $ids.run -and $row.gate -ceq 'REFUSED-NO-CHANGE' -and $row.refusalCount -eq $count -and
+            $row.refusal.reason -ceq $case.reason -and $row.refusal.field -ceq $case.field -and
+            -not $state.latched -and -not $state.pending) "T20 clean $($case.mode): $($answer[0])"
+    }
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T20 clean refusals must preserve all earlier comparisons'
+
+    # T21 mutations: forgive an apply, truncated trace, model write, unaccounted write,
+    # unrelated exception, failed unit restore, un-restorable application write or changed file.
+    foreach ($case in @(
+        @{mode='applied';code='// Apply'},@{mode='truncated';code='// Truncated'},
+        @{mode='model-family';code='SapModel.SetModelIsLocked(false);'},
+        @{mode='exception';code='// Throw'},@{mode='unrestored';code='// Units'},
+        @{mode='changed-file';code='// File'},@{mode='no-attestation';code='// Legacy receipt'},
+        @{mode='unaccounted-write';code='// Unknown write'},
+        @{mode='refresh';code='SapModel.View.RefreshView(0, false);'}
+    )) {
+        $session=New-TestSession
+        $script:FakeMode="refusal-table-$($case.mode)"
+        [IO.File]::WriteAllText($scriptFile,$case.code)
+        $answer=@(Invoke-BuildArguments @('-Write','-Label',$case.mode,'-Script',$scriptFile))
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($answer[0] -ceq 'FAILED outcome-class' -and $state.latched -and -not $state.pending -and
+            $rows.Count -eq 1 -and $rows[0].gate -ceq $answer[0]) "T21 $($case.mode) must latch: $($answer[0])"
+        Expect-Failure { Invoke-BuildCommand 'Write' 'retry' $scriptFile } 'session-latched'
+    }
+
+    # T22 mutation: allow a fourth refusal or reset the persisted tally after a successful write.
+    $session=New-TestSession
+    for ($count=1; $count -le 4; $count++) {
+        $script:FakeMode='refusal-table-r7'
+        [IO.File]::WriteAllText($scriptFile,'// Refused Grid Lines')
+        $answer=@(Invoke-BuildArguments @('-Write','-Label','guard','-Script',$scriptFile))
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($rows[-1].refusalCount -eq $count -and -not $state.pending) "T22 logged count $count"
+        if ($count -lt 4) {
+            Check ($answer[0].StartsWith('REFUSED-NO-CHANGE ') -and -not $state.latched) "T22 clean refusal $count"
+            $script:FakeMode='good'
+            [IO.File]::WriteAllText($scriptFile,'SapModel.SetModelIsLocked(false);')
+            Check ((Invoke-BuildCommand 'Write' 'corrected' $scriptFile) -ceq 'OK') "T22 next write after refusal $count"
+        } else {
+            Check ($answer[0].StartsWith('FAILED refusal-limit ') -and $state.latched) 'T22 fourth refusal must latch'
+            Expect-Failure { Invoke-BuildCommand 'Write' 'retry' $scriptFile } 'session-latched'
+        }
+    }
+    'T20-T22 guard refusals: r7, r9 and member stay fresh; nine unsafe receipts latch; fourth clean refusal latches'
     'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"

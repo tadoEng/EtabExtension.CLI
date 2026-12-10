@@ -74,6 +74,10 @@ public sealed record Observed
     public required UnitStatuses UnitStatuses { get; init; }
     public required CallCounts Calls { get; init; }
     public required TableGuardTrip? TableGuard { get; init; }
+
+    /// <summary>A pre-dispatch policy refusal with no independent run failure.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuardRefusal? GuardRefusal { get; init; }
     public required TraceInfo Trace { get; init; }
     public required IReadOnlyList<ReturnCodeLine> ReturnCodes { get; init; }
     public required IReadOnlyList<TableEdit> TableEdits { get; init; }
@@ -108,6 +112,8 @@ public sealed record UnitStatuses(int? Get, int? Set, int? Restore);
 public sealed record CallCounts(int Entered, int Completed, int Threw, int Incomplete, int Refused, int Read, int Write, int NonZeroStatus);
 
 public sealed record TableGuardTrip(string Key, TableGuardReason Reason, string? Field, int Line, int Sequence);
+
+public sealed record GuardRefusal(string Member, string Reason, string? Field, string? Row, int Line, int Sequence);
 
 public sealed record TraceInfo(int Receipts, bool Complete, bool Truncated);
 

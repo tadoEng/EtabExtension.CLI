@@ -315,6 +315,12 @@ The original mutation runs are in `docs/cm1b-mutation-ledger.md`; restricted-edi
 ## Result contract v2
 
 The advertised contract is now `scripthost.v2` and run results use `scripthost.result.v2`.
+An optional `observed.guardRefusal` records a pre-dispatch table or member policy refusal when
+the host saw no independent run failure and the script ended normally or with a cage refusal.
+Its fields are `member`, `reason`, `field`, `row`, `line` and `sequence`. For table
+refusals, use the existing `observed.tableGuard` for the reason and field details. The receipt
+continues to report `uncertain` / `hostFailure`. The build runner checks the write counts,
+trace, restoration and model file before treating a refusal as safe to retry.
 Request and check schemas remain v1. The result change is additive; the version bump lets consumers with
 closed v1 deserializers reject the new shape explicitly.
 

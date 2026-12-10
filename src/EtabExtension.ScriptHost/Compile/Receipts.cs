@@ -85,6 +85,7 @@ public sealed class Receipts : IObserveSink
     private readonly Dictionary<int, EditState> editByTicket = [];
     private readonly Dictionary<int, string?> readKeyByTicket = [];
     private int refused;
+    private GuardRefusal? guardRefusal;
     private bool latched;
     // Successful, checked, unconsumed stages. A failed attempt poisons apply until a successful cancel.
     private readonly List<EditState> stages = [];
@@ -236,10 +237,19 @@ public sealed class Receipts : IObserveSink
                 latched = true;
                 ScopeGuardFailed = true;
                 refused++;
+                var sequence = entries.Count + 1;
                 if (s.Kind == CallSiteKind.TableEdit)
-                    TableGuard = new TableGuardTrip(arguments[0] as string ?? string.Empty, t.Reason, t.Field, s.Line, entries.Count + 1);
+                {
+                    TableGuard = new TableGuardTrip(arguments[0] as string ?? string.Empty, t.Reason, t.Field, s.Line, sequence);
+                    guardRefusal = new GuardRefusal(s.Member, "tableGuard", null, null, s.Line, sequence);
+                }
                 var detail = t.Field is null ? t.Reason.ToString() : $"{t.Reason}: {t.Field}";
-                throw new EtabsCallRefusedException("edit scope guard: " + (failure?.Message ?? detail));
+                var message = failure?.Message ?? detail;
+                if (s.Kind != CallSiteKind.TableEdit)
+                {
+                    guardRefusal ??= new GuardRefusal(s.Member, message, "Name", arguments[0] as string, s.Line, sequence);
+                }
+                throw new EtabsCallRefusedException("edit scope guard: " + message);
             }
             var ticket = Admit(site);
             if (s.Kind == CallSiteKind.TableEdit)
@@ -320,6 +330,7 @@ public sealed class Receipts : IObserveSink
             {
                 ScopeGuardFailed = true;
                 refused++;
+                guardRefusal ??= new GuardRefusal(s.Member, "applyWithoutCheckedStages", null, null, s.Line, entries.Count + 1);
                 throw new EtabsCallRefusedException("apply requires successful, checked, unconsumed table stages and no failed stage since cancel");
             }
             if (entries.Count >= maxReceipts)
@@ -351,7 +362,10 @@ public sealed class Receipts : IObserveSink
                     Uncertain: g.Count(e => e.Outcome != ReceiptOutcome.Returned
                         || (e.Site.Returns == ReturnClass.CsiStatus && e.Code is null))))
                 .ToArray();
-            return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard, families, ScopeGuardFailed);
+            return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard, families, ScopeGuardFailed)
+            {
+                GuardRefusal = guardRefusal,
+            };
         }
     }
 
@@ -463,4 +477,7 @@ public sealed class Receipts : IObserveSink
 }
 
 /// <summary>The receipt facts of one run, frozen when the run closed.</summary>
-public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnlyList<ReturnCodeLine> ReturnCodes, IReadOnlyList<TableEdit> TableEdits, TableGuardTrip? TableGuard, IReadOnlyList<FamilyWriteCounts> FamiliesWritten, bool ScopeGuardFailed = false);
+public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnlyList<ReturnCodeLine> ReturnCodes, IReadOnlyList<TableEdit> TableEdits, TableGuardTrip? TableGuard, IReadOnlyList<FamilyWriteCounts> FamiliesWritten, bool ScopeGuardFailed = false)
+{
+    internal GuardRefusal? GuardRefusal { get; init; }
+}

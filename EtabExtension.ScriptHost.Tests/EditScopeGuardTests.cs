@@ -199,11 +199,14 @@ public sealed class EditScopeGuardTests
 [Collection(FakeEtabsGroup.Name)]
 public sealed class EditScopePipelineTests
 {
-    private const string TableCode = """
+    private const string TableSetup = """
         int v = 0; string[] fields = { "Name", "Ordinate" }, data = { "CHANGED", "X" };
-        try { SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref v, ref fields, 1, ref data); } catch { }
-        try { SapModel.GetModelIsLocked(); } catch { }
         """;
+    private const string TableSetter = """
+        SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref v, ref fields, 1, ref data);
+        """;
+    private const string TableCode = TableSetup + "\ntry { " + TableSetter +
+        " } catch { }\ntry { SapModel.GetModelIsLocked(); } catch { }";
 
     [Fact(DisplayName = "caught edit-scope refusal remains hostFailure")]
     public void caught_scope_refusal_remains_host_failure()
@@ -218,9 +221,38 @@ public sealed class EditScopePipelineTests
             Assert.Equal(2, run.Result.Observed.Calls.Refused);
             Assert.Empty(run.Result.Observed.FamiliesWritten);
             Assert.Null(run.Result.Thrown);
+            var refusal = Assert.IsType<GuardRefusal>(run.Result.Observed.GuardRefusal);
+            Assert.Equal(table ? "cDatabaseTables.SetTableForEditingArray" : "cCaseStaticLinear.SetLoads", refusal.Member);
+            Assert.Equal(table ? "tableGuard" : "case missing, wrong type, or type read failed", refusal.Reason);
+            Assert.Equal(table ? null : "WRONG", refusal.Row);
+            Assert.Equal(run.Result.Observed.Calls.Entered + 1, refusal.Sequence);
             examined++;
         }
         Assert.Equal(2, examined);
+    }
+
+    // Mutations: let an unrelated script exception or a restore failure hide behind the guard's hostFailure.
+    [Theory]
+    [InlineData("uncaught guard", false, false, true)]
+    [InlineData("later cage refusal", true, false, true)]
+    [InlineData("later script exception", true, true, false)]
+    [InlineData("host restoration throws", true, false, false)]
+    public void guard_attestation_requires_no_independent_exception(string scenario, bool catchGuard,
+        bool throwAfterGuard, bool attested)
+    {
+        using var h = new RunHarness();
+        if (scenario == "host restoration throws")
+            h.World.SetThrowsAt = 2;
+        var code = catchGuard
+            ? TableCode + (throwAfterGuard ? "\nthrow new System.InvalidOperationException(\"after guard\");" : "\nSapModel.GetModelIsLocked();")
+            : TableSetup + "\n" + TableSetter;
+        var run = h.Run(code, "tables", "grid");
+
+        Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.HostFailure), run.Class);
+        Assert.NotNull(run.Result!.Observed.TableGuard);
+        Assert.Equal(attested, run.Result.Observed.GuardRefusal is not null);
+        Assert.Equal(throwAfterGuard ? "System.InvalidOperationException" : "EtabExtension.ScriptHost.Api.EtabsCallRefusedException",
+            run.Result.Thrown?.Type);
     }
 
     [Fact(DisplayName = "late trusted read cannot dispatch a setter")]

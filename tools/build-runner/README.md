@@ -81,10 +81,25 @@ A run prints OK only after these checks:
 A failed Write compilation prints FAILED followed by its predicate and exits 1 without latching,
 adding a write log row, or advancing the sequence. A successful retry followed by all required
 comparisons can reach COMPLETE.
-Compilation completes before the write latch is armed. A failed write run latches the session. Neither
-further writes nor completion can clear the latch. A pending invocation after interruption also
-prevents reuse. Comparisons use an empty JSON writeFamilies array for both check and run. A check
-report containing a write member is refused before run, even if it says passed.
+Compilation completes before the write latch is armed. A failed write run latches the session.
+An interrupted pending invocation also prevents reuse. Comparisons use an empty JSON writeFamilies
+array for both check and run. A check report containing a write member is refused before run,
+even if it says passed.
+
+Before completion, a write can return `REFUSED-NO-CHANGE` (exit 1) when ScriptHost attests to a
+pre-dispatch table or member guard refusal. The runner requires a complete trace with no apply,
+table edit, model-family write, or independent exception. Any script writes must be successful
+`cSapModel.SetPresentUnits` calls, accounted for individually, with the original units restored.
+Both model paths must match the bound working copy. The runner also compares the bound .edb's
+SHA-256 before and after the run when the file exists. A changed file or an unreadable hash on a
+present file blocks the no-change verdict.
+
+The verdict identifies the reason, field, row and script line when available and tells the agent
+to fix the script and retry. The runner logs the refusal and its session-wide count. The first
+three qualifying refusals keep earlier comparisons fresh and allow the next write. The fourth
+returns `FAILED refusal-limit` and latches the session, even if intervening writes succeeded.
+Use a matching ScriptHost build containing the guard attestation. Earlier receipts without the
+attestation follow the ordinary failure latch because their table guard can obscure other host failures.
 
 Every answer prints two lines: the verdict, then
 IDS session=<id|-> run=<id|-> digest=<sha256|->. A dash means the identifier is not available;
@@ -166,4 +181,8 @@ It catches removal of the compile-check gate that refuses `SetPresentUnits` alon
 and verifies that refused attempts leave completion intact.
 T19 catches ignoring failed comparisons logged after the saved completion sequence. It verifies
 that `-Complete` refuses, revocation persists, and a passing retry restores completion.
+T20 through T22 exercise r7- and r9-shaped table receipts and a typed member refusal, comparison
+freshness, and writes retried after a clean refusal. The mutations cover a prior apply, a truncated
+trace, model-family and unaccounted writes, an unrelated exception, an unrestored unit setting, a
+changed model file, a missing attestation, a view refresh, and a fourth qualifying refusal.
 Do not store working scripts, model information or live receipts in this repository.

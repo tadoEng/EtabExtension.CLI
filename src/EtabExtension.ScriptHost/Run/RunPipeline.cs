@@ -411,6 +411,12 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         var f = frozen ?? throw new InvalidOperationException("the result is built only from a closed run");
         var calls = f.Receipts?.Calls;
         var reasons = new HashSet<UncertainReason>([.. f.Reasons, .. watcher]);
+        // The table-guard classifier takes precedence even over independent failures.
+        // Attest the refusal only when the host saw none and the script exited normally or through the cage.
+        var guardRefusal = reasons.Count == 0 &&
+            (f.Thrown is null || f.Thrown.Type == typeof(EtabsCallRefusedException).FullName)
+            ? f.Receipts?.GuardRefusal
+            : null;
         if (f.Receipts?.ScopeGuardFailed == true) reasons.Add(UncertainReason.HostFailure);
         var facts = new RunFacts { Attached = attached, Reasons = reasons, Calls = calls, TableGuard = f.Receipts?.TableGuard };
         var (cls, reason) = Classifier.Classify(facts);
@@ -440,6 +446,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
                 UnitStatuses = f.Statuses,
                 Calls = calls ?? new CallCounts(0, 0, 0, 0, 0, 0, 0, 0),
                 TableGuard = f.Receipts?.TableGuard,
+                GuardRefusal = guardRefusal,
                 Trace = f.Receipts?.Trace ?? new TraceInfo(0, true, false),
                 ReturnCodes = f.Receipts?.ReturnCodes ?? [],
                 TableEdits = f.Receipts?.TableEdits ?? [],
