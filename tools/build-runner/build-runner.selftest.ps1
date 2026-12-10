@@ -103,6 +103,15 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($req.code.Contains('.GetModelIsLocked(')) {
             $members+=@{member='cSapModel.GetModelIsLocked';family='analysis';access='read';returns='data';callable=$true}
         }
+        $practiceMember=switch -CaseSensitive ($script:FakeMode) {
+            'practice-display-setter' { @{member='cDatabaseTables.SetLoadCasesSelectedForDisplay';family='tables'} }
+            'practice-output-selection' { @{member='cAnalysisResultsSetup.DeselectAllCasesAndCombosForOutput';family='results'} }
+            'practice-object-selection' { @{member='cSelect.ClearSelection';family='select'} }
+            'practice-view-refresh' { @{member='cView.RefreshView';family='application'} }
+        }
+        if ($null -ne $practiceMember) {
+            $members+=@{member=$practiceMember.member;family=$practiceMember.family;access='read';returns='csiStatus';callable=$true}
+        }
         $denied=@(); $passed=$true
         if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
         if ($req.code -ceq 'compile error') { $passed=$false }
@@ -945,11 +954,16 @@ try {
     $script:PracticeState=Get-TestPracticeState $state
     $practiceCases=@(
         # Mutation: hide clean findings or compare temporary units to the input record.
-        @{mode='practice-original-units';code='PRACTICE geometry examined=2 flagged=0 clean';expected='PRACTICE template-units examined=2 flagged=1 length template=m inputs=ft; unavailable: workbook force, drawing force, workbook length, drawing length';runs=1},
+        @{mode='practice-original-units';code='PRACTICE geometry examined=2 flagged=0 clean';expected='PRACTICE template-units examined=2 flagged=1 length template=m inputs=ft; unavailable: workbook force, drawing force, workbook length, drawing length';clean='PRACTICE geometry examined=2 flagged=0 clean';runs=1},
         # Mutation: fail advisory flags or append a Practice row and advance COMPLETE.
-        @{mode='practice-flags';code="PRACTICE geometry examined=4 flagged=2 F1 F2`nPRACTICE materials examined=1 flagged=0 clean";expected='PRACTICE geometry examined=4 flagged=2 F1 F2';runs=1},
+        @{mode='practice-flags';code="PRACTICE geometry examined=4 flagged=2 F1 F2`nPRACTICE materials examined=1 flagged=0 clean";expected='PRACTICE geometry examined=4 flagged=2 F1 F2';clean='PRACTICE materials examined=1 flagged=0 clean';runs=1},
         # Mutation: omit the independent write-member guard after a passing compile receipt.
         @{mode='passed-write-check';code='SapModel.SetModelIsLocked(false);';expected='PRACTICE unavailable examined=0 flagged=0 practice-write-before-attach';runs=0},
+        # Mutation: remove the policy-effect guard and admit selection changes labeled read.
+        @{mode='practice-display-setter';code='var cases = new[] { "MODAL" }; SapModel.DatabaseTables.SetLoadCasesSelectedForDisplay(ref cases);';expected='PRACTICE unavailable examined=0 flagged=0 practice-effect-before-attach:cDatabaseTables.SetLoadCasesSelectedForDisplay';runs=0},
+        @{mode='practice-output-selection';code='SapModel.Results.Setup.DeselectAllCasesAndCombosForOutput();';expected='PRACTICE unavailable examined=0 flagged=0 practice-effect-before-attach:cAnalysisResultsSetup.DeselectAllCasesAndCombosForOutput';runs=0},
+        @{mode='practice-object-selection';code='SapModel.SelectObj.ClearSelection();';expected='PRACTICE unavailable examined=0 flagged=0 practice-effect-before-attach:cSelect.ClearSelection';runs=0},
+        @{mode='practice-view-refresh';code='var view = SapModel.View; view.RefreshView (0, false);';expected='PRACTICE unavailable examined=0 flagged=0 practice-effect-before-attach:cView.RefreshView';runs=0},
         # Mutation: bypass the busy session lock, or route a Practice refusal through the ledger.
         @{mode='busy';code='PRACTICE geometry examined=1 flagged=0 clean';expected='PRACTICE unavailable examined=0 flagged=0 one-writer';runs=0},
         # Mutation: echo findings before verifying the run ID/digest, restore status or target.
@@ -974,6 +988,10 @@ try {
             $ids=Assert-AnswerIds $answer[0..1] $state $case.code
             $folder=Join-Path $script:HomePath "$($state.id)/$($ids.run)"
             $logged=@(Get-Content -LiteralPath (Join-Path $folder 'practice.log'))
+            if ($case.ContainsKey('clean')) {
+                Check ($case.clean -cin $answer) "Practice $($case.mode) stdout dropped the clean finding"
+                Check ($case.clean -cin $logged) "Practice $($case.mode) log dropped the clean finding"
+            }
             Check (($answer[2..($answer.Count-1)] -join "`n") -ceq ($logged -join "`n")) 'Practice log must echo all validated lines'
             foreach ($verb in 'check','run') {
                 $request=Read-BuildJson (Join-Path $folder "$verb.request.json")

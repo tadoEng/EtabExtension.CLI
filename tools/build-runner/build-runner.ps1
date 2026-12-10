@@ -670,6 +670,21 @@ function Get-BuildPracticeLines($Result) {
     Assert-Build ($lines.Count -gt 0) 'practice-output'
     return $lines
 }
+function Assert-BuildPracticeMembers($Members) {
+    $policy=Read-BuildJson (Join-Path $script:PolicyRoot 'member-policy.v23.json')
+    $byMember=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach ($row in $policy.rows) { $byMember.Add($row.member,$row) }
+    foreach ($member in $Members) {
+        $name=$member.member
+        $row=$null
+        # ScriptHost's read class also covers display/output setters. Admit queries,
+        # property getters and result providers from the pinned model-data policy.
+        Assert-Build ($byMember.TryGetValue($name,[ref]$row) -and $row.effect -ceq 'modelData' -and
+            $row.access -ceq 'read' -and $name -cnotlike 'cDatabaseTables.GetTableForEditing*' -and
+            ($row.returns -ceq 'data' -or $name -cmatch '\.(Get|Count|IsSpringCoupled$|Verify(Passed|Sections)$)' -or
+                $name -cmatch '^c(AnalysisResults|DesignForces)\.')) "practice-effect-before-attach:$name"
+    }
+}
 function Assert-BuildPracticeGate($Result, $Session, $Context) {
     # Uncertain receipts can have missing postflight fields. Preserve the host's reason.
     if ($Result -is [System.Collections.IDictionary]) {
@@ -768,6 +783,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                     Assert-Build (@($result.members | Where-Object { $_.access -cne 'read' }).Count -eq 0) "$Kind-write-before-attach"
                 }
                 Assert-BuildPins $Session
+                if ($practiceRun) { Assert-BuildPracticeMembers $result.members }
             } elseif ($practiceRun) {
                 Assert-BuildPracticeGate $result $Session $context
                 $lines=@(Get-BuildPracticeLines $result)

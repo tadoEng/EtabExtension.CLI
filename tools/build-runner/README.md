@@ -152,8 +152,9 @@ Failed comparisons remain in the log, including their counts when the summary pa
 ### Practice
 
 Use `-Practice -Script <path>` for advisory reads before the first write and after analysis.
-Practice uses the session's pinned target, inputs and host, admits only read members, and requests zero
-analysis runs. The runner saves the check and run receipts alongside `practice.log` in the run folder.
+Practice uses the session's pinned target, inputs and host. It admits pure model and result reads from
+the pinned member policy and requests zero analysis runs. Changes to display filters, output selection,
+object selection, and views are refused before attach. The runner saves both receipts alongside `practice.log`.
 Practice leaves the ledger, latch and COMPLETE bytes unchanged.
 
 Log one line per check as `PRACTICE <check> examined=<n> flagged=<m> <reason>`.
