@@ -458,6 +458,28 @@ try {
         -not (Test-Path -LiteralPath (Join-Path $script:HomePath 'lock-refused.latch'))) 'T18 refusals must leave COMPLETE and its log intact'
     Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T18 session is still COMPLETE after refusals'
     'T18 persisted completion: examined=11; old host refused, four read/refresh runs accepted, mixed unlock exempt, five post-COMPLETE attempts refused without run or latch'
+    # T19 mutation: ignore failed comparisons logged after the saved COMPLETE sequence.
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=1')
+    $answer=@(Invoke-BuildArguments @('-Compare','C-STORY','-Script',$scriptFile))
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer[0] -ceq 'FAILED compare-different' -and $rows[-1].gate -ceq $answer[0] -and
+        $rows[-1].different -eq 1 -and $rows[-1].sequence -gt $completedAt) 'T19 post-COMPLETE failed comparison must be logged'
+    $afterFailedCompare=$state.completedAtSequence
+    # Recreate a session saved by the old runner, which kept the completion marker.
+    $state.completedAtSequence=$completedAt
+    Save-BuildSession $state
+    $answer=@(Invoke-BuildArguments @('-Complete'))
+    Check ($answer[0] -ceq 'FAILED comparison-failed:C-STORY') 'T19 post-COMPLETE failed compare must make -Complete refuse'
+    $state=Get-BuildSession
+    Check ($null -eq $state.completedAtSequence -and $null -eq $afterFailedCompare -and
+        $state.sequence -eq $rows.Count -and -not $state.pending -and -not $state.latched) 'T19 failed compare and -Complete must persist revocation without latching'
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'comparison-failed:C-STORY'
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
+    Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile) -ceq 'OK') 'T19 rerun failed comparison'
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T19 passing retry must restore COMPLETE'
+    $state=Get-BuildSession
+    Check ($state.completedAtSequence -eq $state.sequence -and $state.sequence -gt $rows.Count) 'T19 restored completion must persist the new verified sequence'
+    'T19 latest comparison: examined=1 post-COMPLETE mismatch; refusal and revocation persisted, passing retry restored COMPLETE'
     # Mutation: accept a string as the check's Boolean success flag, then attach.
     $session=New-TestSession; $script:FakeMode='malformed-check'; $script:RunCalls=0
     $result=Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile

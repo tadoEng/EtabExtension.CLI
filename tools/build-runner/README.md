@@ -112,21 +112,21 @@ require the fields used by the comparison in `FieldsKeysIncluded`.
 ## Completion
 
 The pinned JSON file supplies 21 required names and flags the three comparisons that need analysis
-results. Complete checks the latest attempt for each name. Unknown names, missing names, failures,
+results. Complete checks the latest logged attempt for each name across the entire log. Unknown names, missing names, failures,
 zero examined items or any difference refuse completion. Non-results comparisons must follow the
 last model write. Results comparisons may precede one final successful unlock, provided its
 only observed model write member is `cSapModel.SetModelIsLocked` and the model was observed unlocked.
 They must follow every earlier model write. The log must have consecutive sequence numbers and match the
 session's persisted count. A test or latched session cannot print COMPLETE. A successful Complete
-saves the verified log sequence in the session. Call `-Complete` again to save the sequence for a
-session completed with an older runner.
+saves the verified log sequence in the session. A logged comparison failure clears that sequence.
+Rerun the failed comparison successfully, then call `-Complete` to restore completion.
 
 After `COMPLETE`, run a `-Write` script containing `SapModel.View.RefreshView(0, false);` to show
 the finished model at the default zoom. The runner serializes this call with other ETABS work and
 checks its receipt. After completion, scripts may read any members allowed by ScriptHost and call
 `cView.RefreshView` or `cView.RefreshWindow`. `-Compare` still requires read-only scripts. The runner
 rejects `cSapModel.SetPresentUnits` and every other script write during the compile check, before
-ScriptHost attaches to ETABS. Refusals leave the verified completion sequence, run log and latch
+ScriptHost attaches to ETABS. Pre-attach refusals leave the verified completion sequence, run log and latch
 state intact. Later reads and refreshes preserve the `C-*` evidence used to establish completion.
 
 The agent authors the comparison code and reports its counts. The runner establishes read-only
@@ -161,4 +161,6 @@ T17 checks material definition and frame load assignment receipts and their writ
 T18 checks the member policy pin, persisted completion, and post-completion reads and refreshes.
 It catches removal of the compile-check gate that refuses `SetPresentUnits` alongside `RefreshView`
 and verifies that refused attempts leave completion intact.
+T19 catches ignoring failed comparisons logged after the saved completion sequence. It verifies
+that `-Complete` refuses, revocation persists, and a passing retry restores completion.
 Do not store working scripts, model information or live receipts in this repository.

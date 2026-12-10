@@ -257,7 +257,7 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
             $modelMembers=@()
             if ($row.Contains('writeMembers') -and $row.writeMembers -is [array]) {
                 $modelMembers=@($row.writeMembers | Where-Object { $_ -cnotin $script:ViewRefreshMembers })
-                if ($row.writeMembers.Count -gt 0 -and $modelMembers.Count -eq 0) { continue }
+                if ($modelMembers.Count -eq 0) { continue }
             }
             $lastWrite=$row.sequence
             # View refreshes do not affect the results exception for one final model unlock.
@@ -359,6 +359,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);unlocked=$unlocked}
     [IO.File]::AppendAllText((Join-Path $script:HomePath "$($Session.id)/runs.jsonl"), ($row | ConvertTo-Json -Compress -Depth 10)+[Environment]::NewLine)
     $Session.pending=$false
+    if ($compareRun -and $gate -cne 'OK') { $Session['completedAtSequence']=$null }
     if (-not $compareRun -and $gate -ceq 'OK') { $Session.latched=$false }
     Save-BuildSession $Session
     return $gate
@@ -389,8 +390,14 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
         if ($Mode -ceq 'Complete') {
             $rows=@(Read-BuildLog $session)
             $completedAt=$session['completedAtSequence']
-            if ($null -ne $completedAt) { $rows=@($rows | Select-Object -First $completedAt) }
-            $verdict=Test-BuildCompletion $session $rows @(Get-BuildRequired)
+            try { $verdict=Test-BuildCompletion $session $rows @(Get-BuildRequired) }
+            catch {
+                if ($null -ne $completedAt) {
+                    $session['completedAtSequence']=$null
+                    Save-BuildSession $session
+                }
+                throw
+            }
             if ($null -eq $completedAt) {
                 $session['completedAtSequence']=$session.sequence
                 Save-BuildSession $session
