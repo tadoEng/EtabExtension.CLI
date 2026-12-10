@@ -238,7 +238,8 @@ public sealed class Receipts : IObserveSink
                 refused++;
                 if (s.Kind == CallSiteKind.TableEdit)
                     TableGuard = new TableGuardTrip(arguments[0] as string ?? string.Empty, t.Reason, t.Field, s.Line, entries.Count + 1);
-                throw new EtabsCallRefusedException("edit scope guard: " + (failure?.Message ?? t.Reason.ToString()));
+                var detail = t.Field is null ? t.Reason.ToString() : $"{t.Reason}: {t.Field}";
+                throw new EtabsCallRefusedException("edit scope guard: " + (failure?.Message ?? detail));
             }
             var ticket = Admit(site);
             if (s.Kind == CallSiteKind.TableEdit)

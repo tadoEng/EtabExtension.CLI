@@ -27,13 +27,14 @@ Start also fixes a 600-second run budget, default script units (kip, ft, F), wri
 build ID, and SHA-256 pins for the executable, managed payload, both policy files and comparison
 list. The policies beside this source tree must match the embedded policies reported by the
 published host's version command. A policy change requires a matching published host and a new session.
-The table policy with the ASCE 7-16 seismic edit admission has SHA-256
-`f78d7f9b1dfb9c8dafa4c8100aee67f0cf18036dd116126638c5c2b2a3ebbef8`.
+The table class policy has SHA-256
+`9f3be4a55e1ad4155a00f5814669fdf520b0df40d550afcaa3c6b774b01b0e7d`.
 Scripts may set their needed units; ScriptHost must restore the original units.
 
 Write requests include `tables` for the table API and the family assigned to each editable table
-by the table policy. This includes `grid` for Grid Lines additions and `options` for editable
-analysis options. Start a new session to pick up runner write-family changes.
+by the table policy. For example, use `grid` for Grid Lines additions, `material` for material
+definitions, and `frameObject` for frame load assignments. Start a new session to pick up runner
+write-family changes.
 
 The agent must invoke the runner with its shell tool in background mode (for example,
 run_in_background), or set the tool timeout above the ScriptHost clock plus 60 seconds
@@ -140,4 +141,5 @@ T14 catches removal of a writable member or table policy family from `FixedFamil
 runner requests and acceptance of an applied and read-back table edit receipt.
 T16 checks that Start rejects a host with the previous table policy hash and accepts the ASCE 7-16
 edit receipt with `loadPattern` intent in both runner requests.
+T17 checks material definition and frame load assignment receipts and their write families in both requests.
 Do not store working scripts, model information or live receipts in this repository.

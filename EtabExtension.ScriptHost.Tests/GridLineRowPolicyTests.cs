@@ -54,7 +54,7 @@ public sealed class GridLineRowPolicyTests
     [InlineData(0xD800, 0xFFFD)]
     public void refuse_replacing_a_fixed_table_identity_with_a_json_key_collision(int before, int after) =>
         Refused(Stage([[((char)after).ToString(), "PATTERN", "2"]],
-            before: [[((char)before).ToString(), "PATTERN", "1"]], fields: ["Name", "LoadPat", "LoadValue"],
+            before: [[((char)before).ToString(), "PATTERN", "1"]], fields: ["Name", "LoadPattern", "LoadValue"],
             key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged, $"Name (Name={(char)before})");
 
     // Mutation: remove one copy of GRID/A and add unrelated lines GRID/D and GRID/E.
@@ -127,7 +127,7 @@ public sealed class GridLineRowPolicyTests
     [Fact]
     public void refuse_adding_a_row_to_a_non_grid_table() =>
         Refused(Stage([["SET", "PATTERN", "2"], ["SET", "NEW", "3"]],
-            before: [["SET", "PATTERN", "1"]], fields: ["Name", "LoadPat", "LoadValue"],
+            before: [["SET", "PATTERN", "1"]], fields: ["Name", "LoadPattern", "LoadValue"],
             key: "Shell Uniform Load Sets", family: "areaObject"), TableGuardReason.RowIdentityChanged, "Name (Name=SET)");
 
     private static string[] General(string id) => ["GRID", "General (Cartesian)", id, "", "", "0", "0", "10", "0", "None", "No"];

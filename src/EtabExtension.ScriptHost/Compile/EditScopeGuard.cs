@@ -47,19 +47,31 @@ internal static class EditScopeGuard
             || !Valid(oldFields, oldCount, oldData)) return (TableGuardReason.TrustedReadFailed, null);
         if (edit[2] is not string[] fields || fields.Length == 0)
             return (TableGuardReason.RowIdentityChanged, "FieldsKeysIncluded");
+        var known = policy.Fields.Concat(policy.IdentityFields).Concat(policy.ReadOnlyFields).ToHashSet(StringComparer.Ordinal);
         foreach (var field in fields)
-            if (!oldFields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.UnknownField, field);
+            if (!known.Contains(field) || !oldFields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.UnknownField, field);
+        foreach (var field in oldFields)
+            if (!known.Contains(field)) return (TableGuardReason.TrustedReadFailed, field);
         if (edit[3] is not int count || count < 0)
             return (TableGuardReason.RowIdentityChanged, "NumberRecords");
         if (edit[4] is not string[] data || (long)count * fields.Length != data.Length)
             return (TableGuardReason.RowIdentityChanged, "TableData");
         var duplicate = fields.GroupBy(f => f, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null) return (TableGuardReason.RowIdentityChanged, duplicate.Key);
-        var identity = oldFields.Where(f => !policy.Fields.Contains(f, StringComparer.Ordinal)).ToArray();
-        foreach (var field in identity)
-            if (!fields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.RowIdentityChanged, field);
+        var readOnly = policy.ReadOnlyFields.ToHashSet(StringComparer.Ordinal);
+        var importableIdentity = policy.IdentityFields.Where(f => !readOnly.Contains(f)).ToArray();
+        var required = importableIdentity.Where(f => oldFields.Contains(f, StringComparer.Ordinal)).ToArray();
+        if (importableIdentity.Length > 0 && required.Length == 0)
+            return (TableGuardReason.TrustedReadFailed, importableIdentity[0]);
+        foreach (var field in required)
+            if (!fields.Contains(field, StringComparer.Ordinal))
+                return (TableGuardReason.RowIdentityChanged, oldCount == 0 ? field : $"{field} (row 1)");
+        // CSI may return display-only columns. Check any the script sent against
+        // the same trusted rows, then omit them from the actual setter call.
+        var identity = required.Concat(fields.Where(readOnly.Contains)).ToArray();
         var addedCount = count - oldCount;
-        var nameColumn = Array.IndexOf(identity, "Name");
+        var nameColumn = Array.FindIndex(identity, f => f is "Name" or "UniqueName" or "Material" or "LoadPattern");
+        if (nameColumn < 0 && identity.Length > 0) nameColumn = 0;
         var nullCell = Array.IndexOf(data, null);
         var nullRowOffset = nullCell < 0 ? -1 : nullCell / fields.Length * fields.Length;
 
@@ -90,7 +102,7 @@ internal static class EditScopeGuard
             var idColumn = Array.IndexOf(identity, "ID");
             var field = idColumn >= 0 && nameColumn >= 0
                 ? $"ID (Name={missing[nameColumn]}, ID={missing[idColumn]})"
-                : DescribeIdentityChange(identity, nameColumn, missing, []);
+                : DescribeIdentityChange(identity, nameColumn, missing, [], 1);
             return (TableGuardReason.RowIdentityChanged, field);
         }
 
@@ -100,34 +112,56 @@ internal static class EditScopeGuard
             var original = existing.ContainsKey(nullRow) ? nullRow
                 : ClosestIdentity(nullRow, existing.Where(pair => pair.Value != 0).Select(pair => pair.Key), nameColumn);
             return (TableGuardReason.RowIdentityChanged, DescribeField(fields[nullCell % fields.Length],
-                RowName(original ?? nullRow, nameColumn)));
+                identity, nameColumn, original ?? nullRow, nullRowOffset / fields.Length + 1));
         }
 
-        if (missing is not null || (addedCount > 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
-            return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched));
+        if (missing is not null || (addedCount != 0 && policy.RowPolicy != TableRowPolicy.AddOnly))
+            return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched,
+                Math.Min(oldCount, count) + 1));
         if (addedCount > MaxNewGridLines) return (TableGuardReason.NewRowLimitExceeded, null);
-        return addedOffsets is null ? null : CheckNewGridLines(oldFields, oldData, fields, data, addedOffsets);
+        if (addedOffsets is not null && CheckNewGridLines(oldFields, oldData, fields, data, addedOffsets) is { } invalidGrid)
+            return invalidGrid;
+        if (readOnly.Count > 0)
+        {
+            var columns = Enumerable.Range(0, fields.Length).Where(i => !readOnly.Contains(fields[i])).ToArray();
+            if (columns.Length == 0) return (TableGuardReason.UnknownField, $"{fields[0]} (row 1)");
+            if (columns.Length != fields.Length)
+            {
+                edit[2] = columns.Select(i => fields[i]).ToArray();
+                var importableData = new string[count * columns.Length];
+                for (var row = 0; row < count; row++)
+                    for (var i = 0; i < columns.Length; i++)
+                        importableData[row * columns.Length + i] = data[row * fields.Length + columns[i]];
+                edit[4] = importableData;
+            }
+        }
+        return null;
     }
 
-    private static string DescribeIdentityChange(string[] fields, int nameColumn, string[]? missing, List<string[]> unmatched)
+    private static string DescribeIdentityChange(string[] fields, int nameColumn, string[]? missing, List<string[]> unmatched, int rowNumber)
     {
-        if (fields.Length == 0) return "NumberRecords";
+        if (fields.Length == 0) return $"NumberRecords (row {rowNumber})";
         var row = missing ?? unmatched[0];
-        var name = RowName(row, nameColumn);
         if (missing is not null)
         {
             // A matched copy still leaves any missing copies available for field-by-field comparison.
             var proposed = ClosestIdentity(missing, unmatched, nameColumn);
             if (proposed is not null)
             {
-                if (nameColumn >= 0 && proposed[nameColumn] != name) return DescribeField("Name", name);
+                if (nameColumn >= 0 && proposed[nameColumn] != row[nameColumn])
+                    return DescribeField(fields[nameColumn], fields, nameColumn, row, rowNumber);
                 for (var i = 0; i < fields.Length; i++)
-                    if (missing[i] != proposed[i]) return DescribeField(fields[i], name);
+                    if (missing[i] != proposed[i]) return DescribeField(fields[i], fields, nameColumn, row, rowNumber);
             }
         }
 
-        return DescribeField(nameColumn < 0 ? fields[0] : fields[nameColumn], name);
+        return DescribeField(fields[nameColumn], fields, nameColumn, row, rowNumber);
     }
+
+    private static string DescribeField(string field, string[] identity, int nameColumn, string[] row, int rowNumber) =>
+        RowName(row, nameColumn) is { Length: > 0 } name
+            ? $"{field} ({identity[nameColumn]}={name})"
+            : $"{field} (row {rowNumber})";
 
     private static string[]? ClosestIdentity(string[] row, IEnumerable<string[]> candidates, int nameColumn) =>
         candidates.MinBy(key => (RowName(key, nameColumn) != RowName(row, nameColumn),

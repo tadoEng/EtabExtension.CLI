@@ -11,7 +11,7 @@ namespace EtabExtension.ScriptHost.Tests;
 public sealed class TableGuardTests
 {
     private const string Grid = "Grid Definitions - Grid Lines";
-    // TODO-PROBE 9 Dec: confirm the expected load-set field key; update this pin and the JSON together.
+    // Confirmed in the ETABS 23.3.2 table field inventory.
     private const string ExpectedLoadSetFieldKey = "LoadValue";
 
     // Mutation: change the JSON field key without updating the probe pin.
@@ -29,7 +29,7 @@ public sealed class TableGuardTests
     public void five_load_set_fixtures_preserve_rows_and_identity()
     {
         const string key = "Shell Uniform Load Sets";
-        string[] fields = ["Name", "LoadPat", ExpectedLoadSetFieldKey];
+        string[] fields = ["Name", "LoadPattern", ExpectedLoadSetFieldKey];
         string[] existing = ["SAMPLE_SET", "SAMPLE_PATTERN_A", "1", "SAMPLE_SET", "SAMPLE_PATTERN_B", "2"];
         var fixtures = new (string Change, int Records, bool Accepted)[]
         {
@@ -276,8 +276,8 @@ public sealed class TableGuardTests
     [Fact]
     public void five_unlisted_tables_allow_display_but_refuse_editing()
     {
-        string[] keys = ["Load Case Definitions - Response Spectrum", "Load Case Definitions - Linear Static",
-            "Area Load Assignments - Uniform Load Sets", "Group Assignments", "Story Definitions"];
+        string[] keys = ["Point Object Connectivity", "Frame Section Property Definitions - Section Designer",
+            "Joint Assignments - Springs", "Group Assignments", "Story Definitions"];
         var examined = 0;
         foreach (var key in keys)
         {

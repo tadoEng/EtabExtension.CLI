@@ -31,8 +31,8 @@ public sealed class PolicyCountsTests
             EffectClasses: 8,
             ReturnClasses: 3,
             MemberPolicyRows: 168, // includes five additional reviewed members
-            TableKeys: 11,
-            TableFields: 71);
+            TableKeys: 285,
+            TableFields: 2889);
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);

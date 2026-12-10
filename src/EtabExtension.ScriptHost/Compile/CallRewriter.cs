@@ -290,6 +290,8 @@ public static class CallRewriter
         var ret = isVoid ? "void" : returnType.ToDisplayString(TypeFormat);
         var parameters = new List<string> { $"{receiverType} r" };
         var dispatchArgs = new List<string>();
+        var beforeEnter = string.Empty;
+        var afterEnter = string.Empty;
         string enter;
         string dispatch;
 
@@ -320,7 +322,24 @@ public static class CallRewriter
                 why = "the table key or field list is not a supplied argument";
                 return false;
             }
-            if (site.Kind == CallSiteKind.TableEdit || site.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
+            if (site.Kind == CallSiteKind.TableEdit)
+            {
+                // The guard can project read-only columns out of the setter payload.
+                // Preserve the original ref arguments whenever no projection was needed.
+                var declared = inv.TargetMethod.Parameters;
+                var inputs = declared.Select(p => byParameter[p.Name]);
+                var fieldArg = byParameter[declared[2].Name];
+                var dataArg = byParameter[declared[4].Name];
+                beforeEnter = $"        var tableEdit = new object[] {{ {string.Join(", ", inputs)} }};\n";
+                enter = $"{HookType}.EnterChecked({site.Id}, r, tableEdit)";
+                dispatchArgs[dispatchArgs.IndexOf($"@{declared[2].Name}: ref {fieldArg}")] = $"@{declared[2].Name}: ref guardedFields";
+                dispatchArgs[dispatchArgs.IndexOf($"@{declared[4].Name}: ref {dataArg}")] = $"@{declared[4].Name}: ref guardedData";
+                afterEnter = "        var projectedFields = (string[])tableEdit[2];\n" +
+                    "        var projectedData = (string[])tableEdit[4];\n" +
+                    $"        ref var guardedFields = ref (global::System.Object.ReferenceEquals({fieldArg}, projectedFields) ? ref {fieldArg} : ref projectedFields);\n" +
+                    $"        ref var guardedData = ref (global::System.Object.ReferenceEquals({dataArg}, projectedData) ? ref {dataArg} : ref projectedData);\n";
+            }
+            else if (site.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
             {
                 // Pack in declaration order even when the script writes named arguments in another order.
                 var inputs = inv.TargetMethod.Parameters.Select(p => byParameter[p.Name]);
@@ -336,7 +355,7 @@ public static class CallRewriter
 
         var prefix = op is IInvocationOperation ? "c" : "p";
         sb.Append(CultureInfo.InvariantCulture, $"    public static {ret} {prefix}{site.Id}({string.Join(", ", parameters)})\n    {{\n");
-        sb.Append(CultureInfo.InvariantCulture, $"        var t = {enter};\n        try\n        {{\n");
+        sb.Append(CultureInfo.InvariantCulture, $"{beforeEnter}        var t = {enter};\n{afterEnter}        try\n        {{\n");
         if (isVoid)
         {
             sb.Append(CultureInfo.InvariantCulture, $"            {dispatch};\n            {HookType}.Done(t);\n");

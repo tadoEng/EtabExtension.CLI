@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 11 table keys, 71 editable fields, 1 add-only table and 10 existing-row-only tables | hand-reviewed; each key maps to one build family |
+| `table-policy.v23.json` | 285 table keys and 2,889 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -50,7 +50,7 @@ document zero-success status returns. New navigation properties return data.
 
 Those 26 build-member additions use their interfaces' existing families. The application family accepts
 write intent for the reviewed SetPresentUnits row. SetPresentUnits_2 remains host-only, as do model file,
-lifecycle and unreviewed analysis operations. Existing load-code reads are reused. No table policy changed.
+lifecycle and unreviewed analysis operations. Existing load-code reads are reused.
 
 Six creation/deletion rows are excluded: `cLoadPatterns.Add`, `cLoadPatterns.Delete`,
 `cCaseModalEigen.SetCase`, `cCaseStaticLinear.SetCase`, `cCombo.Add`, and `cLoadCases.Delete`.
@@ -87,6 +87,32 @@ parameter occurs in these five signatures. Unreviewed neighbouring members remai
 Display reads do not consult the editable-table key map. Unlisted tables can be read with
 empty write intent; editing an unlisted table is still refused as `unknownKey`.
 
+### Table classes
+
+| Class | Inventory tables | Editable fields |
+| --- | ---: | ---: |
+| Definitions | 230 | 2,697 |
+| Assignments | 54 | 189 |
+| Grid Lines | 1 | 3 |
+| Closed | 727 | 0 |
+| Total | 1,012 | 2,889 |
+
+Definitions cover the specified property, load, function, mass source, analysis, and label/group
+families. Assignments cover existing frame, area, and joint object or load assignments. Geometry and
+connectivity, stories, design, Section Designer, hinge and spring tables, link tables, results, and
+program settings are closed. The map admits exact keys whose inventory import type is 2 or 3 and
+records the exact closed inventory keys as well. Each admitted entry records its class, required write
+family, editable value keys, identity keys, and read-only
+keys. GUIDs, row names, row selectors such as load pattern and direction, and object identifiers are
+locked. Multi-row definitions and loads also retain selectors such as curve abscissas and load stations.
+Wind and seismic extent parameters such as `TopStory` and `BotStory` remain editable values.
+The identity rule locks the User Coefficient seismic direction flags and `IsAuto`, and the ASCE 7-16
+wind `IsAuto` and `Set` columns.
+
+Regenerate the policy with `node tools/gen-table-class-policy.cjs <tables.json>` using the read-only
+`GetAvailableTables` and `GetAllFieldsInTable` inventory. The file stores the inventory SHA-256.
+Review the generated exact keys and the field lists before updating the runner pin.
+
 `Grid Definitions - Grid Lines` uses `addOnly` and requires `grid` alongside `tables` in
 `writeFamilies`. Existing rows keep their full identity multiset and may
 change only `Ordinate`, `BubbleLoc`, and `Visible`. A single edit may add up to 200 rows. Each new row
@@ -97,10 +123,10 @@ New rows require `BubbleLoc` of `Start`, `End`, `Both`, or `None` and `Visible` 
 `Grid Definitions - General` remains outside the editable-table map.
 
 `Load Pattern Definitions - Auto Seismic - ASCE 7-16` uses `loadPattern` alongside `tables` in
-`writeFamilies`. Existing rows can change `EccRatio`, `TopStory`, `BotStory`, `PeriodType`,
+`writeFamilies`. Existing rows can change `EccRatio`, `TopStory`, `BotStory`, `OverEcc`, `PeriodType`,
 `CtAndX`, `UserT`, `Ss`, `S1`, `TL`, `SiteClass`, `Fa`, `Fv`, `R`, `Omega`, `Cd`, and `I`.
 The guard preserves the row count and the identity fields `Name`, `IsAuto`, all six direction
-flags, `OverStory`, `OverDiaph`, `OverEcc`, and the computed `SDS` and `SD1`.
+flags, `OverStory`, and `OverDiaph`. The computed `SDS` and `SD1` are read-only.
 Use the table for `Seismic (Drift)` patterns to preserve their load pattern type.
 
 `Shell Uniform Load Sets` permits only load-value edits in `areaObject`. Its expected `LoadValue`
@@ -187,18 +213,18 @@ Refusals, all before attach:
   and dispatch. `Receipts` checks the table key, family intent and nonempty field list first; then
   `EditScopeGuard` makes a fresh host `GetTableForEditingArray` read of that same key (empty GroupName).
   Failed reads, fields outside the trusted schema, duplicate columns and malformed row-major data refuse.
-  Every trusted field outside that table's editable allowlist must be supplied as
-  part of the row identity. Every edit must preserve each existing identity tuple and its multiplicity.
-  The `addOnly` grid-lines policy validates extra rows against the rules above. The other nine tables
-  require equality of the identity multisets. Row and column reordering is allowed.
-  Allowed value fields may change. This check finishes **before SetTableForEditingArray stages anything**,
+  Each importable identity field returned by the trusted read must be supplied. Definitions and
+  assignments preserve the row count and identity multiset. Row and column reordering is allowed.
+  Read-only fields may be omitted. If supplied, their cells must match the trusted rows and the host
+  removes those columns from the setter payload. The Grid Lines policy validates extra rows against
+  the rules above. This check finishes **before SetTableForEditingArray stages anything**,
   hence before a later ApplyEditedTables; only the trusted read reaches ETABS first. The read may enter
   ETABS' interactive editing flow; it stages no supplied edit. Host validation reads are excluded from
   script receipts and read-back evidence.
   A table trip records `observed.tableGuard` and latches later ETABS calls except table cancel for cleanup.
   Missing or renamed existing rows and changes to protected fields report `rowIdentityChanged`.
-  The `field` value identifies the offending field or malformed argument and includes `(Name=...)`
-  when the refusal identifies a named row. New grid-line refusals report
+  The `field` value identifies the offending field or malformed argument. Row-level refusals include
+  the row key, such as `(Name=...)` or `(UniqueName=...)`, or a row number. New grid-line refusals report
   `unknownGridSystem`, `duplicateGridLineId`, `newRowInvalid` with the offending field,
   or `newRowLimitExceeded`. Equal General endpoints report `newRowInvalid` with `X2`.
   Load-scope trips latch identically. Both are host failures even if caught
@@ -206,11 +232,6 @@ Refusals, all before attach:
 - **ASCE 7-16 wind pressure.** The editable wind fields include `UserCpw` and `UserCpl`.
   ETABS can return both fields blank in the editing array with `UserCp=No`.
   For diaphragm exposure, set `UserCp=Yes` to use the supplied coefficients.
-- **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
-  UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows
-  the original 54 fields to 45; NP-H3 adds seven ASCE7-16 inputs for 52 editable fields across 9 keys.
-  The current member policy contains 168 rows. Identity fields may be included in the setter for matching, but changing
-  them is refused.
 - **Applied and read back.** Every edit attempt is listed. Only an edit whose setter returned 0 (staged) and
   that no successful cancel discarded can become `applied`, through a later `ApplyEditedTables` returning 0;
   this does not prove the imported values. `readBackObserved` needs a later read of the same key that returns 0.
