@@ -17,6 +17,7 @@ public sealed class InputRecordTests
          "slabs":[{"story":"L1","polygon":[[1,2],[3,4],[5,6]]}],"extra":{"job":"demo"}}
         """;
 
+    // Mutations: omit Input from the run globals or omit InputsSha256 from either receipt.
     [Fact]
     public void typed_and_raw_inputs_reach_the_script_and_both_receipts_use_the_loaded_bytes()
     {
@@ -71,6 +72,7 @@ public sealed class InputRecordTests
         Assert.Contains(check.Result.Diagnostics, diagnostic => diagnostic.Id == "CS0200");
     }
 
+    // Mutation: remove the System.IO namespace from the file-access deny rules.
     [Fact]
     public void input_source_paths_do_not_grant_scripts_file_access()
     {
@@ -80,6 +82,7 @@ public sealed class InputRecordTests
         Assert.Contains(DenyFamily.FileSystem, check.DeniedFamilies);
     }
 
+    // Mutation: accept loaded input bytes without checking them against the pinned SHA-256.
     [Fact]
     public void changed_input_bytes_are_rejected_before_attach()
     {
