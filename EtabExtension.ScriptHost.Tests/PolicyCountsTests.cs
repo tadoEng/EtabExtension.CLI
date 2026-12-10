@@ -32,7 +32,7 @@ public sealed class PolicyCountsTests
             ReturnClasses: 3,
             MemberPolicyRows: 1158,
             TableKeys: 443,
-            TableFields: 6213);
+            TableFields: 6087);
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);

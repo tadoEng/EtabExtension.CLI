@@ -3,7 +3,7 @@
   "etabsApi": "ETABS 23.3.2 CRSI template, GetAvailableTables and GetAllFieldsInTable",
   "inventorySha256": "9c5f36df0ab40d6b98cfa4816e78f54aee7007cdd551a89906e8ef0863f594d4",
   "keyCount": 443,
-  "fieldCount": 6213,
+  "fieldCount": 6087,
   "deniedKeys": [
     "Design and Response Recovery Options",
     "SAPFire Options",
@@ -812,9 +812,9 @@
       "tableKey": "Frame Section Property Definitions - Auto Select List",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["DesignType", "FromFile", "FileName", "StartSect", "IncludedSec", "Notes"]
+      "fields": ["DesignType", "FromFile", "StartSect", "IncludedSec", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Buckling Restrained Brace",
@@ -852,9 +852,9 @@
       "tableKey": "Frame Section Property Definitions - Conc Encasement Rectangle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "EmbedISect", "EncaseMat", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "EmbedISect", "EncaseMat", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Beam Reinforcing",
@@ -876,9 +876,9 @@
       "tableKey": "Frame Section Property Definitions - Concrete Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "RigidZone", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "RigidZone", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Column Reinforcing",
@@ -900,9 +900,9 @@
       "tableKey": "Frame Section Property Definitions - Concrete Encasement Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "EmbedISect", "EncaseMat", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "EmbedISect", "EncaseMat", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete L",
@@ -932,9 +932,9 @@
       "tableKey": "Frame Section Property Definitions - Concrete Rectangular",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "RigidZone", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "RigidZone", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Tee",
@@ -948,33 +948,33 @@
       "tableKey": "Frame Section Property Definitions - Concrete Trapezoid",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "t2b", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "ColumnDropPanelSlabProperty", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "t2b", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "ColumnDropPanelSlabProperty", "NotSizeType", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - CoreBrace BRB",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["t3", "t2", "Asc", "ConnType", "GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "IsKF", "IsRigidity", "IsClearance", "IsWeight", "IsBraceEnd", "IsLElastic", "IsAElastic", "IsLysc", "IsInelastic", "KF", "RigidType", "AcOverAe", "ClrBotBm", "ClrBotCol", "ClrTopBm", "ClrTopCol", "UnitWeight", "BraceEnd", "LElastic", "AElastic", "Lysc", "FDType", "Symmetric", "InitStiff", "FinalStiff", "TensFy", "TensFu0", "CompFy", "CompFu0", "TensDu", "TensDx", "CompDu", "CompDx", "TensIO", "TensLS", "TensCP", "CompIO", "CompLS", "CompCP", "TensHF", "TensMaxDef", "TensAccDef", "TensProDef", "CompHF", "CompMaxDef", "CompAccDef", "CompProDef", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "IsKF", "IsRigidity", "IsClearance", "IsWeight", "IsBraceEnd", "IsLElastic", "IsAElastic", "IsLysc", "IsInelastic", "KF", "RigidType", "AcOverAe", "ClrBotBm", "ClrBotCol", "ClrTopBm", "ClrTopCol", "UnitWeight", "BraceEnd", "LElastic", "AElastic", "Lysc", "FDType", "Symmetric", "InitStiff", "FinalStiff", "TensFy", "TensFu0", "CompFy", "CompFu0", "TensDu", "TensDx", "CompDu", "CompDx", "TensIO", "TensLS", "TensCP", "CompIO", "CompLS", "CompCP", "TensHF", "TensMaxDef", "TensAccDef", "TensProDef", "CompHF", "CompMaxDef", "CompAccDef", "CompProDef", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Filled Steel Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "tw", "FillMat", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "tw", "FillMat", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Filled Steel Tube",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "tf", "tw", "CornerRad", "FillMat", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "tf", "tw", "CornerRad", "FillMat", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - General",
@@ -1004,9 +1004,9 @@
       "tableKey": "Frame Section Property Definitions - Steel Angle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel BU I Cover Plate",
@@ -1036,9 +1036,9 @@
       "tableKey": "Frame Section Property Definitions - Steel Channel",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Custom Joist",
@@ -1052,25 +1052,25 @@
       "tableKey": "Frame Section Property Definitions - Steel Double Angle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "SingleAngW", "tf", "tw", "dis", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "SingleAngW", "tf", "tw", "dis", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Double Channel",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "SingleChanW", "tf", "tw", "dis", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "SingleChanW", "tf", "tw", "dis", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel I/Wide Flange",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "tf", "tw", "t2b", "tfb", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "tf", "tw", "t2b", "tfb", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Joist",
@@ -1084,9 +1084,9 @@
       "tableKey": "Frame Section Property Definitions - Steel Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "tw", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "tw", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Plate",
@@ -1108,25 +1108,25 @@
       "tableKey": "Frame Section Property Definitions - Steel Tee",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Tube",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "FileName"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Material", "FromFile", "FileName", "SectInFile", "t3", "t2", "tf", "tw", "CornerRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Material", "FromFile", "SectInFile", "t3", "t2", "tf", "tw", "CornerRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Functions - Power Spectral Density - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Filename"],
       "readOnlyFields": ["Frequency", "Value", "GUID"],
-      "fields": ["FreqUnits", "Filename", "HeaderSkip", "PrefixSkip", "NumPoints", "ValueType", "EqualInt", "FormatType", "CharPerItem"]
+      "fields": ["FreqUnits", "HeaderSkip", "PrefixSkip", "NumPoints", "ValueType", "EqualInt", "FormatType", "CharPerItem"]
     },
     {
       "tableKey": "Functions - Power Spectral Density - User Defined",
@@ -1284,9 +1284,9 @@
       "tableKey": "Functions - Response Spectrum - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Filename"],
       "readOnlyFields": ["Period", "Value", "GUID"],
-      "fields": ["Filename", "HeaderSkip", "ValueType", "DampRatio"]
+      "fields": ["HeaderSkip", "ValueType", "DampRatio"]
     },
     {
       "tableKey": "Functions - Response Spectrum - Guatemala AGIES NSE 2-10",
@@ -1324,17 +1324,17 @@
       "tableKey": "Functions - Response Spectrum - Italian NTC2008",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "IslandName"],
       "readOnlyFields": ["Period", "Value", "Tb", "Tc", "Td", "GUID"],
-      "fields": ["Source", "Latitude", "Longitude", "IslandName", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "DampRatio"]
+      "fields": ["Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "DampRatio"]
     },
     {
       "tableKey": "Functions - Response Spectrum - Italian NTC2018",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "IslandName"],
       "readOnlyFields": ["Period", "Value", "Tb", "Tc", "Td", "GUID"],
-      "fields": ["Source", "Latitude", "Longitude", "IslandName", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "DampRatio"]
+      "fields": ["Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "DampRatio"]
     },
     {
       "tableKey": "Functions - Response Spectrum - KDS 41 17 00-2019",
@@ -1556,9 +1556,9 @@
       "tableKey": "Functions - Steady State - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Filename"],
       "readOnlyFields": ["Frequency", "Value", "GUID"],
-      "fields": ["FreqUnits", "Filename", "HeaderSkip", "PrefixSkip", "NumPoints", "ValueType", "EqualInt", "FormatType", "CharPerItem"]
+      "fields": ["FreqUnits", "HeaderSkip", "PrefixSkip", "NumPoints", "ValueType", "EqualInt", "FormatType", "CharPerItem"]
     },
     {
       "tableKey": "Functions - Steady State - User Defined",
@@ -1580,9 +1580,9 @@
       "tableKey": "Functions - Time History - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Filename"],
       "readOnlyFields": ["Time", "Value", "GUID"],
-      "fields": ["Filename", "HeaderSkip", "PrefixSkip", "NumPoints", "ValueType", "EqualInt", "FormatType", "CharPerItem"]
+      "fields": ["HeaderSkip", "PrefixSkip", "NumPoints", "ValueType", "EqualInt", "FormatType", "CharPerItem"]
     },
     {
       "tableKey": "Functions - Time History - Matched to Response Spectrum",
@@ -1693,9 +1693,9 @@
       "tableKey": "Hinge Definitions - Axial P",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Point", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosForSF", "SSPosDispSF", "SSNegForSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
+      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosForSF", "SSPosDispSF", "SSNegForSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
     },
     {
       "tableKey": "Hinge Definitions - Fiber PM2M3",
@@ -1733,25 +1733,25 @@
       "tableKey": "Hinge Definitions - Force Controlled - Interacting PM2",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Curve", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["CapFactor", "DropLoad", "IO", "LS", "CP", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M2SF", "POvSFFirst", "M2OvSFFirst", "POvSFLast", "M2OvSFLast", "Curve", "Point", "POverSF", "M2OverSF"]
+      "fields": ["CapFactor", "DropLoad", "IO", "LS", "CP", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M2SF", "POvSFFirst", "M2OvSFFirst", "POvSFLast", "M2OvSFLast", "POverSF", "M2OverSF"]
     },
     {
       "tableKey": "Hinge Definitions - Force Controlled - Interacting PM2M3",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Curve", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["CapFactor", "DropLoad", "IO", "LS", "CP", "IntSurfType", "AxLoadDisp", "SymType", "NumCurves", "NumPoints", "PSF", "M2SF", "M3SF", "POvSFFirst", "M2OvSFFirst", "M3OvSFFirst", "POvSFLast", "M2OvSFLast", "M3OvSFLast", "Curve", "Point", "POverSF", "M2OverSF", "M3OverSF"]
+      "fields": ["CapFactor", "DropLoad", "IO", "LS", "CP", "IntSurfType", "AxLoadDisp", "SymType", "NumCurves", "NumPoints", "PSF", "M2SF", "M3SF", "POvSFFirst", "M2OvSFFirst", "M3OvSFFirst", "POvSFLast", "M2OvSFLast", "M3OvSFLast", "POverSF", "M2OverSF", "M3OverSF"]
     },
     {
       "tableKey": "Hinge Definitions - Force Controlled - Interacting PM3",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Curve", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["CapFactor", "DropLoad", "IO", "LS", "CP", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M3SF", "POvSFFirst", "M3OvSFFirst", "POvSFLast", "M3OvSFLast", "Curve", "Point", "POverSF", "M3OverSF"]
+      "fields": ["CapFactor", "DropLoad", "IO", "LS", "CP", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M3SF", "POvSFFirst", "M3OvSFFirst", "POvSFLast", "M3OvSFLast", "POverSF", "M3OverSF"]
     },
     {
       "tableKey": "Hinge Definitions - Force Controlled - Moment M2",
@@ -1797,49 +1797,49 @@
       "tableKey": "Hinge Definitions - Interacting M2M3",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "MRCurveNum", "MRPoint"],
       "readOnlyFields": ["CurveAngle", "Point", "GUID"],
-      "fields": ["FDType", "MRSymType", "AddBC", "AddCD", "NumAngles", "MRAngle", "MRCurveNum", "MRPoint", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxialForce", "SymType", "M2SF", "M3SF", "M2OverSF", "M3OverSF"]
+      "fields": ["FDType", "MRSymType", "AddBC", "AddCD", "NumAngles", "MRAngle", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxialForce", "SymType", "M2SF", "M3SF", "M2OverSF", "M3OverSF"]
     },
     {
       "tableKey": "Hinge Definitions - Interacting PM2",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "MRCurveNum", "MRPoint", "Curve", "Point"],
       "readOnlyFields": ["CurveForce", "CurveAngle", "GUID"],
-      "fields": ["FDType", "IsMRSym", "AddBC", "AddCD", "NumForces", "NumAngles", "MRForce", "MRAngle", "MRCurveNum", "MRPoint", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M2SF", "POvSFFirst", "M2OvSFFirst", "POvSFLast", "M2OvSFLast", "Curve", "Point", "POverSF", "M2OverSF"]
+      "fields": ["FDType", "IsMRSym", "AddBC", "AddCD", "NumForces", "NumAngles", "MRForce", "MRAngle", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M2SF", "POvSFFirst", "M2OvSFFirst", "POvSFLast", "M2OvSFLast", "POverSF", "M2OverSF"]
     },
     {
       "tableKey": "Hinge Definitions - Interacting PM2M3",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "MRCurveNum", "MRPoint", "Curve", "Point"],
       "readOnlyFields": ["CurveForce", "CurveAngle", "GUID"],
-      "fields": ["FDType", "MRSymType", "AddBC", "AddCD", "NumForces", "NumAngles", "MRForce", "MRAngle", "MRCurveNum", "MRPoint", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxLoadDisp", "SymType", "NumCurves", "NumPoints", "PSF", "M2SF", "M3SF", "POvSFFirst", "M2OvSFFirst", "M3OvSFFirst", "POvSFLast", "M2OvSFLast", "M3OvSFLast", "Curve", "Point", "POverSF", "M2OverSF", "M3OverSF"]
+      "fields": ["FDType", "MRSymType", "AddBC", "AddCD", "NumForces", "NumAngles", "MRForce", "MRAngle", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxLoadDisp", "SymType", "NumCurves", "NumPoints", "PSF", "M2SF", "M3SF", "POvSFFirst", "M2OvSFFirst", "M3OvSFFirst", "POvSFLast", "M2OvSFLast", "M3OvSFLast", "POverSF", "M2OverSF", "M3OverSF"]
     },
     {
       "tableKey": "Hinge Definitions - Interacting PM3",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "MRCurveNum", "MRPoint", "Curve", "Point"],
       "readOnlyFields": ["CurveForce", "CurveAngle", "GUID"],
-      "fields": ["FDType", "IsMRSym", "AddBC", "AddCD", "NumForces", "NumAngles", "MRForce", "MRAngle", "MRCurveNum", "MRPoint", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M3SF", "POvSFFirst", "M3OvSFFirst", "POvSFLast", "M3OvSFLast", "Curve", "Point", "POverSF", "M3OverSF"]
+      "fields": ["FDType", "IsMRSym", "AddBC", "AddCD", "NumForces", "NumAngles", "MRForce", "MRAngle", "Moment", "Rotation", "IO", "LS", "CP", "BeyondE", "SFType", "UserSFRot", "UserSFCur", "LengthType", "SSAbsLen", "SSRelLen", "IntSurfType", "AxLoadDisp", "IsSymmetric", "NumPoints", "PSF", "M3SF", "POvSFFirst", "M3OvSFFirst", "POvSFLast", "M3OvSFLast", "POverSF", "M3OverSF"]
     },
     {
       "tableKey": "Hinge Definitions - Moment M2",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Point", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosDispSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
+      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosDispSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
     },
     {
       "tableKey": "Hinge Definitions - Moment M3",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Point", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosDispSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
+      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosDispSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
     },
     {
       "tableKey": "Hinge Definitions - Parametric - Concrete PM2M3",
@@ -1861,25 +1861,25 @@
       "tableKey": "Hinge Definitions - Shear V2",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Point", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosForSF", "SSPosDispSF", "SSNegForSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
+      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosForSF", "SSPosDispSF", "SSNegForSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
     },
     {
       "tableKey": "Hinge Definitions - Shear V3",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Point", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosForSF", "SSPosDispSF", "SSNegForSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
+      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "FDNegForSF", "FDNegDispSF", "SSPosForSF", "SSPosDispSF", "SSNegForSF", "SSNegDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
     },
     {
       "tableKey": "Hinge Definitions - Torsion T",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Point"],
       "readOnlyFields": ["GUID"],
-      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Point", "Force", "Displ", "FDPosForSF", "FDPosDispSF", "SSPosDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
+      "fields": ["IsSymmetric", "AddBC", "AddCD", "FDType", "Force", "Displ", "FDPosForSF", "FDPosDispSF", "SSPosDispSF", "BeyondE", "LengthType", "SSAbsLen", "SSRelLen", "IOPos", "LSPos", "CPPos", "IONeg", "LSNeg", "CPNeg", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBSym", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "BRBCompHF", "BRBCompMPD", "BRBCompAPD", "BRBCompPro", "DegSym", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegCompf0", "DegCompf1", "DegCompf2", "DegCompx1", "DegCompx2", "DegCompADWF", "DegStiff", "DegLargeSml"]
     },
     {
       "tableKey": "Joint Assignments - Additional Mass",
@@ -2021,9 +2021,9 @@
       "tableKey": "Load Case Definitions - Nonlinear Staged Construction",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Stage", "Operation", "ObjectType", "ObjectName", "ItemType", "ItemName"],
+      "identityFields": ["Name", "Stage", "StageName", "Operation", "ObjectType", "ObjectName", "ItemType", "ItemName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["MassSource", "InitialCond", "NonlinCase", "StageName", "Duration", "Output", "Comments", "AgeAtAdd", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "ResultsType", "MinInstant", "MinTimeDep", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "MatTimeDep", "CrackedOpt", "CrackAge", "optConvChkType", "DisplTol", "MaxIter", "UserDesType", "Notes"]
+      "fields": ["MassSource", "InitialCond", "NonlinCase", "Duration", "Output", "Comments", "AgeAtAdd", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "ResultsType", "MinInstant", "MinTimeDep", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "MatTimeDep", "CrackedOpt", "CrackAge", "optConvChkType", "DisplTol", "MaxIter", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Nonlinear Static",
@@ -2213,17 +2213,17 @@
       "tableKey": "Load Pattern Definitions - Auto Seismic - Italian NTC 2008",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "IslandName"],
       "readOnlyFields": ["Tb", "Tc", "Td"],
-      "fields": ["IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "EccRatio", "TopStory", "BotStory", "OverStory", "OverDiaph", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "IslandName", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "Lambda"]
+      "fields": ["IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "EccRatio", "TopStory", "BotStory", "OverStory", "OverDiaph", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "Lambda"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - Italian NTC 2018",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "IslandName"],
       "readOnlyFields": ["Tb", "Tc", "Td"],
-      "fields": ["IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "EccRatio", "TopStory", "BotStory", "OverStory", "OverDiaph", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "IslandName", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "Lambda"]
+      "fields": ["IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "EccRatio", "TopStory", "BotStory", "OverStory", "OverDiaph", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "SpecType", "SoilType", "Topography", "hOverH", "Xi", "q", "Lambda"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - KBC 2009",
@@ -2837,9 +2837,9 @@
       "tableKey": "Material Properties - User Stress-Strain Curves",
       "tableClass": "definitions",
       "family": "material",
-      "identityFields": ["Material"],
+      "identityFields": ["Material", "Point", "PointID"],
       "readOnlyFields": [],
-      "fields": ["Point", "Strain", "Stress", "PointID"]
+      "fields": ["Strain", "Stress"]
     },
     {
       "tableKey": "Miscellaneous Options",
@@ -2917,17 +2917,17 @@
       "tableKey": "Panel Zone Property Definitions - User Nonlinear Data",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "Point"],
       "readOnlyFields": [],
-      "fields": ["Direction", "Type", "LinearStiff", "AddBC", "AddCD", "Point", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "BeyondE", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegStiff", "DegLargeSml"]
+      "fields": ["Direction", "Type", "LinearStiff", "AddBC", "AddCD", "Force", "Displ", "UseYldForce", "UseYldDispl", "FDPosForSF", "FDPosDispSF", "BeyondE", "HysType", "PivotAlpha1", "PivotAlpha2", "PivotBeta1", "PivotBeta2", "PivotEta", "ConcreteFact", "BRBTensHF", "BRBTensMPD", "BRBTensAPD", "BRBTensPro", "DegTensf0", "DegTensf1", "DegTensf2", "DegTensx1", "DegTensx2", "DegTensADWF", "DegStiff", "DegLargeSml"]
     },
     {
       "tableKey": "Performance Check Definitions",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Name", "LoadCase"],
+      "identityFields": ["Name", "DSetName", "LoadCase", "StepNumber"],
       "readOnlyFields": ["GUID"],
-      "fields": ["Group", "DSComboType", "Multiplier", "FrameHinges", "WallHinges", "StrainGages", "PSForces", "Links", "PanelZones", "DSetName", "StepNumber", "LCComboType"]
+      "fields": ["Group", "DSComboType", "Multiplier", "FrameHinges", "WallHinges", "StrainGages", "PSForces", "Links", "PanelZones", "LCComboType"]
     },
     {
       "tableKey": "Pier Label Definitions",
@@ -2949,9 +2949,9 @@
       "tableKey": "Plot Function - Acceptance Criteria DC Ratio",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc"],
+      "identityFields": ["PlotFunc", "Component"],
       "readOnlyFields": [],
-      "fields": ["Group", "PerObj", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Group", "PerObj", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Base Force",
@@ -2965,25 +2965,25 @@
       "tableKey": "Plot Function - Beam Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "BeamLabel", "Component"],
       "readOnlyFields": [],
-      "fields": ["BeamLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Brace Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "BraceLabel", "Component"],
       "readOnlyFields": [],
-      "fields": ["BraceLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Column Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "ColumnLabel", "Component"],
       "readOnlyFields": [],
-      "fields": ["ColumnLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Energy",
@@ -3005,49 +3005,49 @@
       "tableKey": "Plot Function - Joint Acceleration",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "Component"],
       "readOnlyFields": [],
-      "fields": ["PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "ResponseType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Joint Displacement",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "Component"],
       "readOnlyFields": [],
-      "fields": ["PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "ResponseType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Joint Reaction",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "Component"],
       "readOnlyFields": [],
-      "fields": ["PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Joint Velocity",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "Component"],
       "readOnlyFields": [],
-      "fields": ["PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "ResponseType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Link Deformation",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc"],
+      "identityFields": ["PlotFunc", "Component"],
       "readOnlyFields": [],
-      "fields": ["Link", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Link", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Link Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc"],
+      "identityFields": ["PlotFunc", "Component"],
       "readOnlyFields": [],
-      "fields": ["Link", "Location", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Link", "Location", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Nonlinear Energy by Group",
@@ -3061,57 +3061,57 @@
       "tableKey": "Plot Function - Panel Zone Deformation",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "Component"],
       "readOnlyFields": [],
-      "fields": ["PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Panel Zone Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "Component"],
       "readOnlyFields": [],
-      "fields": ["PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Pier Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "PierLabel", "Component"],
       "readOnlyFields": [],
-      "fields": ["PierLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Section Cut Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc"],
+      "identityFields": ["PlotFunc", "ComponentA", "ComponentD"],
       "readOnlyFields": [],
-      "fields": ["SCut", "ComponentA", "ComponentD", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["SCut", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Spandrel Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "SpandrelLabel", "Component"],
       "readOnlyFields": [],
-      "fields": ["SpandrelLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Story Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "Component"],
       "readOnlyFields": [],
-      "fields": ["Location", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Location", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Wall Force/Stress/Strain",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["PlotFunc", "Story"],
+      "identityFields": ["PlotFunc", "Story", "ComponentForce", "ComponentStress", "ComponentStrain", "LayerName", "JtLabel"],
       "readOnlyFields": [],
-      "fields": ["Wall", "PlotType", "ComponentForce", "ComponentStress", "ComponentStrain", "LayerName", "LayerThkLoc", "GridSys", "OutputLocRefPtType", "JtLabel", "Offset1", "Offset2", "Offset3", "OffsetX", "OffsetY", "OffsetZ", "MoveOutput", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Wall", "PlotType", "LayerThkLoc", "GridSys", "OutputLocRefPtType", "Offset1", "Offset2", "Offset3", "OffsetX", "OffsetY", "OffsetZ", "MoveOutput", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Point Object Connectivity",
@@ -3165,281 +3165,281 @@
       "tableKey": "Section Designer Shapes - Concrete Box",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "Width", "FlangeThick", "WebThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "Width", "FlangeThick", "WebThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["TieBarDiam", "RebarDiam"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Diameter", "Reinforcing", "RebarMat", "RebarShape", "NumberBars", "TieBarSize", "TieBarArea", "RebarSize", "RebarArea", "ClearCover", "Rotation", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Diameter", "Reinforcing", "RebarMat", "RebarShape", "NumberBars", "TieBarSize", "TieBarArea", "RebarSize", "RebarArea", "ClearCover", "Rotation", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Circle with Rectangle Bar",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material", "EdgeID", "CornerID"],
       "readOnlyFields": ["EdgeBarDia", "CorBarDia", "TieBarDiam"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Diameter", "Reinforcing", "RebarMat", "RebarShape", "EdgeID", "EdgeBarSize", "EdgeBarArea", "LayoutType", "MaxSpacing", "NumberBars", "ClearCover", "CornerID", "CorBarSize", "CorBarArea", "TieBarSize", "TieBarArea", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Diameter", "Reinforcing", "RebarMat", "RebarShape", "EdgeBarSize", "EdgeBarArea", "LayoutType", "MaxSpacing", "NumberBars", "ClearCover", "CorBarSize", "CorBarArea", "TieBarSize", "TieBarArea", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Cross",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "Width", "WebThick", "FlangeThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "Width", "WebThick", "FlangeThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Curved Wall",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["CDiameter", "EDiameter"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "InnerRadius", "Thickness", "Angle", "Reinforcing", "RebarMat", "CRebarSize", "CArea", "ERebarSize", "EArea", "MaxSpacing", "ClearCover", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "InnerRadius", "Thickness", "Angle", "Reinforcing", "RebarMat", "CRebarSize", "CArea", "ERebarSize", "EArea", "MaxSpacing", "ClearCover", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Flanged Wall",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Length", "StemWidth", "LeftFlgLen", "LeftFlgWid", "LeftFlgEcc", "RightFlgLen", "RightFlgWid", "RightFlgEcc", "Reinforcing", "RebarMat", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Length", "StemWidth", "LeftFlgLen", "LeftFlgWid", "LeftFlgEcc", "RightFlgLen", "RightFlgWid", "RightFlgEcc", "Reinforcing", "RebarMat", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete L",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "MirrorAbt2", "MirrorAbt3", "Height", "Width", "FlangeThick", "WebThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "MirrorAbt2", "MirrorAbt3", "Height", "Width", "FlangeThick", "WebThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Pie",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Radius", "SubAngle", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Radius", "SubAngle", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Pie Arc",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Radius", "SubAngle", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Radius", "SubAngle", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["OTieBarDiam", "ORebarDiam", "ITieBarDiam", "IRebarDiam"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Diameter", "Width", "Reinforcing", "RebarMat", "ONumberBars", "OTieBarSize", "OTieBarArea", "ORebarSize", "ORebarArea", "OClearCover", "INumberBars", "ITieBarSize", "ITieBarArea", "IRebarSize", "IRebarArea", "IClearCover", "Rotation", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Diameter", "Width", "Reinforcing", "RebarMat", "ONumberBars", "OTieBarSize", "OTieBarArea", "ORebarSize", "ORebarArea", "OClearCover", "INumberBars", "ITieBarSize", "ITieBarArea", "IRebarSize", "IRebarArea", "IClearCover", "Rotation", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Polygon",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "X", "Y", "Reinforcing", "RebarMat", "Color", "ZOrder"]
+      "fields": ["SectionType", "X", "Y", "Reinforcing", "RebarMat", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Rectangle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "Width", "Reinforcing", "RebarMat", "RebarShape", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "Width", "Reinforcing", "RebarMat", "RebarShape", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Rectangle with Circle Bar",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["LongBarDiam", "TieBarDiam"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "ShapeRotation", "Height", "Width", "Reinforcing", "RebarMat", "RebarShape", "NumberBars", "LongBarSize", "LongBarArea", "ClearCover", "TieBarSize", "TieBarArea", "BarRotation", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "ShapeRotation", "Height", "Width", "Reinforcing", "RebarMat", "RebarShape", "NumberBars", "LongBarSize", "LongBarArea", "ClearCover", "TieBarSize", "TieBarArea", "BarRotation", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Straight Wall",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["CDiameter", "EDiameter"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Length", "Width", "Reinforcing", "RebarMat", "CRebarSize", "CArea", "ERebarSize", "EArea", "MaxSpacing", "ClearCover", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Length", "Width", "Reinforcing", "RebarMat", "CRebarSize", "CArea", "ERebarSize", "EArea", "MaxSpacing", "ClearCover", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Concrete Tee",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "MirrorAbt3", "Height", "Width", "FlangeThick", "WebThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "MirrorAbt3", "Height", "Width", "FlangeThick", "WebThick", "Reinforcing", "RebarMat", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reference Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName"],
+      "identityFields": ["SectionName", "ShapeName"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Diameter", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Diameter", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reference Line",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName"],
+      "identityFields": ["SectionName", "ShapeName"],
       "readOnlyFields": ["XCenter", "YCenter", "Rotation", "Length"],
-      "fields": ["SectionType", "SectionName", "X1", "Y1", "X2", "Y2", "ZOrder"]
+      "fields": ["SectionType", "X1", "Y1", "X2", "Y2", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reference Point",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName"],
+      "identityFields": ["SectionName", "ShapeName"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing - Area Bar",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["TieDiameter"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "Width", "TieBarSize", "TieArea", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "Width", "TieBarSize", "TieArea", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing - Circle Bar",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["RebarDiam", "TieDiameter"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Diameter", "NumberBars", "RebarSize", "RebarArea", "TieBarSize", "TieArea", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Diameter", "NumberBars", "RebarSize", "RebarArea", "TieBarSize", "TieArea", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing - Circular Arc Bar",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["Diameter"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Radius", "SubAngle", "RebarSize", "Area", "HasEndBars", "LayoutType", "MaxSpacing", "NumberBars", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Radius", "SubAngle", "RebarSize", "Area", "HasEndBars", "LayoutType", "MaxSpacing", "NumberBars", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing - Line Bar",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["Diameter", "XCenter", "YCenter", "Rotation", "Length"],
-      "fields": ["SectionType", "SectionName", "X1", "Y1", "X2", "Y2", "RebarSize", "Area", "HasEndBars", "LayoutType", "MaxSpacing", "NumberBars", "ZOrder"]
+      "fields": ["SectionType", "X1", "Y1", "X2", "Y2", "RebarSize", "Area", "HasEndBars", "LayoutType", "MaxSpacing", "NumberBars", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing - Single Bar",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": ["Diameter"],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "RebarSize", "Area", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "RebarSize", "Area", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing Along Shape Edges",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName"],
+      "identityFields": ["SectionName", "ShapeName", "EdgeID"],
       "readOnlyFields": ["Diameter"],
-      "fields": ["SectionType", "SectionName", "ShapeComp", "EdgeID", "RebarSize", "Area", "LayoutType", "MaxSpacing", "NumberBars", "ClearCover"]
+      "fields": ["SectionType", "ShapeComp", "RebarSize", "Area", "LayoutType", "MaxSpacing", "NumberBars", "ClearCover"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing At Shape Corners",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName"],
+      "identityFields": ["SectionName", "ShapeName", "CornerID"],
       "readOnlyFields": ["Diameter"],
-      "fields": ["SectionType", "SectionName", "ShapeComp", "CornerID", "RebarSize", "Area"]
+      "fields": ["SectionType", "ShapeComp", "RebarSize", "Area"]
     },
     {
       "tableKey": "Section Designer Shapes - Reinforcing Ties",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName"],
+      "identityFields": ["SectionName", "ShapeName"],
       "readOnlyFields": ["Diameter"],
-      "fields": ["SectionType", "SectionName", "ShapeComp", "TieSize", "Area"]
+      "fields": ["SectionType", "ShapeComp", "TieSize", "Area"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Angle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "FilletRad", "MirrorAbt2", "MirrorAbt3", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "FilletRad", "MirrorAbt2", "MirrorAbt3", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Arc",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "InnerRadius", "Thickness", "SubAngle", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "InnerRadius", "Thickness", "SubAngle", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Channel",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "FilletRad", "MirrorAbt2", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "FilletRad", "MirrorAbt2", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel I-Section",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "TopWidth", "TopThick", "WebThick", "BotWidth", "BotThick", "FilletRad", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "TopWidth", "TopThick", "WebThick", "BotWidth", "BotThick", "FilletRad", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Diameter", "Thickness", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Diameter", "Thickness", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Plate",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Width", "Thickness", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Width", "Thickness", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Rod",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Diameter", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Diameter", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Tee",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "FilletRad", "MirrorAbt3", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "FilletRad", "MirrorAbt3", "Color", "ZOrder"]
     },
     {
       "tableKey": "Section Designer Shapes - Steel Tube",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["ShapeName", "Material"],
+      "identityFields": ["SectionName", "ShapeName", "Material"],
       "readOnlyFields": [],
-      "fields": ["SectionType", "SectionName", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "CornerRad", "Color", "ZOrder"]
+      "fields": ["SectionType", "XCenter", "YCenter", "Rotation", "Height", "FlangeWidth", "FlangeThick", "WebThick", "CornerRad", "Color", "ZOrder"]
     },
     {
       "tableKey": "Shell Property Modifier Definitions",
@@ -3469,9 +3469,9 @@
       "tableKey": "Slab Property Definitions - Layers",
       "tableClass": "definitions",
       "family": "areaProperty",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LayerName"],
       "readOnlyFields": [],
-      "fields": ["LayerName", "Distance", "Thickness", "ModelType", "NumIntPts", "Material", "MatAng", "Behavior", "S11", "S22", "S12"]
+      "fields": ["Distance", "Thickness", "ModelType", "NumIntPts", "Material", "MatAng", "Behavior", "S11", "S22", "S12"]
     },
     {
       "tableKey": "Slab Rebar Object Geometry",
@@ -3557,9 +3557,9 @@
       "tableKey": "Wall Property Definitions - Layers",
       "tableClass": "definitions",
       "family": "areaProperty",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LayerName"],
       "readOnlyFields": [],
-      "fields": ["LayerName", "Distance", "Thickness", "ModelType", "NumIntPts", "Material", "MatAng", "Behavior", "S11", "S22", "S12"]
+      "fields": ["Distance", "Thickness", "ModelType", "NumIntPts", "Material", "MatAng", "Behavior", "S11", "S22", "S12"]
     },
     {
       "tableKey": "Wall Property Definitions - Specified",
@@ -3573,9 +3573,9 @@
       "tableKey": "Wall Spandrel Force Acceptance Criteria",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Story"],
+      "identityFields": ["SpandName", "Story"],
       "readOnlyFields": [],
-      "fields": ["SpandName", "Type", "Units", "IOV2Force", "LSV2Force", "CPV2Force", "IOV2Stress", "LSV2Stress", "CPV2Stress", "IOV2Ratio", "LSV2Ratio", "CPV2Ratio"]
+      "fields": ["Type", "Units", "IOV2Force", "LSV2Force", "CPV2Force", "IOV2Stress", "LSV2Stress", "CPV2Stress", "IOV2Ratio", "LSV2Ratio", "CPV2Ratio"]
     }
   ],
   "closedTables": [

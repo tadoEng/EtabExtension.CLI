@@ -10,6 +10,15 @@ if (!inventoryPath) throw new Error('Usage: node tools/gen-table-class-policy.cj
 
 const inventoryBytes = readFileSync(inventoryPath);
 const inventory = JSON.parse(inventoryBytes.toString('utf8').replace(/^\uFEFF/, ''));
+const readme = readFileSync(resolve(__dirname, '../src/EtabExtension.ScriptHost/README.md'), 'utf8');
+const exceptionBlock = /^### Editable reference exceptions\r?\n\r?\n```json\r?\n([\s\S]*?)^```$/m.exec(readme);
+if (!exceptionBlock) throw new Error('Missing editable reference exceptions in the ScriptHost README');
+const editableReferences = new Map(Object.entries(JSON.parse(exceptionBlock[1])));
+for (const [table, references] of editableReferences) {
+    if (!Array.isArray(references) || references.length === 0 || new Set(references).size !== references.length) {
+        throw new Error(`Invalid editable reference exception: ${table}`);
+    }
+}
 const definitions = [
     ['Material Properties', 'material'],
     ['Frame Section Property Definitions', 'frameSection'],
@@ -81,15 +90,22 @@ const familyPatterns = Object.entries(deniedFamilies)
     .map(([family, patterns]) => [family, patterns.map(pattern => new RegExp(pattern, 'i'))]);
 const matches = (table, prefix) => table === prefix || table.startsWith(prefix + ' - ');
 const selector = /^(?:Name|UniqueName|ID|GUID|LoadPattern|LoadPat|LoadCase|Combo|Case|Story|Set|SetNumber|EdgeNumber|Stage|Mode|Shape|PointNumber|Row|Step|Item|OverMode)$/i;
+const namedSelector = /(?:Name|Label)$/i;
+// Match the ID acronym in field keys such as PointID without swallowing words such as RelHumid.
+const idSelector = /I[Dd]$/;
+const componentSelector = /^(?:LoadName|LoadSet|Component(?:A|D|Force|Stress|Strain)?|StepNumber|Ordinal|Point|MRPoint|MRCurveNum|Curve)$/i;
 const seriesCoordinate = /^(?:Period|Time|Frequency|Age|AgeAtLoad|Days)$/;
 const caseComponent = /^(?:LoadType|LoadName|Function|SpecFreq|OverStory|OverDiaph|IntTimeVal|Operation|ObjectType|ObjectName|ItemType|ItemName|ArrivalTime|Angle)$/;
 
-function isIdentity(table, family, field, keys) {
+function isComponentSelector(field) {
+    return selector.test(field) || namedSelector.test(field) || idSelector.test(field) || componentSelector.test(field);
+}
+
+function isTableIdentity(table, family, field, keys) {
     if (table === grid) return !gridValues.has(field);
     if (table === uniformLoadSetAssignments) return field === 'UniqueName' || field === 'LoadSet';
     if (table === 'Group Assignments') return ['GroupName', 'ObjectType', 'UniqueName'].includes(field);
     if (matches(table, 'Options - Colors') && field === 'DeviceType') return true;
-    if (table === 'Wall Pier Force Acceptance Criteria' && field === 'PierName') return true;
     if (selector.test(field) && !(field === 'Story' && keys.includes('UniqueName'))) return true;
     if (family === 'loadCase' && caseComponent.test(field)) return true;
     if (family === 'combo' && /^(?:LoadName|LoadType|CaseType)$/.test(field)) return true;
@@ -139,7 +155,9 @@ for (const { table, importType, ret, fields } of inventory) {
     const [tableClass, family] = rule;
     const importableKeys = fields.filter(f => f.importable && !/GUID$/i.test(f.key)
         && !(/^(?:Load|Modal) Case Definitions/.test(table) && f.key === 'DesignType')).map(f => f.key);
-    const identityFields = importableKeys.filter(field => isIdentity(table, family, field, importableKeys));
+    const references = editableReferences.get(table) ?? [];
+    const identityFields = importableKeys.filter(field => isTableIdentity(table, family, field, importableKeys)
+        || (isComponentSelector(field) && !references.includes(field)));
     const readOnlyFields = fields.filter(f => !importableKeys.includes(f.key)).map(f => f.key);
     const editable = importableKeys.filter(field => !identityFields.includes(field));
     const row = { tableKey: table, tableClass, family, identityFields, readOnlyFields, fields: editable };
@@ -147,6 +165,13 @@ for (const { table, importType, ret, fields } of inventory) {
     tables.push(row);
     counts[tableClass][0]++;
     counts[tableClass][1] += editable.length;
+}
+
+for (const [table, references] of editableReferences) {
+    const row = tables.find(row => row.tableKey === table);
+    if (!row || references.some(field => !row.fields.includes(field) || !isComponentSelector(field))) {
+        throw new Error(`Invalid editable reference exception: ${table}`);
+    }
 }
 
 tables.sort((a, b) => a.tableKey < b.tableKey ? -1 : a.tableKey > b.tableKey ? 1 : 0);

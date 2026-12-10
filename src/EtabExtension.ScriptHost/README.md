@@ -37,7 +37,7 @@ denies them. The pinned API has **1,158 admitted member names** (895 reads and
 263 writes) and **312 denied member names** across 143 interfaces. The member
 inventory records family, access and return behavior. It is generated alongside
 the deny manifest. The table inventory records known row identities and
-6,213 editable value fields across 443 table keys. The inventory closes 569 keys,
+6,087 editable value fields across 443 table keys. The inventory closes 569 keys,
 including 62 additional tables covered by the design, tendon and spring rules.
 
 - Scripts cannot open, save, initialize, import or export models, use CSV files
@@ -85,6 +85,25 @@ including 62 additional tables covered by the design, tendon and spring rules.
   payload. CSV-string staging is denied. Apply must return zero with zero
   fatal errors and error messages. Read each applied table back before the
   runner will accept the write.
+
+### Editable reference exceptions
+
+```json
+{
+  "Area Assignments - Pier Labels": ["PierName"],
+  "Area Assignments - Spandrel Labels": ["SpandName"],
+  "Frame Assignments - Pier Labels": ["PierLabel"],
+  "Frame Assignments - Spandrel Labels": ["SpandLabel"]
+}
+```
+
+Each reference above can be reassigned on the row identified by `UniqueName`.
+The table-policy generator reads this list by exact table and field key.
+For every editable table, it adds importable columns ending in `Name`, `Label`
+or the `ID` acronym, as well as known component and ordinal fields such as
+`LoadPat`, `Component`, `Point`, `Step` and `Ordinal`, to the existing row key.
+An exception keeps a reference editable only when the table's existing identity
+rules allow it. GUIDs and other read-only columns still use the read-only projection.
 
 ### Write families
 

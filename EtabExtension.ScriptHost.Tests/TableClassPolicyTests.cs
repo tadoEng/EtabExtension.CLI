@@ -39,9 +39,9 @@ public sealed class TableClassPolicyTests
         "1", "P1", "101", "0", "0", "0", "No"];
 
     [Theory]
-    [InlineData(TableClass.Definitions, 286, 3829)]
+    [InlineData(TableClass.Definitions, 286, 3733)]
     [InlineData(TableClass.Assignments, 84, 1153)]
-    [InlineData(TableClass.Other, 71, 1228)]
+    [InlineData(TableClass.Other, 71, 1198)]
     [InlineData(TableClass.GridLines, 1, 3)]
     [InlineData(TableClass.UniformLoadSetAssignments, 1, 0)]
     public void inventory_counts_are_pinned_by_class(TableClass tableClass, int keys, int fields)
@@ -199,6 +199,36 @@ public sealed class TableClassPolicyTests
             TableGuardReason.RowIdentityChanged, "TableData (Name=SERVICE)");
     }
 
+    [Fact]
+    public void wall_layers_can_be_added_but_the_existing_layer_cannot_be_renamed()
+    {
+        const string key = "Wall Property Definitions - Layers";
+        string[] fields = ["Name", "LayerName", "Thickness"];
+        string[] before = ["WALL1", "Core", "8"];
+        AssertApplied(Run(key, "areaProperty", fields, before, [.. before, "WALL1", "Cover", "2"], 2));
+        AssertRefused(Run(key, "areaProperty", fields, before, ["WALL1", "Cover", "8"], 1),
+            TableGuardReason.RowIdentityChanged, "LayerName (Name=WALL1)");
+    }
+
+    [Fact]
+    public void spandrel_criteria_can_be_added_but_the_existing_spandrel_cannot_be_replaced()
+    {
+        const string key = "Wall Spandrel Force Acceptance Criteria";
+        string[] fields = ["SpandName", "Story", "IOV2Force"];
+        string[] before = ["S1", "LEVEL1", "100"];
+        AssertApplied(Run(key, "model", fields, before, [.. before, "S2", "LEVEL1", "120"], 2));
+        AssertRefused(Run(key, "model", fields, before, ["S2", "LEVEL1", "100"], 1),
+            TableGuardReason.RowIdentityChanged, "SpandName (SpandName=S1)");
+    }
+
+    [Theory]
+    [InlineData("Area Assignments - Pier Labels", "areaObject", "PierName")]
+    [InlineData("Area Assignments - Spandrel Labels", "areaObject", "SpandName")]
+    [InlineData("Frame Assignments - Pier Labels", "frameObject", "PierLabel")]
+    [InlineData("Frame Assignments - Spandrel Labels", "frameObject", "SpandLabel")]
+    public void a_label_assignment_can_be_reassigned_on_the_same_object(string key, string family, string field) =>
+        AssertApplied(Run(key, family, ["UniqueName", field], ["42", "L1"], ["42", "L2"], 1));
+
     // Mutations: omit the selector that distinguishes the colliding live rows.
     [Theory]
     [InlineData("Options - Colors - Display", "DeviceType")]
@@ -206,7 +236,7 @@ public sealed class TableClassPolicyTests
     [InlineData("Wall Pier Force Acceptance Criteria", "PierName Story")]
     [InlineData("Load Case Definitions - Response Spectrum", "Name LoadName Function Angle OverStory OverDiaph")]
     [InlineData("Load Case Definitions - Time History - Linear Modal", "Name LoadType LoadName Function ArrivalTime Angle")]
-    [InlineData("Load Case Definitions - Nonlinear Staged Construction", "Name Stage Operation ObjectType ObjectName ItemType ItemName")]
+    [InlineData("Load Case Definitions - Nonlinear Staged Construction", "Name Stage StageName Operation ObjectType ObjectName ItemType ItemName")]
     [InlineData("Load Case Definitions - Damping - Modal", "Name IntTimeVal OverMode")]
     [InlineData("Load Combination Definitions", "Name LoadName Mode")]
     [InlineData("Functions - Response Spectrum - User Defined", "Name Period")]
