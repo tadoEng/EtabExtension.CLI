@@ -10,7 +10,7 @@ namespace EtabExtension.ScriptHost.Tests;
 
 public sealed class EditScopeGuardTests
 {
-    internal static string Loads(bool rs, string name = "", int count = 1, string change = "")
+    internal static string Loads(bool rs, string name = "", int count = 1, string change = "", bool probeLatch = true)
     {
         name = name.Length == 0 ? rs ? "EXISTING_RS" : "EXISTING" : name;
         var declarations = rs
@@ -19,7 +19,8 @@ public sealed class EditScopeGuardTests
         var call = rs
             ? $"SapModel.LoadCases.ResponseSpectrum.SetLoads(\"{name}\", {count}, ref l, ref f, ref s, ref c, ref a);"
             : $"SapModel.LoadCases.StaticLinear.SetLoads(\"{name}\", {count}, ref t, ref l, ref s);";
-        return declarations + change + "try { " + call + " } catch { } try { SapModel.GetModelIsLocked(); } catch { }";
+        var probe = probeLatch ? " try { SapModel.GetModelIsLocked(); } catch { }" : "";
+        return declarations + change + "try { " + call + " } catch { }" + probe;
     }
 
     private static void Refused(FakeRun run, string setter, int reads)
@@ -32,7 +33,7 @@ public sealed class EditScopeGuardTests
         Assert.True(run.Receipts.ScopeGuardFailed);
     }
 
-    private static void Both(string name, int count, string change, Action<Trace>? setup, int reads)
+    private static void Both(string name, int count, string change, Action<Trace>? setup, int reads, string? field = null)
     {
         var examined = 0;
         foreach (var rs in new[] { false, true })
@@ -40,6 +41,9 @@ public sealed class EditScopeGuardTests
             var run = Instrumented.Run(Loads(rs, name, count, change), ["loadCase"], configure: setup);
             Refused(run, rs ? "cCaseResponseSpectrum.SetLoads" : "cCaseStaticLinear.SetLoads", reads);
             Assert.Equal(1, run.Trace.Calls.Count(c => c == "cLoadCases.GetTypeOAPI"));
+            var refusal = Assert.IsType<GuardRefusal>(run.Receipts!.Snapshot().GuardRefusal);
+            Assert.Equal(field, refusal.Field);
+            Assert.Equal(name.Length == 0 ? rs ? "EXISTING_RS" : "EXISTING" : name, refusal.Row);
             examined++;
         }
         Assert.Equal(2, examined);
@@ -60,22 +64,23 @@ public sealed class EditScopeGuardTests
     [Fact(DisplayName = "ignore throwing trusted load read")]
     public void throwing_load_read() => Both("", 1, "", t => t.ThrowOnLoadsRead = true, 1);
 
-    [Fact(DisplayName = "readmit NumberLoads change")]
-    public void readmit_number_loads_change() => Both("", 2, "", null, 1);
+    [Fact(DisplayName = "refuse NumberLoads change and report NumberLoads as the field")]
+    public void readmit_number_loads_change() => Both("", 2, "", null, 1, "NumberLoads");
 
-    [Fact(DisplayName = "readmit non-SF load entry change")]
-    public void readmit_non_sf_load_entry_change()
+    [Theory]
+    [InlineData(false, "t[0] = \"Accel\";", "LoadType")]
+    [InlineData(false, "l[0] = \"OTHER\";", "LoadName")]
+    [InlineData(true, "l[0] = \"U2\";", "LoadName")]
+    [InlineData(true, "f[0] = \"OTHER\";", "Func")]
+    [InlineData(true, "c[0] = \"LOCAL\";", "CSys")]
+    [InlineData(true, "a[0] = 90;", "Ang")]
+    public void refuse_non_sf_change_and_report_the_changed_field(bool rs, string change, string field)
     {
-        var examined = 0;
-        foreach (var rs in new[] { false, true })
-        foreach (var change in rs ? new[] { "l[0] = \"U2\";", "f[0] = \"OTHER\";", "c[0] = \"LOCAL\";", "a[0] = 90;" }
-                                  : new[] { "t[0] = \"Accel\";", "l[0] = \"OTHER\";" })
-        {
-            var run = Instrumented.Run(Loads(rs, change: change), ["loadCase"]);
-            Refused(run, rs ? "cCaseResponseSpectrum.SetLoads" : "cCaseStaticLinear.SetLoads", 1);
-            examined++;
-        }
-        Assert.Equal(6, examined);
+        var run = Instrumented.Run(Loads(rs, change: change), ["loadCase"]);
+        Refused(run, rs ? "cCaseResponseSpectrum.SetLoads" : "cCaseStaticLinear.SetLoads", 1);
+        var refusal = Assert.IsType<GuardRefusal>(run.Receipts!.Snapshot().GuardRefusal);
+        Assert.Equal(field, refusal.Field);
+        Assert.Equal(rs ? "EXISTING_RS" : "EXISTING", refusal.Row);
     }
 
     [Fact(DisplayName = "readmit malformed load arrays")]
@@ -84,7 +89,7 @@ public sealed class EditScopeGuardTests
         var examined = 0;
         foreach (var change in new[] { "s = null;", "s = new double[2];" })
         {
-            Both("", 1, change, null, 1);
+            Both("", 1, change, null, 1, "SF");
             examined += 2;
         }
         Assert.Equal(4, examined);
@@ -205,8 +210,7 @@ public sealed class EditScopePipelineTests
     private const string TableSetter = """
         SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref v, ref fields, 1, ref data);
         """;
-    private const string TableCode = TableSetup + "\ntry { " + TableSetter +
-        " } catch { }\ntry { SapModel.GetModelIsLocked(); } catch { }";
+    private const string TableCode = TableSetup + "\ntry { " + TableSetter + " } catch { }";
 
     [Fact(DisplayName = "caught edit-scope refusal remains hostFailure")]
     public void caught_scope_refusal_remains_host_failure()
@@ -215,44 +219,60 @@ public sealed class EditScopePipelineTests
         foreach (var table in new[] { false, true })
         {
             using var h = new RunHarness();
-            var run = h.Run(table ? TableCode : EditScopeGuardTests.Loads(false, "WRONG"), table ? ["tables", "grid"] : ["loadCase"]);
+            var typed = EditScopeGuardTests.Loads(false, count: 2, probeLatch: false);
+            var run = h.Run(table ? TableCode : typed, table ? ["tables", "grid"] : ["loadCase"]);
             Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.HostFailure), run.Class);
             Assert.Equal(0, run.Result!.Observed.Calls.Write);
-            Assert.Equal(2, run.Result.Observed.Calls.Refused);
+            Assert.Equal(1, run.Result.Observed.Calls.Refused);
             Assert.Empty(run.Result.Observed.FamiliesWritten);
             Assert.Null(run.Result.Thrown);
             var refusal = Assert.IsType<GuardRefusal>(run.Result.Observed.GuardRefusal);
             Assert.Equal(table ? "cDatabaseTables.SetTableForEditingArray" : "cCaseStaticLinear.SetLoads", refusal.Member);
-            Assert.Equal(table ? "tableGuard" : "case missing, wrong type, or type read failed", refusal.Reason);
-            Assert.Equal(table ? null : "WRONG", refusal.Row);
+            Assert.Equal(table ? "tableGuard" : "NumberLoads changed", refusal.Reason);
+            Assert.Equal(table ? null : "NumberLoads", refusal.Field);
+            Assert.Equal(table ? null : "EXISTING", refusal.Row);
             Assert.Equal(run.Result.Observed.Calls.Entered + 1, refusal.Sequence);
             examined++;
         }
         Assert.Equal(2, examined);
     }
 
-    // Mutations: let an unrelated script exception or a restore failure hide behind the guard's hostFailure.
+    // Mutations: let a later script exception or a restore failure hide behind the guard's hostFailure.
     [Theory]
-    [InlineData("uncaught guard", false, false, true)]
-    [InlineData("later cage refusal", true, false, true)]
-    [InlineData("later script exception", true, true, false)]
-    [InlineData("host restoration throws", true, false, false)]
-    public void guard_attestation_requires_no_independent_exception(string scenario, bool catchGuard,
-        bool throwAfterGuard, bool attested)
+    [InlineData("uncaught original guard", "", false, true, "EtabExtension.ScriptHost.Api.EtabsCallRefusedException")]
+    [InlineData("caught script exception after guard", "try { throw new System.InvalidOperationException(\"after guard\"); } catch { }", true, false, null)]
+    [InlineData("uncaught script exception after guard", "throw new System.InvalidOperationException(\"after guard\");", true, false, "System.InvalidOperationException")]
+    [InlineData("caught cage refusal after guard", "try { SapModel.GetModelIsLocked(); } catch { }", true, false, null)]
+    [InlineData("uncaught cage refusal after guard", "SapModel.GetModelIsLocked();", true, false, "EtabExtension.ScriptHost.Api.EtabsCallRefusedException")]
+    [InlineData("host restoration throws", "", true, false, null)]
+    public void guard_attestation_requires_no_later_exception(string scenario, string afterGuard, bool catchGuard,
+        bool attested, string? thrownType)
     {
         using var h = new RunHarness();
         if (scenario == "host restoration throws")
             h.World.SetThrowsAt = 2;
         var code = catchGuard
-            ? TableCode + (throwAfterGuard ? "\nthrow new System.InvalidOperationException(\"after guard\");" : "\nSapModel.GetModelIsLocked();")
+            ? TableCode + "\n" + afterGuard
             : TableSetup + "\n" + TableSetter;
         var run = h.Run(code, "tables", "grid");
 
         Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.HostFailure), run.Class);
         Assert.NotNull(run.Result!.Observed.TableGuard);
         Assert.Equal(attested, run.Result.Observed.GuardRefusal is not null);
-        Assert.Equal(throwAfterGuard ? "System.InvalidOperationException" : "EtabExtension.ScriptHost.Api.EtabsCallRefusedException",
-            run.Result.Thrown?.Type);
+        Assert.Equal(thrownType, run.Result.Thrown?.Type);
+    }
+
+    [Fact(DisplayName = "throw the original guard exception again and catch it")]
+    public void caught_rethrow_of_original_guard_prevents_attestation()
+    {
+        using var h = new RunHarness();
+        var code = TableSetup + "\ntry { " + TableSetter +
+            " } catch (System.Exception error) { try { throw error; } catch { } }";
+        var run = h.Run(code, "tables", "grid");
+
+        Assert.NotNull(run.Result!.Observed.TableGuard);
+        Assert.Null(run.Result.Thrown);
+        Assert.Null(run.Result.Observed.GuardRefusal);
     }
 
     [Fact(DisplayName = "late trusted read cannot dispatch a setter")]

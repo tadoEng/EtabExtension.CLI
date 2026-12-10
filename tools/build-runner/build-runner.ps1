@@ -266,7 +266,8 @@ function Get-BuildNoChangeRefusal($Result, $Session, $Context, $Check, $ModelHas
         $calls=$observed.calls
         Assert-Build ($observed.trace.complete -and -not $observed.trace.truncated -and
             $observed.trace.receipts -eq $calls.entered -and $calls.completed -eq $calls.entered -and
-            $calls.read + $calls.write -eq $calls.entered -and $calls.refused -gt 0) 'refusal-trace'
+            $calls.entered -le $Result.limits.maxReceipts -and
+            $calls.read -eq ($calls.entered - $calls.write) -and $calls.refused -eq 1) 'refusal-trace'
         foreach ($name in @('nonZeroStatus','threw','incomplete')) { Assert-BuildZero $calls $name "refusal-calls-$name" }
         Assert-Build ($guard.line -gt 0 -and $guard.sequence -gt 0 -and $guard.sequence -le ($calls.entered + 1) -and
             -not [string]::IsNullOrWhiteSpace($guard.reason)) 'refusal-guard'
@@ -283,7 +284,8 @@ function Get-BuildNoChangeRefusal($Result, $Session, $Context, $Check, $ModelHas
                 $detail.field=$Matches[1]; $detail.row=$Matches[2]
             }
         } else {
-            Assert-Build ($guard.member -cin @('cCaseStaticLinear.SetLoads','cCaseResponseSpectrum.SetLoads') -or
+            Assert-Build (($guard.member -cin @('cCaseStaticLinear.SetLoads','cCaseResponseSpectrum.SetLoads') -and
+                $guard.sequence -eq ($calls.entered + 1)) -or
                 ($guard.member -ceq 'cDatabaseTables.ApplyEditedTables' -and $guard.reason -ceq 'applyWithoutCheckedStages')) 'refusal-member-guard'
         }
         Assert-Build ($observed.tableEdits.Count -eq 0) 'refusal-table-edits'
@@ -295,17 +297,26 @@ function Get-BuildNoChangeRefusal($Result, $Session, $Context, $Check, $ModelHas
             $familyWrites=$family.successful
         }
         $unitWrites=0
+        $readStatuses=0
+        $statusMembers=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($code in $observed.returnCodes) {
-            $site=@($Check.members | Where-Object { $_.member -ceq $code.member -and $_.returns -ceq 'csiStatus' })
+            $site=@($Check.members | Where-Object { $_.member -ceq $code.member -and $_.returns -ceq 'csiStatus' -and $_.callable })
             Assert-Build ($site.Count -eq 1 -and $code.code -eq 0 -and $code.count -gt 0 -and
-                $code.member -cne 'cDatabaseTables.ApplyEditedTables') 'refusal-return-code'
+                $code.firstLine -gt 0 -and $code.member -cne 'cDatabaseTables.ApplyEditedTables' -and
+                $statusMembers.Add($code.member)) 'refusal-return-code'
             if ($code.member -ceq 'cSapModel.SetPresentUnits') {
-                Assert-Build ($unitWrites -eq 0 -and $site[0].family -ceq 'application' -and
-                    $site[0].access -ceq 'write') 'refusal-unit-write'
+                Assert-Build ($site[0].family -ceq 'application' -and $site[0].access -ceq 'write') 'refusal-unit-write'
                 $unitWrites=$code.count
             } else {
                 Assert-Build ($site[0].access -ceq 'read') 'refusal-model-write'
+                Assert-Build ($code.count -le ($calls.read - $readStatuses)) 'refusal-read-count'
+                $readStatuses+=$code.count
             }
+        }
+        # Data-returning reads have entry receipts but no CSI return-code line.
+        if ($readStatuses -ne $calls.read) {
+            $nonStatusReads=@($Check.members | Where-Object { $_.access -ceq 'read' -and $_.returns -cne 'csiStatus' -and $_.callable })
+            Assert-Build ($nonStatusReads.Count -gt 0) 'refusal-read-count'
         }
         Assert-Build ($calls.write -eq $familyWrites -and $calls.write -eq $unitWrites) 'refusal-write-count'
         foreach ($status in @('get','set','restore')) { Assert-BuildZero $observed "unitStatuses.$status" "units-$status" }

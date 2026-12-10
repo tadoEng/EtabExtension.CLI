@@ -316,7 +316,8 @@ The original mutation runs are in `docs/cm1b-mutation-ledger.md`; restricted-edi
 
 The advertised contract is now `scripthost.v2` and run results use `scripthost.result.v2`.
 An optional `observed.guardRefusal` records a pre-dispatch table or member policy refusal when
-the host saw no independent run failure and the script ended normally or with a cage refusal.
+the host saw no independent run failure and no exception followed the original guard exception.
+Caught exceptions and attempts that trigger another cage refusal also invalidate this attestation.
 Its fields are `member`, `reason`, `field`, `row`, `line` and `sequence`. For table
 refusals, use the existing `observed.tableGuard` for the reason and field details. The receipt
 continues to report `uncertain` / `hostFailure`. The build runner checks the write counts,

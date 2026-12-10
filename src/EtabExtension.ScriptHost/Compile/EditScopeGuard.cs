@@ -11,31 +11,33 @@ internal static class EditScopeGuard
 {
     private const int MaxNewGridLines = 200;
 
-    internal static void CheckLoads(string member, object model, object receiver, object?[] edit, RunGate run)
+    internal static (string Reason, string? Field)? CheckLoads(string member, object model, object receiver, object?[] edit, RunGate run)
     {
         var spectrum = member == "cCaseResponseSpectrum.SetLoads";
+        string[] fields = spectrum ? ["LoadName", "Func", "SF", "CSys", "Ang"] : ["LoadType", "LoadName", "SF"];
         var cases = ComSession.GuardRead(model, "cSapModel.LoadCases", [], run)
             ?? throw new InvalidDataException("missing load cases");
         object?[] type = [edit[0], ComSession.GuardCaseType("0"), -1];
         var code = ComSession.GuardRead(cases, "cLoadCases.GetTypeOAPI", type, run);
         if (code is not 0 || !Equals(type[1], ComSession.GuardCaseType(spectrum ? "ResponseSpectrum" : "LinearStatic")))
-            throw new InvalidDataException("case missing, wrong type, or type read failed");
+            return ("case missing, wrong type, or type read failed", null);
 
         object?[] before = spectrum ? [edit[0], -1, null, null, null, null, null] : [edit[0], -1, null, null, null];
         var read = member.Replace(".SetLoads", ".GetLoads", StringComparison.Ordinal);
         if (ComSession.GuardRead(receiver, read, before, run) is not 0)
-            throw new InvalidDataException("load read failed");
+            return ("load read failed", null);
         if (before[1] is not int count || count < 0 || !Equals(edit[1], count))
-            throw new InvalidDataException("NumberLoads changed");
-        const int sf = 4;
+            return ("NumberLoads changed", "NumberLoads");
         for (var column = 2; column < before.Length; column++)
         {
+            var field = fields[column - 2];
             if (before[column] is not Array baseline || edit[column] is not Array proposed
                 || baseline.Length != count || proposed.Length != count)
-                throw new InvalidDataException("malformed load arrays");
-            if (column != sf && !baseline.Cast<object?>().SequenceEqual(proposed.Cast<object?>()))
-                throw new InvalidDataException("non-SF load entry changed");
+                return ("malformed load arrays", field);
+            if (field != "SF" && !baseline.Cast<object?>().SequenceEqual(proposed.Cast<object?>()))
+                return ("non-SF load entry changed", field);
         }
+        return null;
     }
 
     internal static (TableGuardReason Reason, string? Field)? CheckTable(TablePolicyRow policy, object? model, object receiver, object?[] edit, RunGate run)

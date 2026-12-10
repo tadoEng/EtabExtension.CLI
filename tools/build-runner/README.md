@@ -87,8 +87,9 @@ array for both check and run. A check report containing a write member is refuse
 even if it says passed.
 
 Before completion, a write can return `REFUSED-NO-CHANGE` (exit 1) when ScriptHost attests to a
-pre-dispatch table or member guard refusal. The runner requires a complete trace with no apply,
-table edit, model-family write, or independent exception. Any script writes must be successful
+pre-dispatch table or member guard refusal. The runner requires exactly one refusal and a complete,
+consistent trace with no apply, table edit, model-family write, or later exception, even if caught.
+Read status counts cannot exceed entered reads. Any script writes must be successful
 `cSapModel.SetPresentUnits` calls, accounted for individually, with the original units restored.
 Both model paths must match the bound working copy. The runner also compares the bound .edb's
 SHA-256 before and after the run when the file exists. A changed file or an unreadable hash on a
@@ -181,8 +182,9 @@ It catches removal of the compile-check gate that refuses `SetPresentUnits` alon
 and verifies that refused attempts leave completion intact.
 T19 catches ignoring failed comparisons logged after the saved completion sequence. It verifies
 that `-Complete` refuses, revocation persists, and a passing retry restores completion.
-T20 through T22 exercise r7- and r9-shaped table receipts and a typed member refusal, comparison
-freshness, and writes retried after a clean refusal. The mutations cover a prior apply, a truncated
-trace, model-family and unaccounted writes, an unrelated exception, an unrestored unit setting, a
-changed model file, a missing attestation, a view refresh, and a fourth qualifying refusal.
+T20 through T22 exercise a clean r7 receipt, restored units, the named field of a typed member
+refusal, comparison freshness, and a retry after refusal. The mutations cover the second refusal
+in r9, caught and uncaught exceptions, inconsistent receipt counts, a prior apply, a truncated trace,
+model-family and unaccounted writes, an unrestored unit setting, a changed model file, a missing
+attestation, a view refresh, and a fourth qualifying refusal.
 Do not store working scripts, model information or live receipts in this repository.

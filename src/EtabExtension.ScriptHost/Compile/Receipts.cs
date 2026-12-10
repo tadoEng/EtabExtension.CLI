@@ -1,6 +1,7 @@
 // Copyright (c) Thanh Tu. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Diagnostics;
 using EtabExtension.ScriptHost.Api;
 using EtabExtension.ScriptHost.Contract;
 
@@ -86,6 +87,9 @@ public sealed class Receipts : IObserveSink
     private readonly Dictionary<int, string?> readKeyByTicket = [];
     private int refused;
     private GuardRefusal? guardRefusal;
+    private EtabsCallRefusedException? initialGuardException;
+    private bool sawInitialGuardThrow;
+    private bool exceptionAfterGuard;
     private bool latched;
     // Successful, checked, unconsumed stages. A failed attempt poisons apply until a successful cancel.
     private readonly List<EditState> stages = [];
@@ -205,6 +209,7 @@ public sealed class Receipts : IObserveSink
             RefuseIfLatched();
         }
         (TableGuardReason Reason, string? Field)? trip = null;
+        (string Reason, string? Field)? loadTrip = null;
         Exception? failure = null;
         if (s.Kind == CallSiteKind.TableEdit)
         {
@@ -218,7 +223,7 @@ public sealed class Receipts : IObserveSink
                 if (s.Kind == CallSiteKind.TableEdit)
                     trip = EditScopeGuard.CheckTable(tables.Find((string)arguments[0]!)!, model, receiver, arguments, run);
                 else if (s.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
-                    EditScopeGuard.CheckLoads(s.Member, model ?? throw new InvalidOperationException("no trusted model"), receiver, arguments, run);
+                    loadTrip = EditScopeGuard.CheckLoads(s.Member, model ?? throw new InvalidOperationException("no trusted model"), receiver, arguments, run);
                 else throw new InvalidOperationException("unreviewed checked setter");
             }
             catch (Exception e)
@@ -231,25 +236,23 @@ public sealed class Receipts : IObserveSink
         {
             RefuseIfClosed(); // a late read cannot admit a setter after timeout
             RefuseIfLatched();
-            if (trip is { } t)
+            if (trip is not null || loadTrip is not null)
             {
                 if (s.Kind == CallSiteKind.TableEdit) stageFailed = true;
                 latched = true;
                 ScopeGuardFailed = true;
                 refused++;
                 var sequence = entries.Count + 1;
-                if (s.Kind == CallSiteKind.TableEdit)
+                if (s.Kind == CallSiteKind.TableEdit && trip is { } t)
                 {
                     TableGuard = new TableGuardTrip(arguments[0] as string ?? string.Empty, t.Reason, t.Field, s.Line, sequence);
-                    guardRefusal = new GuardRefusal(s.Member, "tableGuard", null, null, s.Line, sequence);
+                    var detail = t.Field is null ? t.Reason.ToString() : $"{t.Reason}: {t.Field}";
+                    throw RecordGuardRefusal(new GuardRefusal(s.Member, "tableGuard", null, null, s.Line, sequence),
+                        "edit scope guard: " + (failure?.Message ?? detail));
                 }
-                var detail = t.Field is null ? t.Reason.ToString() : $"{t.Reason}: {t.Field}";
-                var message = failure?.Message ?? detail;
-                if (s.Kind != CallSiteKind.TableEdit)
-                {
-                    guardRefusal ??= new GuardRefusal(s.Member, message, "Name", arguments[0] as string, s.Line, sequence);
-                }
-                throw new EtabsCallRefusedException("edit scope guard: " + message);
+                var message = loadTrip?.Reason ?? failure?.Message ?? TableGuardReason.TrustedReadFailed.ToString();
+                throw RecordGuardRefusal(new GuardRefusal(s.Member, message, loadTrip?.Field, arguments[0] as string, s.Line, sequence),
+                    "edit scope guard: " + message);
             }
             var ticket = Admit(site);
             if (s.Kind == CallSiteKind.TableEdit)
@@ -330,8 +333,8 @@ public sealed class Receipts : IObserveSink
             {
                 ScopeGuardFailed = true;
                 refused++;
-                guardRefusal ??= new GuardRefusal(s.Member, "applyWithoutCheckedStages", null, null, s.Line, entries.Count + 1);
-                throw new EtabsCallRefusedException("apply requires successful, checked, unconsumed table stages and no failed stage since cancel");
+                throw RecordGuardRefusal(new GuardRefusal(s.Member, "applyWithoutCheckedStages", null, null, s.Line, entries.Count + 1),
+                    "apply requires successful, checked, unconsumed table stages and no failed stage since cancel");
             }
             if (entries.Count >= maxReceipts)
             {
@@ -364,8 +367,38 @@ public sealed class Receipts : IObserveSink
                 .ToArray();
             return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard, families, ScopeGuardFailed)
             {
-                GuardRefusal = guardRefusal,
+                GuardRefusal = exceptionAfterGuard ? null : guardRefusal,
             };
+        }
+    }
+
+    private EtabsCallRefusedException RecordGuardRefusal(GuardRefusal refusal, string message)
+    {
+        var exception = new EtabsCallRefusedException(message);
+        if (guardRefusal is null)
+        {
+            guardRefusal = refusal;
+            initialGuardException = exception;
+        }
+        return exception;
+    }
+
+    internal void ObserveScriptException(Exception exception, string? scriptAssemblyName)
+    {
+        lock (gate)
+        {
+            if (run.Terminal || guardRefusal is null || exceptionAfterGuard) return;
+            if (!ReferenceEquals(exception, initialGuardException))
+            {
+                exceptionAfterGuard = true;
+                return;
+            }
+            // Roslyn can propagate the same object after the script unwinds. A throw of that object
+            // while the script still has a frame is a later script throw, even if it gets caught again.
+            if (sawInitialGuardThrow && new StackTrace().GetFrames().Any(frame =>
+                frame.GetMethod()?.Module.Assembly.GetName().Name == scriptAssemblyName))
+                exceptionAfterGuard = true;
+            sawInitialGuardThrow = true;
         }
     }
 

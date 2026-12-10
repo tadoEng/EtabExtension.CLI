@@ -75,7 +75,7 @@ public sealed record Observed
     public required CallCounts Calls { get; init; }
     public required TableGuardTrip? TableGuard { get; init; }
 
-    /// <summary>A pre-dispatch policy refusal with no independent run failure.</summary>
+    /// <summary>A pre-dispatch policy refusal with no later script exception or independent run failure.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuardRefusal? GuardRefusal { get; init; }
     public required TraceInfo Trace { get; init; }

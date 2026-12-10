@@ -23,10 +23,10 @@ internal static partial class SourceTree
     ];
 
     /// <summary>The ways host code could reach a COM member: reflection dispatch, activation, late binding.</summary>
-    public static readonly string[] ComDispatchApis =
+    private static readonly string[] ComDispatchApis =
     [
         "Activator.CreateInstance", "InvokeMember", "GetTypeFromProgID", "GetTypeFromCLSID", "GetActiveObject",
-        "BindToMoniker", ".Invoke(", ".GetMethod(", "ComImport", "__ComObject",
+        "BindToMoniker", ".Invoke(", "ComImport", "__ComObject",
     ];
 
     /// <summary>Every .cs file of the two src projects (no bin / obj).</summary>
@@ -38,6 +38,13 @@ internal static partial class SourceTree
 
     /// <summary>The file's text without comments (doc comments, line comments, block comments).</summary>
     public static string Code(string file) => Comments().Replace(File.ReadAllText(file), string.Empty);
+
+    public static bool HasComDispatch(string code) =>
+        ComDispatchApis.Any(api => code.Contains(api, StringComparison.Ordinal)) || MethodLookup().IsMatch(code);
+
+    // Type.GetMethod requires arguments. StackFrame.GetMethod() only describes an executing managed frame.
+    [GeneratedRegex(@"\.GetMethod\s*\((?!\s*\))")]
+    private static partial Regex MethodLookup();
 
     [GeneratedRegex(@"/\*.*?\*/|//[^\n]*", RegexOptions.Singleline)]
     private static partial Regex Comments();
@@ -101,7 +108,7 @@ public sealed class HostComSurfaceTests
         // (b)
         var files = SourceTree.HostFiles();
         Assert.Equal(HostFileCount, files.Count);
-        var dispatching = files.Where(f => SourceTree.ComDispatchApis.Any(api => SourceTree.Code(f).Contains(api, StringComparison.Ordinal))).Select(Path.GetFileName).ToList();
+        var dispatching = files.Where(f => SourceTree.HasComDispatch(SourceTree.Code(f))).Select(Path.GetFileName).ToList();
         Assert.Equal(["ComSession.cs"], dispatching);
 
         // (c)

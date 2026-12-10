@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using EtabExtension.ScriptHost.Api;
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
@@ -248,10 +249,26 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             var run = Stopwatch.StartNew();
             using (book.Install())
             {
-                var state = script.RunAsync(new HostGlobals(session.SapModel, log, checks), catchException: _ => true).GetAwaiter().GetResult();
-                if (state.Exception is { } e)
+                // Scripts cannot start threads or await. Scope the process-wide notification to this script's STA.
+                var scriptThread = Environment.CurrentManagedThreadId;
+                var scriptAssemblyName = script.GetCompilation().AssemblyName;
+                void ObserveException(object? sender, FirstChanceExceptionEventArgs args)
                 {
-                    CaptureThrown(e); // inside the watched phase, observation still installed (Sol r1 P1-3 on #50)
+                    if (Environment.CurrentManagedThreadId == scriptThread) book.ObserveScriptException(args.Exception, scriptAssemblyName);
+                }
+
+                AppDomain.CurrentDomain.FirstChanceException += ObserveException;
+                try
+                {
+                    var state = script.RunAsync(new HostGlobals(session.SapModel, log, checks), catchException: _ => true).GetAwaiter().GetResult();
+                    if (state.Exception is { } e)
+                    {
+                        CaptureThrown(e); // inside the watched phase, observation still installed (Sol r1 P1-3 on #50)
+                    }
+                }
+                finally
+                {
+                    AppDomain.CurrentDomain.FirstChanceException -= ObserveException;
                 }
             }
             gate.Commit(() => runMs = run.ElapsedMilliseconds);
@@ -412,7 +429,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         var calls = f.Receipts?.Calls;
         var reasons = new HashSet<UncertainReason>([.. f.Reasons, .. watcher]);
         // The table-guard classifier takes precedence even over independent failures.
-        // Attest the refusal only when the host saw none and the script exited normally or through the cage.
+        // The receipt snapshot also withholds attestation after a later script exception, including a caught one.
         var guardRefusal = reasons.Count == 0 &&
             (f.Thrown is null || f.Thrown.Type == typeof(EtabsCallRefusedException).FullName)
             ? f.Receipts?.GuardRefusal
