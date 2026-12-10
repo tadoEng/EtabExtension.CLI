@@ -10,7 +10,11 @@ namespace EtabExtension.ScriptHost.Tests;
 public sealed class TableStagingSessionTests
 {
     private const string Wind = "Load Pattern Definitions - Auto Wind - ASCE 7-16";
-    private const string Start = "var db = SapModel.DatabaseTables; int v = 0; string[] f = { \"Name\", \"WindSpeed\" }, d = { \"A\", \"110\" };";
+    private const string Start = """
+        var db = SapModel.DatabaseTables; int v = 0;
+        string[] f = { "Name", "WindSpeed", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm" };
+        string[] d = { "A", "110", "No", "L2", "Base", "", "", "" };
+        """;
     private const string Stage = $$"""
         try { db.SetTableForEditingArray("{{Wind}}", ref v, ref f, 1, ref d); } catch { }
         """;
@@ -20,8 +24,8 @@ public sealed class TableStagingSessionTests
 
     private static void Configure(Trace t)
     {
-        t.TableFields = ["Name", "WindSpeed"];
-        t.TableData = ["A", "100"];
+        t.TableFields = ["Name", "WindSpeed", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"];
+        t.TableData = ["A", "100", "No", "L2", "Base", "", "", ""];
         t.TableRecords = 1;
     }
 

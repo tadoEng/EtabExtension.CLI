@@ -29,13 +29,13 @@ public sealed class TableGuardTests
     public void five_load_set_fixtures_preserve_rows_and_identity()
     {
         const string key = "Shell Uniform Load Sets";
-        string[] fields = ["Name", "LoadPattern", ExpectedLoadSetFieldKey];
-        string[] existing = ["SAMPLE_SET", "SAMPLE_PATTERN_A", "1", "SAMPLE_SET", "SAMPLE_PATTERN_B", "2"];
+        string[] fields = ["Name", "LoadPattern", ExpectedLoadSetFieldKey, "GUID"];
+        string[] existing = ["SAMPLE_SET", "SAMPLE_PATTERN_A", "1", "load-a-guid", "SAMPLE_SET", "SAMPLE_PATTERN_B", "2", "load-b-guid"];
         var fixtures = new (string Change, int Records, bool Accepted)[]
         {
-            ("d[2] = \"3\"; d[5] = \"4\";", 2, true),
-            ("d = new string[] { \"SAMPLE_SET\", \"SAMPLE_PATTERN_A\", \"1\", \"SAMPLE_SET\", \"SAMPLE_PATTERN_B\", \"2\", \"NEW_SET\", \"SAMPLE_PATTERN_A\", \"3\" };", 3, false),
-            ("d = new string[] { \"SAMPLE_SET\", \"SAMPLE_PATTERN_A\", \"1\" };", 1, false),
+            ("d[2] = \"3\"; d[6] = \"4\";", 2, true),
+            ("d = [.. d, \"NEW_SET\", \"SAMPLE_PATTERN_A\", \"3\", \"new-guid\"];", 3, false),
+            ("d = [d[0], d[1], d[2], d[3]];", 1, false),
             ("d[0] = \"RENAMED_SET\";", 2, false),
             ("d[1] = \"SAMPLE_PATTERN_C\";", 2, false),
         };
@@ -76,16 +76,26 @@ public sealed class TableGuardTests
         Assert.Equal(5, examined);
     }
 
-    private static string Edit(string key, string fields, string after = "", int records = 1) => $$"""
-        var db = SapModel.DatabaseTables;
-        int v = 0; string[] f = { {{fields}} }; string[] d = { {{(fields.Contains("Ordinate", StringComparison.Ordinal) ? records == 99 ? "\"A\", \"NONZERO\"" : records == 98 ? "\"A\", \"THROW\"" : "\"A\", \"X\"" : "\"A\"")}} };
-        try { db.SetTableForEditingArray("{{key}}", ref v, ref f, 1, ref d); Log.Info("edited"); }
-        catch (Exception) { Log.Info("caught"); }
-        {{after}}
-        int n = 0; string[] s = null;
-        try { SapModel.Story.GetNameList(ref n, ref s); Log.Info("later call ran"); }
-        catch (Exception) { Log.Info("later call refused"); }
-        """;
+    private static string Edit(string key, string fields, string after = "", int records = 1)
+    {
+        var data = fields.Contains("Ordinate", StringComparison.Ordinal)
+            ? $"\"A\", \"{(records == 99 ? "NONZERO" : records == 98 ? "THROW" : "X")}\"" : "\"A\"";
+        if (key == Grid)
+        {
+            fields += ", \"LineType\", \"ID\", \"Angle\", \"X1\", \"Y1\", \"X2\", \"Y2\"";
+            data += ", \"X (Cartesian)\", \"1\", \"\", \"\", \"\", \"\", \"\"";
+        }
+        return $$"""
+            var db = SapModel.DatabaseTables;
+            int v = 0; string[] f = { {{fields}} }; string[] d = { {{data}} };
+            try { db.SetTableForEditingArray("{{key}}", ref v, ref f, 1, ref d); Log.Info("edited"); }
+            catch (Exception) { Log.Info("caught"); }
+            {{after}}
+            int n = 0; string[] s = null;
+            try { SapModel.Story.GetNameList(ref n, ref s); Log.Info("later call ran"); }
+            catch (Exception) { Log.Info("later call refused"); }
+            """;
+    }
 
     private const string Apply = """
         int fe = 0, em = 0, wm = 0, im = 0; string ilog = "";
@@ -165,7 +175,7 @@ public sealed class TableGuardTests
         var ok = Instrumented.Run(Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack), ["tables", "grid"]);
         Assert.Null(ok.Receipts!.TableGuard);
         Assert.Contains("cDatabaseTables.SetTableForEditingArray", ok.Trace.Calls);
-        Assert.Equal([new TableEdit(Grid, 2, true, true)], ok.Receipts.TableEdits);
+        Assert.Equal([new TableEdit(Grid, 9, true, true)], ok.Receipts.TableEdits);
         Assert.Contains("later call ran", ok.Log.Text, StringComparison.Ordinal);
         cases++;
 
@@ -182,7 +192,7 @@ public sealed class TableGuardTests
 
         // ---- + 1: applied, never read back ----
         var noRead = Instrumented.Run(Edit(Grid, "\"Name\"", Apply), ["tables", "grid"]);
-        Assert.Equal([new TableEdit(Grid, 1, true, false)], noRead.Receipts!.TableEdits);
+        Assert.Equal([new TableEdit(Grid, 8, true, false)], noRead.Receipts!.TableEdits);
         cases++;
 
         // ---- + 2 (a): one authorised write, then a rejected table edit ----
@@ -226,10 +236,10 @@ public sealed class TableGuardTests
     {
         var cases = new (string Name, string Code, TableEdit Expected)[]
         {
-            ("non-zero setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 99), new TableEdit(Grid, 2, false, false)),
-            ("throwing setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 98), new TableEdit(Grid, 2, false, false)),
-            ("staged (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack), new TableEdit(Grid, 2, true, true)),
-            ("cancelled (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Cancel + Apply + ReadBack), new TableEdit(Grid, 2, false, false)),
+            ("non-zero setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 99), new TableEdit(Grid, 9, false, false)),
+            ("throwing setter", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack, records: 98), new TableEdit(Grid, 9, false, false)),
+            ("staged (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Apply + ReadBack), new TableEdit(Grid, 9, true, true)),
+            ("cancelled (control)", Edit(Grid, "\"Name\", \"Ordinate\"", Cancel + Apply + ReadBack), new TableEdit(Grid, 9, false, false)),
         };
         foreach (var (name, code, expected) in cases)
         {

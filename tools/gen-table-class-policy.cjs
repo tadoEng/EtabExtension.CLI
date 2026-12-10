@@ -42,27 +42,66 @@ const assignments = [
 
 const grid = 'Grid Definitions - Grid Lines';
 const gridValues = new Set(['Ordinate', 'BubbleLoc', 'Visible']);
+const slabRibs = 'Area Assignments - Slab Rib Locations';
+const releases = 'Frame Assignments - Releases and Partial Fixity';
+const releaseFlags = new Set(['PI', 'PJ', 'V2I', 'V2J', 'V3I', 'V3J', 'TI', 'TJ', 'M2I', 'M2J', 'M3I', 'M3J']);
+const modelAnalysisValues = new Map([
+    ['Analysis Options - Active Degrees of Freedom', new Set(['UX', 'UY', 'UZ', 'RX', 'RY', 'RZ'])],
+    ['Analysis Options - Automatic Mesh Settings for Floors', new Set(['MeshOpt', 'Localized', 'MergeJoints', 'MaxMeshSize'])],
+    ['Analysis Options - Automatic Rectangular Mesh Options for Walls', new Set(['MaxMeshSize'])],
+    ['Analysis Options - Cracking Analysis Options', new Set(['ReinfSource', 'TopSpacing', 'BotSpacing', 'MinTenRat', 'MinCompRat'])],
+]);
 const closedComponent = /(?:^| - )(?:Area Springs|Line Springs|Springs|(?:Wall )?Hinges?(?: |$)|Analysis Model for Nonlinear Hinges|Section Designer)/;
 const matches = (table, prefix) => table === prefix || table.startsWith(prefix + ' - ');
 
-// Names, references that select records, object topology, and discriminators.
-// TopStory and BotStory are extent parameters on load patterns. A table's
-// primary Story (and OverStory for override rows) is an identity field.
+// ETABS uses abbreviated field keys for named references. Preserve these, including
+// display-only references, as part of the row identity throughout the inventory.
+const namedReferences = new Set([
+    'BasePattern', 'LoadPattern', 'LoadName', 'BaseCase', 'ModalCase', 'NonlinCase', 'MassSource',
+    'Function', 'RSFunc', 'TgtRS', 'RefTH', 'GenDispl',
+    'Story', 'TopStory', 'BotStory', 'OverStory', 'Diaphragm', 'OverDiaph', 'Group',
+    'CoordSys', 'GridSys', 'OffsetCSys', 'JointTemp', 'UserPoint1', 'UserPoint2', 'UserPoint3',
+    'Material', 'EncaseMat', 'FillMat', 'RebarMatL', 'RebarMatC', 'TPMaterial', 'BPMaterial',
+    'BarSizeLong', 'BarSizeCorn', 'BarSizeConf', 'TopBarSize', 'BotBarSize',
+    'SectProp', 'AutoSelect', 'StartSect', 'EndSect', 'IncludedSec', 'SectInFile', 'EmbedISect',
+    'ISection', 'TopRootISection', 'BottomRootISection', 'TopChord', 'BottomChord', 'Struts',
+    'StartProp', 'IncludedPrp', 'ColumnDropPanelSlabProperty', 'LoadSet', 'PanelZone', 'GenPanelZone',
+    'PierName', 'SpandName', 'PierLabel', 'SpandLabel',
+]);
+
+// A reference can change only when it is the target of this specific assignment.
+// The object receiving the assignment and any references selecting the row stay locked.
+const assignmentTargets = new Map([
+    ['Area Assignments - Diaphragms', new Set(['Diaphragm'])],
+    ['Area Assignments - Material Overwrites', new Set(['Material'])],
+    ['Area Assignments - Pier Labels', new Set(['PierName'])],
+    ['Area Assignments - Section Properties', new Set(['SectProp'])],
+    ['Area Assignments - Spandrel Labels', new Set(['SpandName'])],
+    ['Area Load Assignments - Uniform Load Sets', new Set(['LoadSet'])],
+    ['Frame Assignments - Material Overwrites', new Set(['Material'])],
+    ['Frame Assignments - Pier Labels', new Set(['PierLabel'])],
+    ['Frame Assignments - Section Properties', new Set(['AutoSelect', 'SectProp'])],
+    ['Frame Assignments - Spandrel Labels', new Set(['SpandLabel'])],
+    ['Joint Assignments - Diaphragms', new Set(['Diaphragm'])],
+    ['Joint Assignments - Panel Zone', new Set(['PanelZone'])],
+]);
+
 const identifier = /(?:Name|Label|GUID|Type|Case|Object|LoadPat(?:tern)?)$/i;
 const direction = /^(?:Direction|Dir|LoadDir|[XYZ]Dir(?:PlusE|MinusE)?|DOF)$/i;
 const rowSelectors = new Set([
-    'ID', 'Story', 'OverStory', 'OverDiaph', 'IsAuto', 'IsDefault',
+    'ID', 'IsAuto', 'IsDefault',
     'Set', 'SetNumber', 'Point', 'PointID', 'PointNumber', 'PointLabels', 'UniquePoint', 'EdgeNumber',
-    'Stage', 'Operation', 'OverMode', 'Mode', 'Group', 'Function', 'CoordSys', 'GridSys', 'OffsetCSys',
-    'IncludedPrp', 'IncludedSec', 'StartSect', 'EndSect', 'SectInFile',
+    'Stage', 'Operation', 'OverMode', 'Mode',
 ]);
 // These existing inputs choose how ETABS computes a value on the same row.
 const valueOptions = new Set(['ASCECase', 'ExpType', 'WidthType', 'PeriodType']);
 
 function isIdentity(table, field) {
     if (table === grid) return !gridValues.has(field);
-    if (table.startsWith('Material Properties') && field === 'Material') return true;
-    if (table.startsWith('Load Pattern Definitions - ') && field === 'Diaphragm') return true;
+    if (table === releases) return !releaseFlags.has(field);
+    if (modelAnalysisValues.has(table)) return !modelAnalysisValues.get(table).has(field);
+    if (assignmentTargets.get(table)?.has(field)) return false;
+    if (namedReferences.has(field)) return true;
     if (table.startsWith('Functions - ') && ['Period', 'Time', 'Frequency'].includes(field)) return true;
     if (table === 'Load Case Definitions - Damping - Hysteretic' && field === 'Frequency') return true;
     if (table === 'Frame Assignments - Advanced Nonprismatic Section Parameters' && field === 'RelDist') return true;
@@ -84,7 +123,8 @@ for (const { table, importType, ret, fields } of inventory) {
         : definition ? ['definitions', definition[1]]
         : assignment ? ['assignments', assignment[1]]
         : null;
-    if (!rule || ![2, 3].includes(importType) || closedComponent.test(table)) {
+    if (!rule || ![2, 3].includes(importType) || closedComponent.test(table) || table === slabRibs
+        || (matches(table, 'Analysis Options') && !modelAnalysisValues.has(table))) {
         closedTables.push(table);
         counts.closed[0]++;
         continue;

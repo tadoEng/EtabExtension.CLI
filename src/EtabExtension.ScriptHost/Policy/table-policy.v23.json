@@ -2,8 +2,8 @@
   "schema": "scripthost.table-policy.v2",
   "etabsApi": "ETABS 23.3.2 CRSI template, GetAvailableTables and GetAllFieldsInTable",
   "inventorySha256": "9c5f36df0ab40d6b98cfa4816e78f54aee7007cdd551a89906e8ef0863f594d4",
-  "keyCount": 285,
-  "fieldCount": 2889,
+  "keyCount": 282,
+  "fieldCount": 2676,
   "tables": [
     {
       "tableKey": "Analysis Options - Active Degrees of Freedom",
@@ -33,25 +33,9 @@
       "tableKey": "Analysis Options - Cracking Analysis Options",
       "tableClass": "definitions",
       "family": "options",
-      "identityFields": [],
+      "identityFields": ["TopBarSize", "BotBarSize"],
       "readOnlyFields": [],
-      "fields": ["ReinfSource", "TopBarSize", "TopSpacing", "BotBarSize", "BotSpacing", "MinTenRat", "MinCompRat"]
-    },
-    {
-      "tableKey": "Analysis Options - Design and Response Recovery Options",
-      "tableClass": "definitions",
-      "family": "options",
-      "identityFields": [],
-      "readOnlyFields": [],
-      "fields": ["NumDThreads", "NumRThreads", "UseMMFiles", "AllowDiff"]
-    },
-    {
-      "tableKey": "Analysis Options - SAPFire Options",
-      "tableClass": "definitions",
-      "family": "options",
-      "identityFields": [],
-      "readOnlyFields": [],
-      "fields": ["SolverOpt", "AnalysisPro", "NumParallel", "NumAThreads", "MaxFileSize"]
+      "fields": ["ReinfSource", "TopSpacing", "BotSpacing", "MinTenRat", "MinCompRat"]
     },
     {
       "tableKey": "Area Assignments - Additional Mass",
@@ -129,9 +113,9 @@
       "tableKey": "Area Assignments - Pier Labels",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "PierName"],
+      "identityFields": ["Story", "Label", "UniqueName"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": []
+      "fields": ["PierName"]
     },
     {
       "tableKey": "Area Assignments - Section Properties",
@@ -150,20 +134,12 @@
       "fields": ["ShearL", "MomentL", "ShearR", "MomentR"]
     },
     {
-      "tableKey": "Area Assignments - Slab Rib Locations",
+      "tableKey": "Area Assignments - Spandrel Labels",
       "tableClass": "assignments",
       "family": "areaObject",
       "identityFields": ["Story", "Label", "UniqueName"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["X", "Y"]
-    },
-    {
-      "tableKey": "Area Assignments - Spandrel Labels",
-      "tableClass": "assignments",
-      "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "SpandName"],
-      "readOnlyFields": ["Story", "Label"],
-      "fields": []
+      "fields": ["SpandName"]
     },
     {
       "tableKey": "Area Assignments - Stiffness Modifiers",
@@ -345,9 +321,9 @@
       "tableKey": "Frame Assignments - Pier Labels",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "PierLabel"],
+      "identityFields": ["Story", "Label", "UniqueName"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": []
+      "fields": ["PierLabel"]
     },
     {
       "tableKey": "Frame Assignments - Property Modifiers",
@@ -369,9 +345,9 @@
       "tableKey": "Frame Assignments - Releases and Partial Fixity",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "PISpring", "PJSpring", "V2ISpring", "V2JSpring", "V3ISpring", "V3JSpring", "TISpring", "TJSpring", "M2ISpring", "M2JSpring", "M3ISpring", "M3JSpring"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["PI", "PJ", "V2I", "V2J", "V3I", "V3J", "TI", "TJ", "M2I", "M2J", "M3I", "M3J", "PISpring", "PJSpring", "V2ISpring", "V2JSpring", "V3ISpring", "V3JSpring", "TISpring", "TJSpring", "M2ISpring", "M2JSpring", "M3ISpring", "M3JSpring"]
+      "fields": ["PI", "PJ", "V2I", "V2J", "V3I", "V3J", "TI", "TJ", "M2I", "M2J", "M3I", "M3J"]
     },
     {
       "tableKey": "Frame Assignments - Section Properties",
@@ -385,9 +361,9 @@
       "tableKey": "Frame Assignments - Spandrel Labels",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "SpandLabel"],
+      "identityFields": ["Story", "Label", "UniqueName"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": []
+      "fields": ["SpandLabel"]
     },
     {
       "tableKey": "Frame Assignments - Tension and Compression Limits",
@@ -425,9 +401,9 @@
       "tableKey": "Frame Loads Assignments - Temperature",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "TempType", "GUID"],
+      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "TempType", "JointTemp", "GUID"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["Temp", "TempGrad2", "TempGrad3", "JointTemp"]
+      "fields": ["Temp", "TempGrad2", "TempGrad3"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Auto Select List",
@@ -441,169 +417,169 @@
       "tableKey": "Frame Section Property Definitions - Buckling Restrained Brace",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FDType", "GUID"],
+      "identityFields": ["Name", "Material", "FDType", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "Weight", "t3", "t2", "AreaYC", "StiffES", "LengthYC", "LengthES", "UserInElast", "Symmetric", "InitStiff", "FinalStiff", "TensFy", "TensFu0", "CompFy", "CompFu0", "TensDu", "TensDx", "CompDu", "CompDx", "TensIO", "TensLS", "TensCP", "CompIO", "CompLS", "CompCP", "TensHF", "TensMaxDef", "TensAccDef", "TensProDef", "CompHF", "CompMaxDef", "CompAccDef", "CompProDef", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Weight", "t3", "t2", "AreaYC", "StiffES", "LengthYC", "LengthES", "UserInElast", "Symmetric", "InitStiff", "FinalStiff", "TensFy", "TensFu0", "CompFy", "CompFu0", "TensDu", "TensDx", "CompDu", "CompDx", "TensIO", "TensLS", "TensCP", "CompIO", "CompLS", "CompCP", "TensHF", "TensMaxDef", "TensAccDef", "TensProDef", "CompHF", "CompMaxDef", "CompAccDef", "CompProDef", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Cold Formed C",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "Material", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "t3", "t2", "tw", "Radius", "LipDepth", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "tw", "Radius", "LipDepth", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Cold Formed Hat",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "Material", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "t3", "t2", "tw", "Radius", "LipDepth", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "tw", "Radius", "LipDepth", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Cold Formed Z",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "Material", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "t3", "t2", "tw", "Radius", "LipDepth", "AngleOfLip", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "tw", "Radius", "LipDepth", "AngleOfLip", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Conc Encasement Rectangle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "EmbedISect", "EncaseMat", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "FromFile", "t3", "t2", "EmbedISect", "EncaseMat", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Beam Reinforcing",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "RebarMatL", "RebarMatC"],
       "readOnlyFields": [],
-      "fields": ["RebarMatL", "RebarMatC", "TopCover", "BotCover", "TopIEndArea", "TopJEndArea", "BotIEndArea", "BotJEndArea"]
+      "fields": ["TopCover", "BotCover", "TopIEndArea", "TopJEndArea", "BotIEndArea", "BotJEndArea"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Box",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "t3", "t2", "tf", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "tf", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "FromFile", "t3", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Column Reinforcing",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "RebarMatL", "RebarMatC", "BarSizeLong", "BarSizeCorn", "BarSizeConf"],
       "readOnlyFields": [],
-      "fields": ["RebarMatL", "RebarMatC", "ReinfConfig", "IsSpiral", "IsDesigned", "Cover", "NumBars3Dir", "NumBars2Dir", "NumBarsCirc", "BarSizeLong", "BarSizeCorn", "BarSizeConf", "SpacingConf", "NumCBars3", "NumCBars2"]
+      "fields": ["ReinfConfig", "IsSpiral", "IsDesigned", "Cover", "NumBars3Dir", "NumBars2Dir", "NumBarsCirc", "SpacingConf", "NumCBars3", "NumCBars2"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Cross",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "t3", "t2", "tf", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "tf", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Encasement Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "EmbedISect", "EncaseMat", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "FromFile", "t3", "EmbedISect", "EncaseMat", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete L",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "ColumnDropPanelSlabProperty", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "t3", "t2", "tf", "tw", "twb", "IgnoreFlangeArea", "MirrorAbt2", "MirrorAbt3", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "ColumnDropPanelSlabProperty", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "tf", "tw", "twb", "IgnoreFlangeArea", "MirrorAbt2", "MirrorAbt3", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "t3", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Precast I",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "NotSizeType", "GUID"],
+      "identityFields": ["Name", "Material", "NotSizeType", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "B1", "B2", "B3", "B4", "D1", "D2", "D3", "D4", "D5", "D6", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["B1", "B2", "B3", "B4", "D1", "D2", "D3", "D4", "D5", "D6", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Rectangular",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "FromFile", "t3", "t2", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Tee",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "ColumnDropPanelSlabProperty", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "t3", "t2", "tf", "tw", "twb", "IgnoreFlangeArea", "MirrorAbt3", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "ColumnDropPanelSlabProperty", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "tf", "tw", "twb", "IgnoreFlangeArea", "MirrorAbt3", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Concrete Trapezoid",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "ColumnDropPanelSlabProperty", "NotSizeType", "DesignType", "GUID"],
       "readOnlyFields": ["DesignType"],
-      "fields": ["Material", "FromFile", "t3", "t2", "t2b", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "ColumnDropPanelSlabProperty", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "t2b", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - CoreBrace BRB",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "ConnType", "RigidType", "FDType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "ConnType", "RigidType", "FDType", "GUID"],
       "readOnlyFields": ["t3", "t2", "Asc", "ConnType"],
-      "fields": ["Material", "FromFile", "IsKF", "IsRigidity", "IsClearance", "IsWeight", "IsBraceEnd", "IsLElastic", "IsAElastic", "IsLysc", "IsInelastic", "KF", "AcOverAe", "ClrBotBm", "ClrBotCol", "ClrTopBm", "ClrTopCol", "UnitWeight", "BraceEnd", "LElastic", "AElastic", "Lysc", "Symmetric", "InitStiff", "FinalStiff", "TensFy", "TensFu0", "CompFy", "CompFu0", "TensDu", "TensDx", "CompDu", "CompDx", "TensIO", "TensLS", "TensCP", "CompIO", "CompLS", "CompCP", "TensHF", "TensMaxDef", "TensAccDef", "TensProDef", "CompHF", "CompMaxDef", "CompAccDef", "CompProDef", "Color", "Notes"]
+      "fields": ["FromFile", "IsKF", "IsRigidity", "IsClearance", "IsWeight", "IsBraceEnd", "IsLElastic", "IsAElastic", "IsLysc", "IsInelastic", "KF", "AcOverAe", "ClrBotBm", "ClrBotCol", "ClrTopBm", "ClrTopCol", "UnitWeight", "BraceEnd", "LElastic", "AElastic", "Lysc", "Symmetric", "InitStiff", "FinalStiff", "TensFy", "TensFu0", "CompFy", "CompFu0", "TensDu", "TensDx", "CompDu", "CompDx", "TensIO", "TensLS", "TensCP", "CompIO", "CompLS", "CompCP", "TensHF", "TensMaxDef", "TensAccDef", "TensProDef", "CompHF", "CompMaxDef", "CompAccDef", "CompProDef", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Filled Steel Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "FillMat", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "tw", "FillMat", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "tw", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Filled Steel Tube",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "FillMat", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "t2", "tf", "tw", "CornerRad", "FillMat", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "tf", "tw", "CornerRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - General",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "Material", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "t3", "t2", "Area", "As2", "As3", "I33", "I22", "I23", "S33Pos", "S33Neg", "S22Pos", "S22Neg", "R33", "R22", "Z33", "Z22", "J", "CGOffset3", "CGOffset2", "PNAOffset3", "PNAOffset2", "SCOffset3", "SCOffset2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "Area", "As2", "As3", "I33", "I22", "I23", "S33Pos", "S33Neg", "S22Pos", "S22Neg", "R33", "R22", "Z33", "Z22", "J", "CGOffset3", "CGOffset2", "PNAOffset3", "PNAOffset2", "SCOffset3", "SCOffset2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Nonprismatic",
@@ -617,121 +593,121 @@
       "tableKey": "Frame Section Property Definitions - Steel Angle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel BU I Cover Plate",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "ISection", "TPMaterial", "BPMaterial", "GUID"],
       "readOnlyFields": [],
-      "fields": ["ISection", "IsTopPlate", "TPMaterial", "TPWidth", "TPThickness", "IsBotPlate", "BPMaterial", "BPWidth", "BPThickness", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["IsTopPlate", "TPWidth", "TPThickness", "IsBotPlate", "BPWidth", "BPThickness", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Castellated",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "TopRootISection", "BottomRootISection", "GUID"],
       "readOnlyFields": [],
-      "fields": ["TopRootISection", "BottomRootISection", "HoleSpacing", "HoleWidth", "HoleHeight", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["HoleSpacing", "HoleWidth", "HoleHeight", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Cellular",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "TopRootISection", "BottomRootISection", "GUID"],
       "readOnlyFields": [],
-      "fields": ["TopRootISection", "BottomRootISection", "HoleSpacing", "HoleDiameter", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["HoleSpacing", "HoleDiameter", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Channel",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Custom Joist",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "TopChord", "BottomChord", "Struts", "GUID"],
       "readOnlyFields": [],
-      "fields": ["TopChord", "BottomChord", "Struts", "Depth", "PanelWidth", "Layout", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Depth", "PanelWidth", "Layout", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Double Angle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "SingleAngW", "tf", "tw", "dis", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "SingleAngW", "tf", "tw", "dis", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Double Channel",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "SingleChanW", "tf", "tw", "dis", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "SingleChanW", "tf", "tw", "dis", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel I/Wide Flange",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "t2", "tf", "tw", "t2b", "tfb", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "tf", "tw", "t2b", "tfb", "FilletRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Joist",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "DesignType", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "Depth", "UnitWeight", "AnalysisI33", "MomentCap", "ShearCap", "MinSpanLen", "MaxSpanLen", "SpanLength", "TLCapacity", "LLDeflCap", "MomInertia", "Color", "Notes"]
+      "fields": ["Depth", "UnitWeight", "AnalysisI33", "MomentCap", "ShearCap", "MinSpanLen", "MaxSpanLen", "SpanLength", "TLCapacity", "LLDeflCap", "MomInertia", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "tw", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "tw", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Plate",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "Material", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "t3", "t2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "t2", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Rod",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "GUID"],
+      "identityFields": ["Name", "Material", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "t3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["t3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Tee",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "tf", "tw", "FilletRad", "MirrorAbt3", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Frame Section Property Definitions - Steel Tube",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "FileName", "SectInFile", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "FromFile", "t3", "t2", "tf", "tw", "CornerRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["FromFile", "t3", "t2", "tf", "tw", "CornerRad", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Functions - Power Spectral Density - From File",
@@ -1201,9 +1177,9 @@
       "tableKey": "Functions - Time History - Matched to Response Spectrum",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "GUID"],
+      "identityFields": ["Name", "Time", "TgtRS", "RefTH", "GUID"],
       "readOnlyFields": ["Time", "Value"],
-      "fields": ["SpecMatchMethod", "TgtRS", "TgtRSUnits", "RefTH", "RefTHUnits", "FreqRangeOpt", "f1", "f2", "nRecursions", "RecurFactor"]
+      "fields": ["SpecMatchMethod", "TgtRSUnits", "RefTHUnits", "FreqRangeOpt", "f1", "f2", "nRecursions", "RecurFactor"]
     },
     {
       "tableKey": "Functions - Time History - Ramp",
@@ -1297,7 +1273,7 @@
       "tableKey": "Joint Assignments - Panel Zone",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "GenPanelZone"],
       "readOnlyFields": ["Story", "Label", "GenPanelZone"],
       "fields": ["PanelZone"]
     },
@@ -1337,7 +1313,7 @@
       "tableKey": "Load Case Definitions - Buckling",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "NumModes", "EigenTol", "Notes"]
     },
@@ -1361,15 +1337,15 @@
       "tableKey": "Load Case Definitions - Hyperstatic",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "BaseCase", "SupportType", "RestType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "BaseCase", "SupportType", "RestType", "UserPoint1", "UserPoint2", "UserPoint3", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
-      "fields": ["RelativeSF", "UserPoint1", "UserPoint2", "UserPoint3", "Notes"]
+      "fields": ["RelativeSF", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Linear Static",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "Group", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "Notes"]
     },
@@ -1377,23 +1353,23 @@
       "tableKey": "Load Case Definitions - Nonlinear Staged Construction",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "NonlinCase", "Stage", "StageName", "Operation", "ObjectType", "ObjectName", "ItemType", "ItemName", "ResultsType", "optConvChkType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "NonlinCase", "Stage", "StageName", "Operation", "ObjectType", "ObjectName", "ItemType", "ItemName", "ResultsType", "optConvChkType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": [],
-      "fields": ["MassSource", "InitialCond", "Duration", "Output", "Comments", "AgeAtAdd", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "MinInstant", "MinTimeDep", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "MatTimeDep", "CrackedOpt", "CrackAge", "DisplTol", "MaxIter", "Notes"]
+      "fields": ["InitialCond", "Duration", "Output", "Comments", "AgeAtAdd", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "MinInstant", "MinTimeDep", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "MatTimeDep", "CrackedOpt", "CrackAge", "DisplTol", "MaxIter", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Nonlinear Static",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "NonlinCase", "LoadType", "LoadName", "ModalCase", "LoadAppType", "MonitorType", "DOF", "UniquePoint", "ResultsType", "optConvChkType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "NonlinCase", "LoadType", "LoadName", "ModalCase", "LoadAppType", "MonitorType", "DOF", "UniquePoint", "GenDispl", "ResultsType", "optConvChkType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": [],
-      "fields": ["MassSource", "InitialCond", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "ControlDisp", "DisplTrans", "DisplRot", "GenDispl", "TimeStep", "MassDamping", "Alpha", "MinStates", "MaxStates", "PosOnly", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "CrackedOpt", "LongTermOpt", "AgeAtLoad", "CrackAge", "CreepCoeff", "ShrnkStrain", "DisplTol", "MaxIter", "Notes"]
+      "fields": ["InitialCond", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "ControlDisp", "DisplTrans", "DisplRot", "TimeStep", "MassDamping", "Alpha", "MinStates", "MaxStates", "PosOnly", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "CrackedOpt", "LongTermOpt", "AgeAtLoad", "CrackAge", "CreepCoeff", "ShrnkStrain", "DisplTol", "MaxIter", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Power Spectral Density",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "GridSys", "ModalCase", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "GridSys", "ModalCase", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource", "GridSys"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "Angle", "FirstFreq", "LastFreq", "NumFreqInc", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "SpecFreq", "Notes"]
     },
@@ -1401,7 +1377,7 @@
       "tableKey": "Load Case Definitions - Response Spectrum",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "LoadName", "Function", "CoordSys", "ModalCase", "OverStory", "OverDiaph", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "LoadName", "Function", "CoordSys", "ModalCase", "OverStory", "OverDiaph", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource", "CoordSys"],
       "fields": ["TransAccSF", "RotAccSF", "Angle", "ModalCombo", "RigidResp", "f1", "f2", "RigidCombo", "td", "DirCombo", "AbsSF", "EccenRatio", "OverEccen", "Notes"]
     },
@@ -1409,7 +1385,7 @@
       "tableKey": "Load Case Definitions - Steady State",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "GridSys", "ModalCase", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "GridSys", "ModalCase", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource", "GridSys"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "Angle", "FirstFreq", "LastFreq", "NumFreqInc", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "SpecFreq", "Notes"]
     },
@@ -1417,7 +1393,7 @@
       "tableKey": "Load Case Definitions - Time History - Linear Direct Integration",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "Notes"]
     },
@@ -1425,7 +1401,7 @@
       "tableKey": "Load Case Definitions - Time History - Linear Modal",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "NumSteps", "StepSize", "Notes"]
     },
@@ -1433,7 +1409,7 @@
       "tableKey": "Load Case Definitions - Time History - Nonlin Direct Integration",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["InitialCond", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "GeoNonlin", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "SolScheme", "MaxSize", "MinSize", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "Notes"]
     },
@@ -1441,7 +1417,7 @@
       "tableKey": "Load Case Definitions - Time History - Nonlinear Modal",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "MassSource", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["InitialCond", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "NumSteps", "StepSize", "StatPeriod", "MaxSubstep", "MinSubstep", "ForceTol", "EnergyTol", "MaxIter", "MinIter", "ConvFactor", "Notes"]
     },
@@ -1465,257 +1441,257 @@
       "tableKey": "Load Pattern Definitions - Auto Notional Loads",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["LoadPattern", "LoadDir"],
+      "identityFields": ["LoadPattern", "BasePattern", "LoadDir"],
       "readOnlyFields": [],
-      "fields": ["BasePattern", "LoadRatio"]
+      "fields": ["LoadRatio"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - AS 1170 2007",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "kt", "UserT", "SiteClass", "kp", "Z", "Sp", "Ductility"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "kt", "UserT", "SiteClass", "kp", "Z", "Sp", "Ductility"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - AS 1170 2024",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "kt", "UserT", "SiteClass", "kp", "Z", "Sp", "Ductility"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "kt", "UserT", "SiteClass", "kp", "Z", "Sp", "Ductility"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - ASCE 7-02",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "Ct", "UserT", "CoeffOpt", "SiteClass", "SeismicGrp", "Ss", "S1", "R", "Fa", "Fv"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "Ct", "UserT", "CoeffOpt", "SiteClass", "SeismicGrp", "Ss", "S1", "R", "Fa", "Fv"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - ASCE 7-05",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "SsAndS1From", "Latitude", "Longitude", "ZipCode", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "R", "Omega", "Cd", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "SsAndS1From", "Latitude", "Longitude", "ZipCode", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "R", "Omega", "Cd", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - ASCE 7-10",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "SsAndS1From", "Latitude", "Longitude", "ZipCode", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "R", "Omega", "Cd", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "SsAndS1From", "Latitude", "Longitude", "ZipCode", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "R", "Omega", "Cd", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - ASCE 7-16",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "R", "Omega", "Cd", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "R", "Omega", "Cd", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - ASCE 7-22",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "MethodType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "MethodType", "RSFunc"],
       "readOnlyFields": ["Smax", "Tmax"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "RSFunc", "Sds", "Sd1", "TL", "SiteClass", "S1", "R", "I", "Omega", "Cd"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "Sds", "Sd1", "TL", "SiteClass", "S1", "R", "I", "Omega", "Cd"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - Chinese 2010",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "OverStory", "OverDiaph", "Direction"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "OverStory", "OverDiaph", "Direction"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "AlphaMax", "SI", "DampRatio", "Tg", "PTDF", "Enhancement"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "AlphaMax", "SI", "DampRatio", "Tg", "PTDF", "Enhancement"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - Dominican Rep R-001",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "Ss", "S1", "Fa", "Fv", "U", "R"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "Ss", "S1", "Fa", "Fv", "U", "R"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - Eurocode8 2004",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "SpecType", "MSpecType", "GroundType", "SGroundType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "SpecType", "MSpecType", "GroundType", "SGroundType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "Ct", "UserT", "Country", "Ag", "S", "Tb", "Tc", "Td", "Beta", "q", "Lambda"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "Ct", "UserT", "Country", "Ag", "S", "Tb", "Tc", "Td", "Beta", "q", "Lambda"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - IS 1893 2002",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "SiteType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "SiteType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "Ct", "UserT", "Z", "I", "R"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "Ct", "UserT", "Z", "I", "R"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - IS 1893 2016",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "SiteType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "SiteType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "Ct", "UserT", "Z", "I", "R"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "Ct", "UserT", "Z", "I", "R"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - Italian NTC 2008",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "IslandName", "SpecType", "SoilType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "IslandName", "SpecType", "SoilType"],
       "readOnlyFields": ["Tb", "Tc", "Td"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "Topography", "hOverH", "Xi", "q", "Lambda"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "Topography", "hOverH", "Xi", "q", "Lambda"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - Italian NTC 2018",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "IslandName", "SpecType", "SoilType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "IslandName", "SpecType", "SoilType"],
       "readOnlyFields": ["Tb", "Tc", "Td"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "Topography", "hOverH", "Xi", "q", "Lambda"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "C1", "UserT", "Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "Topography", "hOverH", "Xi", "q", "Lambda"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - KBC 2009",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["Fa", "Fv", "SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "SiteClass", "R", "Omega", "Cd", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "SiteClass", "R", "Omega", "Cd", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - KBC 2016",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["Fa", "Fv", "SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "Depth", "SiteClass", "R", "Omega", "Cd", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "Depth", "SiteClass", "R", "Omega", "Cd", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - KDS 41 17 00 : 2022",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["TL", "Fa", "Fv", "SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "Zone", "S", "S-Wave", "SiteClass", "R", "Omega", "Cd", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "Zone", "S", "S-Wave", "SiteClass", "R", "Omega", "Cd", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - KDS 41 17 00:2019",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["TL", "Fa", "Fv", "SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "Zone", "S", "S-Wave", "SiteClass", "R", "Omega", "Cd", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "Zone", "S", "S-Wave", "SiteClass", "R", "Omega", "Cd", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NBCC 2005",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "StructType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "StructType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "PGA", "Sa02", "Sa05", "Sa1", "Sa2", "SiteClass", "Fa", "Fv", "Ie", "Mv", "Rd", "Ro"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "PGA", "Sa02", "Sa05", "Sa1", "Sa2", "SiteClass", "Fa", "Fv", "Ie", "Mv", "Rd", "Ro"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NBCC 2010",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "StructType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "StructType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "PGA", "Sa02", "Sa05", "Sa1", "Sa2", "Sa4", "SiteClass", "Fa", "Fv", "Ie", "Mv", "Rd", "Ro"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "PGA", "Sa02", "Sa05", "Sa1", "Sa2", "Sa4", "SiteClass", "Fa", "Fv", "Ie", "Mv", "Rd", "Ro"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NBCC 2015",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "StructType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "StructType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "PGA", "Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "SiteClass", "F02", "F05", "F1", "F2", "F5", "F10", "Ie", "Mv", "Rd", "Ro"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "PGA", "Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "SiteClass", "F02", "F05", "F1", "F2", "F5", "F10", "Ie", "Mv", "Rd", "Ro"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NBCC 2020",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "StructType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "StructType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "Ie", "Mv", "Rd", "Ro"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "Ie", "Mv", "Rd", "Ro"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NBCC 2025",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "StructType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "StructType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "Ie", "Mv", "Rd", "Ro"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "Ie", "Mv", "Rd", "Ro"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NBCC 95",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "StructType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "StructType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "Ds", "Za", "Zv", "VOption", "UserV", "I", "F", "R"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "Ds", "Za", "Zv", "VOption", "UserV", "I", "F", "R"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NEHRP 97",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "Ct", "UserT", "CoeffOpt", "SiteClass", "SeismicGrp", "Ss", "S1", "R", "Fa", "Fv"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "Ct", "UserT", "CoeffOpt", "SiteClass", "SeismicGrp", "Ss", "S1", "R", "Fa", "Fv"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - NZS 1170 2004",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "SoilClass", "Z", "R", "D", "Sp", "Ductility", "ConsTSite", "SitePeriod", "ConsSStory"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "SoilClass", "Z", "R", "D", "Sp", "Ductility", "ConsTSite", "SitePeriod", "ConsSStory"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - TCVN 9386 2012",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "GroundType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "GroundType"],
       "readOnlyFields": ["S", "Tb", "Tc", "Td", "Beta"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "Ct", "UserT", "Ag", "q", "Lambda"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "Ct", "UserT", "Ag", "q", "Lambda"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - TSC 2007",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "UserT", "SeismicZone", "SiteClass", "I", "R"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "UserT", "SeismicZone", "SiteClass", "I", "R"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - TSC 2018",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": ["Fs", "F1", "SDS", "SD1"],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "TL", "SiteClass", "R", "D", "I"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "CtAndX", "UserT", "Ss", "S1", "TL", "SiteClass", "R", "D", "I"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - UBC 97",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph", "SoilType", "SourceType"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph", "SoilType", "SourceType"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "PeriodType", "Ct", "UserT", "CoeffOpt", "SeismicZone", "Z", "Ca", "Cv", "NearSrcOpt", "SourceDist", "Na", "Nv", "I", "R"]
+      "fields": ["EccRatio", "OverEcc", "PeriodType", "Ct", "UserT", "CoeffOpt", "SeismicZone", "Z", "Ca", "Cv", "NearSrcOpt", "SourceDist", "Na", "Nv", "I", "R"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - User Coefficient",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "OverStory", "OverDiaph"],
+      "identityFields": ["Name", "IsAuto", "XDir", "XDirPlusE", "XDirMinusE", "YDir", "YDirPlusE", "YDirMinusE", "TopStory", "BotStory", "OverStory", "OverDiaph"],
       "readOnlyFields": [],
-      "fields": ["EccRatio", "TopStory", "BotStory", "OverEcc", "C", "K"]
+      "fields": ["EccRatio", "OverEcc", "C", "K"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Seismic - User Loads",
@@ -1729,233 +1705,233 @@
       "tableKey": "Load Pattern Definitions - Auto Wind - AS and NZS 1170 2 2002",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "Ka", "Kc", "Kl", "Kp", "WindSpeed", "Terrain", "Md", "Ms", "Mt", "Cdyn", "Cyclone", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "Ka", "Kc", "Kl", "Kp", "WindSpeed", "Terrain", "Md", "Ms", "Mt", "Cdyn", "Cyclone", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - AS and NZS 1170 2 2011",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "Ka", "Kc", "Kl", "Kp", "Torsion", "WindSpeed", "Terrain", "Md", "Ms", "Mt", "Cdyn", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "Ka", "Kc", "Kl", "Kp", "Torsion", "WindSpeed", "Terrain", "Md", "Ms", "Mt", "Cdyn", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - AS and NZS 1170 2 2021",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "Ka", "Kc", "Kl", "Kp", "Torsion", "WindSpeed", "Terrain", "Md", "Mc", "Ms", "Mt", "Cdyn", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "Ka", "Kc", "Kl", "Kp", "Torsion", "WindSpeed", "Terrain", "Md", "Mc", "Ms", "Mt", "Cdyn", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-02",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "Importance", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "Importance", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-05",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "Importance", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "Importance", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-10",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-16",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "GrdElevFact", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "UserCp", "UserCpw", "UserCpl", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "GrdElevFact", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-22",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "UserCp", "UserCpwx", "UserCplx", "UserCpwy", "UserCply", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "GrdElevFact", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "UserCp", "UserCpwx", "UserCplx", "UserCpwy", "UserCply", "ASCECase", "e1", "e2", "WindSpeed", "ExpType", "GrdElevFact", "kzt", "GustFact", "Kd", "SolidGross", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-88",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureTyp", "Importance", "GustFactor", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureTyp", "Importance", "GustFactor", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - ASCE 7-95",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureTyp", "Importance", "kzt", "GustFactor", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureTyp", "Importance", "kzt", "GustFactor", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - BS 6399-95",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Ca", "Cr", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Ca", "Cr", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Chinese 2010",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "BldgWidth", "Us", "BldgDepth", "AcrossWind", "CornerRatio", "LatPeriod", "TorsionWind", "TorsPeriod", "BasicPres", "GrndRough", "T1Source", "UserT1", "IgnoreVibration", "PhiZSource", "DampRatio", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "BldgWidth", "Us", "BldgDepth", "AcrossWind", "CornerRatio", "LatPeriod", "TorsionWind", "TorsPeriod", "BasicPres", "GrndRough", "T1Source", "UserT1", "IgnoreVibration", "PhiZSource", "DampRatio", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Eurocode1 2005",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Orography", "K1", "CsCd", "Rho", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Orography", "K1", "CsCd", "Rho", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Indian IS 875 1987",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Class", "RiskCoeff", "Topography", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Class", "RiskCoeff", "Topography", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Indian IS 875 2015",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Importance", "RiskCoeff", "Topography", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Importance", "RiskCoeff", "Topography", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Italian NTC 2008",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureCat", "ct", "cd", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureCat", "ct", "cd", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Italian NTC 2018",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureCat", "ct", "cd", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureCat", "ct", "cd", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - KBC 2016",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureCat", "Gf", "Kzt", "Iw", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "ExposureCat", "Gf", "Kzt", "Iw", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - KDS 14 12 00-2022",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": ["CPWindward", "CPLeeward", "X-Width", "Y-Width", "AverageRoofHeight", "Gd", "beta", "XFrequency", "YFrequency", "TFrequency", "GeneralizedMassMx", "GeneralizedMassMy", "GeneralizedInertialMoment"],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "WindProcedure", "StructBehavior", "BldgClass", "AcrossWind", "TorsionWind", "WindSpeed", "EnvFactor", "ExposureCat", "GdSource", "GdUser", "Kd", "Kzt", "Iw", "betaSource", "betaUser", "WindLoadResponse", "DampGeneralX", "DampGeneralY", "DampGeneralT", "DampAccelX", "DampAccelY", "DampAccelT", "OXWidth", "OYWidth", "OHeight", "OXFrequency", "OYFrequency", "X-Width(User)", "Y-Width(User)", "AvgRfHeight(User)", "XFrequency(User)", "YFrequency(User)", "SFD", "SFL", "SFT", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "WindProcedure", "StructBehavior", "BldgClass", "AcrossWind", "TorsionWind", "WindSpeed", "EnvFactor", "ExposureCat", "GdSource", "GdUser", "Kd", "Kzt", "Iw", "betaSource", "betaUser", "WindLoadResponse", "DampGeneralX", "DampGeneralY", "DampGeneralT", "DampAccelX", "DampAccelY", "DampAccelT", "OXWidth", "OYWidth", "OHeight", "OXFrequency", "OYFrequency", "X-Width(User)", "Y-Width(User)", "AvgRfHeight(User)", "XFrequency(User)", "YFrequency(User)", "SFD", "SFL", "SFT", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Mexican",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - NBCC 2005",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cg", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cg", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - NBCC 2010",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cg", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cg", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - NBCC 2015",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "NBCCCase", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "NBCCCase", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "e1", "e2", "WindSpeed", "Cg", "Ct", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "e1", "e2", "WindSpeed", "Cg", "Ct", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - NBCC 2020",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "NBCCCase", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "NBCCCase", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "e1", "e2", "WindSpeed", "Cg", "Ct", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "e1", "e2", "WindSpeed", "Cg", "Ct", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - NBCC 2025",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "NBCCCase", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "NBCCCase", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "e1", "e2", "WindSpeed", "Cg", "Ct", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "e1", "e2", "WindSpeed", "Cg", "Ct", "Iw", "Terrain", "CeWindward", "CeLeeward", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - NBCC 95",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cg", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cg", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - TCVN 2737 1995",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "PeriodType", "UserT", "WindSpeed", "Terrain", "kxi", "Zeta", "v", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "PeriodType", "UserT", "WindSpeed", "Terrain", "kxi", "Zeta", "v", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - TCVN 2737 2023",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Gf", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Terrain", "Gf", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - Turkish TS 498-97",
       "tableClass": "definitions",
       "family": "loadPattern",
-      "identityFields": ["Name", "IsAuto", "Set", "Story", "Diaphragm"],
+      "identityFields": ["Name", "IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"],
       "readOnlyFields": [],
-      "fields": ["Exposure", "TopStory", "BotStory", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cr", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
+      "fields": ["Exposure", "Parapet", "ParapetHt", "CPWindward", "CPLeeward", "WindSpeed", "Cr", "WidthType", "Angle", "Width", "Depth", "X", "Y"]
     },
     {
       "tableKey": "Load Pattern Definitions - Auto Wind - User Loads",
@@ -2201,7 +2177,7 @@
       "tableKey": "Modal Case Definitions - Eigen",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "Group", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["TargetRatio", "StatCorr", "MaxModes", "MinModes", "FreqShift", "CutoffFreq", "ConvTol", "AutoShift", "Notes"]
     },
@@ -2209,7 +2185,7 @@
       "tableKey": "Modal Case Definitions - Ritz",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "Group", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["MaxCycles", "TargetRatio", "MaxModes", "MinModes", "Notes"]
     },
@@ -2241,17 +2217,17 @@
       "tableKey": "Slab Property Definitions",
       "tableClass": "definitions",
       "family": "areaProperty",
-      "identityFields": ["Name", "ModelType", "PropType", "NotSizeType", "GUID"],
+      "identityFields": ["Name", "ModelType", "PropType", "Material", "NotSizeType", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "Depth", "Thickness", "WidthTop", "WidthBot", "RibSpacing1", "RibSpacing2", "OneWayLoad", "NotAutoFact", "NotUserSize", "f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Depth", "Thickness", "WidthTop", "WidthBot", "RibSpacing1", "RibSpacing2", "OneWayLoad", "NotAutoFact", "NotUserSize", "f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod", "MMod", "WMod", "Color", "Notes"]
     },
     {
       "tableKey": "Slab Property Definitions - Layers",
       "tableClass": "definitions",
       "family": "areaProperty",
-      "identityFields": ["Name", "LayerName", "ModelType"],
+      "identityFields": ["Name", "LayerName", "ModelType", "Material"],
       "readOnlyFields": [],
-      "fields": ["Distance", "Thickness", "NumIntPts", "Material", "MatAng", "Behavior", "S11", "S22", "S12"]
+      "fields": ["Distance", "Thickness", "NumIntPts", "MatAng", "Behavior", "S11", "S22", "S12"]
     },
     {
       "tableKey": "Spandrel Label Definitions",
@@ -2265,31 +2241,34 @@
       "tableKey": "Wall Property Definitions - Auto Select List",
       "tableClass": "definitions",
       "family": "areaProperty",
-      "identityFields": ["Name", "IncludedPrp", "GUID"],
+      "identityFields": ["Name", "IncludedPrp", "StartProp", "GUID"],
       "readOnlyFields": [],
-      "fields": ["StartProp", "Color", "Notes"]
+      "fields": ["Color", "Notes"]
     },
     {
       "tableKey": "Wall Property Definitions - Layers",
       "tableClass": "definitions",
       "family": "areaProperty",
-      "identityFields": ["Name", "LayerName", "ModelType"],
+      "identityFields": ["Name", "LayerName", "ModelType", "Material"],
       "readOnlyFields": [],
-      "fields": ["Distance", "Thickness", "NumIntPts", "Material", "MatAng", "Behavior", "S11", "S22", "S12"]
+      "fields": ["Distance", "Thickness", "NumIntPts", "MatAng", "Behavior", "S11", "S22", "S12"]
     },
     {
       "tableKey": "Wall Property Definitions - Specified",
       "tableClass": "definitions",
       "family": "areaProperty",
-      "identityFields": ["Name", "ModelType", "NotSizeType", "GUID"],
+      "identityFields": ["Name", "ModelType", "Material", "NotSizeType", "GUID"],
       "readOnlyFields": [],
-      "fields": ["Material", "Thickness", "RigidZone", "NotAutoFact", "NotUserSize", "f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod", "MMod", "WMod", "Color", "Notes"]
+      "fields": ["Thickness", "RigidZone", "NotAutoFact", "NotUserSize", "f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod", "MMod", "WMod", "Color", "Notes"]
     }
   ],
   "closedTables": [
     "Analysis Messages",
     "Analysis Options - Analysis Model for Nonlinear Hinges",
+    "Analysis Options - Design and Response Recovery Options",
+    "Analysis Options - SAPFire Options",
     "Area Assignments - Area Springs",
+    "Area Assignments - Slab Rib Locations",
     "Area Assignments - Summary",
     "Area Assignments - Wall Hinge - Auto Fiber PM3",
     "Area Assignments - Wall Hinge Reinforcement",

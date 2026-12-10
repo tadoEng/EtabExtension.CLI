@@ -3,6 +3,7 @@
 
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace EtabExtension.ScriptHost.Tests;
@@ -130,15 +131,24 @@ public sealed class EditScopeGuardTests
     }
 
     private const string Wind = "Load Pattern Definitions - Auto Wind - ASCE 7-16";
-    private static FakeRun Table(string data, int count = 2, int readStatus = 0, bool repeated = false, string fields = "\"Name\", \"WindSpeed\", \"ExpType\"") => Instrumented.Run($$"""
+    private static readonly string[] WindValueFields = ["Name", "WindSpeed", "ExpType"];
+    private static readonly string[] WindIdentityFields = ["IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"];
+    private static readonly string[] WindIdentityValues = ["No", "L2", "Base", "", "", ""];
+
+    private static string[] CompleteWindRows(string[] data) => data.Chunk(WindValueFields.Length)
+        .SelectMany(row => row.Concat(WindIdentityValues)).ToArray();
+
+    private static FakeRun Table(string[] data, int count = 2, int readStatus = 0, bool repeated = false, string[]? fields = null) => Instrumented.Run($$"""
         var db = SapModel.DatabaseTables;
-        int v = 0; string[] f = { {{fields}} }; string[] d = { {{data}} };
+        int v = 0;
+        string[] f = {{JsonSerializer.Serialize<string[]>([.. (fields ?? WindValueFields), .. WindIdentityFields])}};
+        string[] d = {{JsonSerializer.Serialize(CompleteWindRows(data))}};
         try { db.SetTableForEditingArray("{{Wind}}", ref v, ref f, {{count}}, ref d); } catch { }
         try { int fe = 0, e = 0, w = 0, i = 0; string log = ""; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }
         """, ["tables", "loadPattern"], configure: t =>
         {
-            t.TableFields = ["Name", "WindSpeed", "ExpType"];
-            t.TableData = repeated ? ["A", "100", "C", "A", "150", "C", "B", "200", "D"] : ["A", "100", "C", "B", "200", "D"];
+            t.TableFields = [.. WindValueFields, .. WindIdentityFields];
+            t.TableData = CompleteWindRows(repeated ? ["A", "100", "C", "A", "150", "C", "B", "200", "D"] : ["A", "100", "C", "B", "200", "D"]);
             t.TableRecords = repeated ? 3 : 2;
             t.TableReadStatus = readStatus;
         });
@@ -156,25 +166,25 @@ public sealed class EditScopeGuardTests
     }
 
     [Fact(DisplayName = "readmit table row addition")]
-    public void readmit_table_row_addition() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\", \"C\", \"300\", \"B\"", 3), TableGuardReason.RowIdentityChanged);
+    public void readmit_table_row_addition() => TableRefused(Table(["A", "110", "C", "B", "210", "D", "C", "300", "B"], 3), TableGuardReason.RowIdentityChanged);
 
     [Fact(DisplayName = "readmit table row deletion")]
-    public void readmit_table_row_deletion() => TableRefused(Table("\"A\", \"110\", \"C\"", 1), TableGuardReason.RowIdentityChanged);
+    public void readmit_table_row_deletion() => TableRefused(Table(["A", "110", "C"], 1), TableGuardReason.RowIdentityChanged);
 
     [Fact(DisplayName = "duplicate row")]
-    public void duplicate_row() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\", \"B\", \"220\", \"D\"", 3, repeated: true), TableGuardReason.RowIdentityChanged);
+    public void duplicate_row() => TableRefused(Table(["A", "110", "C", "B", "210", "D", "B", "220", "D"], 3, repeated: true), TableGuardReason.RowIdentityChanged);
 
     [Fact(DisplayName = "change a non-allowed field")]
-    public void change_a_non_allowed_field() => TableRefused(Table("\"RENAMED\", \"110\", \"C\", \"B\", \"210\", \"D\""), TableGuardReason.RowIdentityChanged);
+    public void change_a_non_allowed_field() => TableRefused(Table(["RENAMED", "110", "C", "B", "210", "D"]), TableGuardReason.RowIdentityChanged);
 
     [Fact(DisplayName = "failed trusted table read")]
-    public void failed_trusted_table_read() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\"", readStatus: 7), TableGuardReason.TrustedReadFailed);
+    public void failed_trusted_table_read() => TableRefused(Table(["A", "110", "C", "B", "210", "D"], readStatus: 7), TableGuardReason.TrustedReadFailed);
 
     [Fact(DisplayName = "accepted allowed-field edit")]
     public void accepted_allowed_field_edit()
     {
         // Reorder rows and columns: identity is a multiset, never positional or a set of distinct values.
-        var run = Table("\"D\", \"210\", \"B\", \"C\", \"110\", \"A\"", fields: "\"ExpType\", \"WindSpeed\", \"Name\"");
+        var run = Table(["D", "210", "B", "C", "110", "A"], fields: ["ExpType", "WindSpeed", "Name"]);
         Assert.Null(run.Thrown);
         Assert.Null(run.Receipts!.TableGuard);
         Assert.Equal(1, run.Trace.Calls.Count(c => c == "cDatabaseTables.GetTableForEditingArray"));

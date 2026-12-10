@@ -45,11 +45,14 @@ internal static class EditScopeGuard
             return (TableGuardReason.TrustedReadFailed, null);
         if (before[3] is not string[] oldFields || before[4] is not int oldCount || before[5] is not string[] oldData
             || !Valid(oldFields, oldCount, oldData)) return (TableGuardReason.TrustedReadFailed, null);
+        var baselineFields = oldFields.ToHashSet(StringComparer.Ordinal);
+        foreach (var field in policy.IdentityFields)
+            if (!baselineFields.Contains(field)) return (TableGuardReason.TrustedReadFailed, field);
         if (edit[2] is not string[] fields || fields.Length == 0)
             return (TableGuardReason.RowIdentityChanged, "FieldsKeysIncluded");
         var known = policy.Fields.Concat(policy.IdentityFields).Concat(policy.ReadOnlyFields).ToHashSet(StringComparer.Ordinal);
         foreach (var field in fields)
-            if (!known.Contains(field) || !oldFields.Contains(field, StringComparer.Ordinal)) return (TableGuardReason.UnknownField, field);
+            if (!known.Contains(field) || !baselineFields.Contains(field)) return (TableGuardReason.UnknownField, field);
         foreach (var field in oldFields)
             if (!known.Contains(field)) return (TableGuardReason.TrustedReadFailed, field);
         if (edit[3] is not int count || count < 0)
@@ -59,10 +62,7 @@ internal static class EditScopeGuard
         var duplicate = fields.GroupBy(f => f, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null) return (TableGuardReason.RowIdentityChanged, duplicate.Key);
         var readOnly = policy.ReadOnlyFields.ToHashSet(StringComparer.Ordinal);
-        var importableIdentity = policy.IdentityFields.Where(f => !readOnly.Contains(f)).ToArray();
-        var required = importableIdentity.Where(f => oldFields.Contains(f, StringComparer.Ordinal)).ToArray();
-        if (importableIdentity.Length > 0 && required.Length == 0)
-            return (TableGuardReason.TrustedReadFailed, importableIdentity[0]);
+        var required = policy.IdentityFields.Where(f => !readOnly.Contains(f)).ToArray();
         foreach (var field in required)
             if (!fields.Contains(field, StringComparer.Ordinal))
                 return (TableGuardReason.RowIdentityChanged, oldCount == 0 ? field : $"{field} (row 1)");

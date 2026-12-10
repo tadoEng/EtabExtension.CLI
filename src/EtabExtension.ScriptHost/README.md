@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 285 table keys and 2,889 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
+| `table-policy.v23.json` | 282 editable table keys and 2,676 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -91,11 +91,11 @@ empty write intent; editing an unlisted table is still refused as `unknownKey`.
 
 | Class | Inventory tables | Editable fields |
 | --- | ---: | ---: |
-| Definitions | 230 | 2,697 |
-| Assignments | 54 | 189 |
+| Definitions | 228 | 2,495 |
+| Assignments | 53 | 178 |
 | Grid Lines | 1 | 3 |
-| Closed | 727 | 0 |
-| Total | 1,012 | 2,889 |
+| Closed | 730 | 0 |
+| Total | 1,012 | 2,676 |
 
 Definitions cover the specified property, load, function, mass source, analysis, and label/group
 families. Assignments cover existing frame, area, and joint object or load assignments. Geometry and
@@ -103,11 +103,42 @@ connectivity, stories, design, Section Designer, hinge and spring tables, link t
 program settings are closed. The map admits exact keys whose inventory import type is 2 or 3 and
 records the exact closed inventory keys as well. Each admitted entry records its class, required write
 family, editable value keys, identity keys, and read-only
-keys. GUIDs, row names, row selectors such as load pattern and direction, and object identifiers are
-locked. Multi-row definitions and loads also retain selectors such as curve abscissas and load stations.
-Wind and seismic extent parameters such as `TopStory` and `BotStory` remain editable values.
-The identity rule locks the User Coefficient seismic direction flags and `IsAuto`, and the ASCE 7-16
-wind `IsAuto` and `Set` columns.
+keys. The [generated policy](Policy/table-policy.v23.json) lists every identity field per table.
+Identity includes GUIDs, row names, object identifiers, row selectors, and references to named
+objects, including `BasePattern` on notional loads and `TopStory` and `BotStory` on seismic and wind
+patterns. Multi-row definitions and loads also retain selectors such as curve abscissas and load stations.
+
+The review of all 230 definition and 54 assignment tables from the prior policy added identity
+checks for these references wherever they occur outside the listed assignment targets.
+
+- Loads, functions and points (`BasePattern`, `BotStory`, `GenDispl`, `JointTemp`, `MassSource`,
+  `RefTH`, `RSFunc`, `TgtRS`, `TopStory`, `UserPoint1`, `UserPoint2`, `UserPoint3`).
+- Sections and panel zones (`BottomChord`, `BottomRootISection`, `ColumnDropPanelSlabProperty`,
+  `EmbedISect`, `GenPanelZone`, `ISection`, `StartProp`, `Struts`, `TopChord`, `TopRootISection`).
+- Materials and reinforcement (`BarSizeConf`, `BarSizeCorn`, `BarSizeLong`, `BotBarSize`, `BPMaterial`,
+  `EncaseMat`, `FillMat`, `Material`, `RebarMatC`, `RebarMatL`, `TopBarSize`, `TPMaterial`).
+
+The following exact table and field exceptions permit changing the target of an existing assignment.
+
+| Table | Editable target fields |
+| --- | --- |
+| Area Assignments - Diaphragms | `Diaphragm` |
+| Area Assignments - Material Overwrites | `Material` |
+| Area Assignments - Pier Labels | `PierName` |
+| Area Assignments - Section Properties | `SectProp` |
+| Area Assignments - Spandrel Labels | `SpandName` |
+| Area Load Assignments - Uniform Load Sets | `LoadSet` |
+| Frame Assignments - Material Overwrites | `Material` |
+| Frame Assignments - Pier Labels | `PierLabel` |
+| Frame Assignments - Section Properties | `AutoSelect`, `SectProp` |
+| Frame Assignments - Spandrel Labels | `SpandLabel` |
+| Joint Assignments - Diaphragms | `Diaphragm` |
+| Joint Assignments - Panel Zone | `PanelZone` |
+
+`Area Assignments - Slab Rib Locations` is Closed. `Frame Assignments - Releases and Partial
+Fixity` admits the 12 end-release flags and locks the corresponding 12 spring stiffness fields.
+Analysis Options admit model settings for active degrees of freedom, floor and wall meshing, and
+cracking. Design and Response Recovery Options and SAPFire Options are Closed.
 
 Regenerate the policy with `node tools/gen-table-class-policy.cjs <tables.json>` using the read-only
 `GetAvailableTables` and `GetAllFieldsInTable` inventory. The file stores the inventory SHA-256.
@@ -123,10 +154,10 @@ New rows require `BubbleLoc` of `Start`, `End`, `Both`, or `None` and `Visible` 
 `Grid Definitions - General` remains outside the editable-table map.
 
 `Load Pattern Definitions - Auto Seismic - ASCE 7-16` uses `loadPattern` alongside `tables` in
-`writeFamilies`. Existing rows can change `EccRatio`, `TopStory`, `BotStory`, `OverEcc`, `PeriodType`,
+`writeFamilies`. Existing rows can change `EccRatio`, `OverEcc`, `PeriodType`,
 `CtAndX`, `UserT`, `Ss`, `S1`, `TL`, `SiteClass`, `Fa`, `Fv`, `R`, `Omega`, `Cd`, and `I`.
 The guard preserves the row count and the identity fields `Name`, `IsAuto`, all six direction
-flags, `OverStory`, and `OverDiaph`. The computed `SDS` and `SD1` are read-only.
+flags, `TopStory`, `BotStory`, `OverStory`, and `OverDiaph`. The computed `SDS` and `SD1` are read-only.
 Use the table for `Seismic (Drift)` patterns to preserve their load pattern type.
 
 `Shell Uniform Load Sets` permits only load-value edits in `areaObject`. Its expected `LoadValue`
@@ -213,7 +244,8 @@ Refusals, all before attach:
   and dispatch. `Receipts` checks the table key, family intent and nonempty field list first; then
   `EditScopeGuard` makes a fresh host `GetTableForEditingArray` read of that same key (empty GroupName).
   Failed reads, fields outside the trusted schema, duplicate columns and malformed row-major data refuse.
-  Each importable identity field returned by the trusted read must be supplied. Definitions and
+  The trusted read must contain every configured identity field, including read-only identity fields.
+  The proposal must supply every importable identity field. Definitions and
   assignments preserve the row count and identity multiset. Row and column reordering is allowed.
   Read-only fields may be omitted. If supplied, their cells must match the trusted rows and the host
   removes those columns from the setter payload. The Grid Lines policy validates extra rows against

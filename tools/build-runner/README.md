@@ -28,7 +28,7 @@ build ID, and SHA-256 pins for the executable, managed payload, both policy file
 list. The policies beside this source tree must match the embedded policies reported by the
 published host's version command. A policy change requires a matching published host and a new session.
 The table class policy has SHA-256
-`9f3be4a55e1ad4155a00f5814669fdf520b0df40d550afcaa3c6b774b01b0e7d`.
+`70baa679201517bf58e3e5b6191ad911163a02ae3f24a8fa8d0d082c8bfcbe3a`.
 Scripts may set their needed units; ScriptHost must restore the original units.
 
 Write requests include `tables` for the table API and the family assigned to each editable table

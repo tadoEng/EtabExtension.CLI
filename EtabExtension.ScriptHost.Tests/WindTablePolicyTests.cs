@@ -16,21 +16,32 @@ public sealed class WindTablePolicyTests
         "Name|IsAuto|Exposure|TopStory|BotStory|Parapet|ParapetHt|UserCp|UserCpw|UserCpl|ASCECase|e1|e2|WindSpeed|ExpType|GrdElevFact|kzt|GustFact|Kd|SolidGross|Set|WidthType|Angle|Story|Diaphragm|Width|Depth|X|Y".Split('|');
 
     [Theory]
-    [InlineData(false, "Story4", "Base")]
-    [InlineData(false, "L16", "L12")]
-    [InlineData(true, "L16", "L12")]
-    public void rehearsal_wind_edit_preserves_row_identity(bool editingFields, string top, string bottom)
+    [InlineData("Story4", "Base")]
+    [InlineData("L16", "L12")]
+    public void rehearsal_wind_edit_preserves_row_identity(string top, string bottom)
     {
-        var run = Run(editingFields, top, bottom);
+        var run = Run(true, top, bottom);
         Assert.False(run.Instrumented!.Refused, run.Describe());
         Assert.Null(run.Receipts!.TableGuard);
         Assert.Null(run.Thrown);
         Assert.Single(run.Trace.Calls, c => c == "cDatabaseTables.SetTableForEditingArray");
     }
 
+    [Fact]
+    public void editing_read_with_display_columns_only_refuses_missing_set_identity()
+    {
+        var run = Run(false, "L16", "L12");
+        Assert.False(run.Instrumented!.Refused, run.Describe());
+        Assert.DoesNotContain("cDatabaseTables.SetTableForEditingArray", run.Trace.Calls);
+        var trip = Assert.IsType<TableGuardTrip>(run.Receipts!.TableGuard);
+        Assert.Equal((TableGuardReason.TrustedReadFailed, "Set"), (trip.Reason, trip.Field));
+    }
+
     [Theory]
     [InlineData("Name", "RENAMED", "Name (Name=W_700YRS)")]
     [InlineData("Name", null, "Name (Name=W_700YRS)")]
+    [InlineData("TopStory", "STORY3", "TopStory (Name=W_700YRS)")]
+    [InlineData("BotStory", "Base", "BotStory (Name=W_700YRS)")]
     [InlineData("Story", "L16", "Story (Name=W_700YRS)")]
     [InlineData("Diaphragm", null, "Diaphragm (Name=W_700YRS)")]
     public void refused_wind_mutation_names_the_field_and_load_pattern(string field, string? value, string expected)
@@ -60,7 +71,7 @@ public sealed class WindTablePolicyTests
             for (int i = 0; i < nr; i++) {
                 string name = d[i * fi.Length + idx["Name"]];
                 var changes = new Dictionary<string,string> {
-                    {"Exposure","Diaphragms"}, {"TopStory","L16"}, {"BotStory","Base"}, {"Parapet","No"},
+                    {"Exposure","Diaphragms"}, {"Parapet","No"},
                     {"UserCp","Yes"}, {"UserCpw","0.8"}, {"UserCpl","0.5"}, {"ASCECase","Create All"},
                     {"e1","0.15"}, {"e2","0.15"}, {"WindSpeed",speed[name]}, {"ExpType","B"},
                     {"GrdElevFact","1"}, {"kzt","1"}, {"GustFact","0.95"}, {"Kd","0.85"} };

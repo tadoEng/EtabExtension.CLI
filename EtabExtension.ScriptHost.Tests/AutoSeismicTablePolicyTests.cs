@@ -17,7 +17,7 @@ public sealed class AutoSeismicTablePolicyTests
         $"{Drift}|Yes|Yes|No|No|No|No|No|0.05|Story4|Base||||Program Calculated|0|0.5|1.0|0.4|8|D|1.1|1.5|0.73|0.4|8|3|5.5|1".Split('|');
     private static readonly Dictionary<string, string> Edits = new()
     {
-        ["EccRatio"] = "0.03", ["TopStory"] = "L16", ["BotStory"] = "L1", ["OverEcc"] = "0.30",
+        ["EccRatio"] = "0.03", ["OverEcc"] = "0.30",
         ["PeriodType"] = "User Defined", ["CtAndX"] = "1", ["UserT"] = "0.8",
         ["Ss"] = "1.2", ["S1"] = "0.5", ["TL"] = "9", ["SiteClass"] = "C", ["Fa"] = "1.2", ["Fv"] = "1.6",
         ["R"] = "6", ["Omega"] = "2.5", ["Cd"] = "5", ["I"] = "1.25",
@@ -56,6 +56,8 @@ public sealed class AutoSeismicTablePolicyTests
     [InlineData("YDir", "Yes")]
     [InlineData("YDirPlusE", "Yes")]
     [InlineData("YDirMinusE", "Yes")]
+    [InlineData("TopStory", "L16")]
+    [InlineData("BotStory", "L1")]
     [InlineData("OverStory", "L1")]
     [InlineData("OverDiaph", "D1")]
     [InlineData("SDS", "0.99")]

@@ -23,7 +23,9 @@ public sealed class FamilyWriteCountsTests
             SapModel.PropFrame.SetRectangle("T", "M", 1, 1);
             string n = "";
             SapModel.FrameObj.AddByCoord(0, 0, 0, 1, 0, 0, ref n);
-            int version = 0; string[] fields = { "Name", "Ordinate" }; string[] data = { "A", "NONZERO" };
+            int version = 0;
+            string[] fields = { "Name", "Ordinate", "LineType", "ID", "Angle", "X1", "Y1", "X2", "Y2" };
+            string[] data = { "A", "NONZERO", "X (Cartesian)", "1", "", "", "", "", "" };
             SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref version, ref fields, 1, ref data);
             try { SapModel.FrameObj.SetSection("BOOM", "S"); } catch { }
             SapModel.FrameObj.Count();

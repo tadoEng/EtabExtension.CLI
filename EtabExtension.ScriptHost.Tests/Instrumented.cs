@@ -152,8 +152,8 @@ public sealed class Trace(ScriptLog log)
 {
     private readonly object gate = new();
 
-    public string[] TableFields { get; set; } = ["Name", "Ordinate"];
-    public string[] TableData { get; set; } = ["A", "X"];
+    public string[] TableFields { get; set; } = ["Name", "Ordinate", "LineType", "ID", "Angle", "X1", "Y1", "X2", "Y2"];
+    public string[] TableData { get; set; } = ["A", "X", "X (Cartesian)", "1", "", "", "", "", ""];
     public int TableRecords { get; set; } = 1;
     public int TableReadStatus { get; set; }
     public int CaseTypeStatus { get; set; }

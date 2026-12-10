@@ -26,7 +26,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     if ($Verb -ceq 'version') {
         $pins=Get-BuildPins $HostPath
         if ($script:FakeMode -ceq 'stale-table-policy') {
-            $pins.tablePolicy='f78d7f9b1dfb9c8dafa4c8100aee67f0cf18036dd116126638c5c2b2a3ebbef8'
+            $pins.tablePolicy='9f3be4a55e1ad4155a00f5814669fdf520b0df40d550afcaa3c6b774b01b0e7d'
         }
         return @{hostBuildId='fixture-build';contract='scripthost.v2';memberPolicySha256=$pins.memberPolicy;tablePolicySha256=$pins.tablePolicy}
     }
@@ -35,8 +35,8 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     $tableEdit=switch -CaseSensitive ($script:FakeMode) {
         'grid-add' { @{key='Grid Definitions - Grid Lines';fieldCount=11;family='grid'} }
         'auto-seismic-edit' { @{key=$script:AutoSeismicKey;fieldCount=27;family='loadPattern'} }
-        'definition-edit' { @{key='Material Properties - General';fieldCount=4;family='material'} }
-        'assignment-edit' { @{key='Frame Loads Assignments - Distributed';fieldCount=5;family='frameObject'} }
+        'definition-edit' { @{key='Material Properties - General';fieldCount=5;family='material'} }
+        'assignment-edit' { @{key='Frame Loads Assignments - Distributed';fieldCount=11;family='frameObject'} }
     }
     if ($null -ne $tableEdit) {
         Check ('tables' -cin $req.writeFamilies -and $tableEdit.family -cin $req.writeFamilies) "$($tableEdit.key) $Verb requires tables and $($tableEdit.family)"
@@ -417,7 +417,7 @@ try {
     Expect-Failure { New-TestSession } 'host-policy'
     $script:FakeMode='auto-seismic-edit'
     $session=New-TestSession
-    Check ($session.pins.tablePolicy -ceq '9f3be4a55e1ad4155a00f5814669fdf520b0df40d550afcaa3c6b774b01b0e7d') 'T16 table policy hash'
+    Check ($session.pins.tablePolicy -ceq '70baa679201517bf58e3e5b6191ad911163a02ae3f24a8fa8d0d082c8bfcbe3a') 'T16 table policy hash'
     $code='// Synthetic ASCE 7-16 seismic drift row edit and read-back'
     [IO.File]::WriteAllText($scriptFile,$code)
     $answer=@(Invoke-BuildArguments @('-Write','-Label','auto seismic edit','-Script',$scriptFile))
