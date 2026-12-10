@@ -96,17 +96,36 @@ const rowSelectors = new Set([
 // These existing inputs choose how ETABS computes a value on the same row.
 const valueOptions = new Set(['ASCECase', 'ExpType', 'WidthType', 'PeriodType']);
 
-function isIdentity(table, field) {
+// The inventory supplies dimensions, but some selectors and modifiers are unitless.
+// The distributed load magnitudes listed in the README share units with spring values.
+const assignmentValueExceptions = new Map([
+    ['Frame Loads Assignments - Distributed', new Set(['ForceA', 'ForceB', 'MomentA', 'MomentB'])],
+]);
+const lengthUnit = /^(?:mm|cm|m|in|ft)$/i;
+const stiffnessUnit = /^(?:n|kn|kgf|tf|lb|kip)(?:-(?:mm|cm|m|in|ft))?\/(?:rad|(?:mm|cm|m|in|ft)(?:\/(?:mm|cm|m|in|ft))?)$/i;
+const geometryKey = /^(?:[xyz](?:[ij]|\d+)?|Ordinate|(?:Abs|Rel)Dist[AB]?)$|(?:Coord|Offset|Length|Spacing|Thick|Stiffness|Spring)/i;
+const assignmentGeometry = new Map([
+    ['Area Assignments - Edge Releases', new Set(['SInShear', 'SDirForce', 'SOutShear', 'SBending', 'STwisting'])],
+    ['Area Assignments - Stiffness Modifiers', new Set(['f11Mod', 'f22Mod', 'f12Mod', 'm11Mod', 'm22Mod', 'm12Mod', 'v13Mod', 'v23Mod'])],
+    ['Frame Assignments - Column Splice Overwrites', new Set(['SpliceOpt'])],
+    ['Frame Assignments - End Length Offsets', new Set(['RigidFact'])],
+    ['Frame Assignments - Moment Frame Beam Connection Type', new Set(['ConnLoc'])],
+    ['Frame Assignments - Property Modifiers', new Set(['AMod', 'A2Mod', 'A3Mod', 'JMod', 'I2Mod', 'I3Mod'])],
+    ['Joint Loads Assignments - Ground Displacement', new Set(['UX', 'UY', 'UZ', 'RX', 'RY', 'RZ'])],
+]);
+
+function isIdentity(table, { key: field, units }, tableClass) {
     if (table === grid) return !gridValues.has(field);
     if (table === releases) return !releaseFlags.has(field);
     if (modelAnalysisValues.has(table)) return !modelAnalysisValues.get(table).has(field);
     if (assignmentTargets.get(table)?.has(field)) return false;
     if (namedReferences.has(field)) return true;
+    if (tableClass === 'assignments' && !assignmentValueExceptions.get(table)?.has(field)
+        && (lengthUnit.test(units) || stiffnessUnit.test(units) || geometryKey.test(field)
+            || assignmentGeometry.get(table)?.has(field))) return true;
     if (table.startsWith('Functions - ') && ['Period', 'Time', 'Frequency'].includes(field)) return true;
     if (table === 'Load Case Definitions - Damping - Hysteretic' && field === 'Frequency') return true;
-    if (table === 'Frame Assignments - Advanced Nonprismatic Section Parameters' && field === 'RelDist') return true;
     if (table.startsWith('Material Properties - Time Dependence - User ') && ['Age', 'AgeAtLoad', 'Days'].includes(field)) return true;
-    if (table.startsWith('Frame Loads Assignments - ') && /^(?:RelDist|AbsDist)[AB]?$/.test(field)) return true;
     return rowSelectors.has(field) || direction.test(field) || (identifier.test(field) && !valueOptions.has(field));
 }
 
@@ -130,14 +149,20 @@ for (const { table, importType, ret, fields } of inventory) {
         continue;
     }
     if (ret !== 0 || !fields.length || new Set(fields.map(f => f.key)).size !== fields.length
-        || fields.some(f => typeof f.key !== 'string' || !f.key || typeof f.importable !== 'boolean')) {
+        || fields.some(f => typeof f.key !== 'string' || !f.key || typeof f.importable !== 'boolean'
+            || (assignment && typeof f.units !== 'string'))) {
         throw new Error(`Missing or malformed inventory fields: ${table}`);
     }
 
     const [tableClass, family] = rule;
-    const identityFields = fields.filter(f => isIdentity(table, f.key)).map(f => f.key);
+    const identityFields = fields.filter(f => isIdentity(table, f, tableClass)).map(f => f.key);
     const readOnlyFields = fields.filter(f => !f.importable).map(f => f.key);
     const editable = fields.filter(f => f.importable && !identityFields.includes(f.key)).map(f => f.key);
+    if (tableClass === 'assignments' && editable.length === 0) {
+        closedTables.push(table);
+        counts.closed[0]++;
+        continue;
+    }
     tables.push({ tableKey: table, tableClass, family, identityFields, readOnlyFields, fields: editable });
     counts[tableClass][0]++;
     counts[tableClass][1] += editable.length;

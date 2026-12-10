@@ -13,6 +13,9 @@ public sealed class TableClassPolicyTests
     private const string Assignment = "Frame Loads Assignments - Distributed";
     private const string Closed = "Point Object Connectivity";
     private const string Releases = "Frame Assignments - Releases and Partial Fixity";
+    private const string EdgeReleases = "Area Assignments - Edge Releases";
+    private const string FrameInsertion = "Frame Assignments - Insertion Point";
+    private const string AreaInsertion = "Area Assignments - Insertion Point";
     private const string Notional = "Load Pattern Definitions - Auto Notional Loads";
     private const string Setter = "cDatabaseTables.SetTableForEditingArray";
     private const string Apply = "cDatabaseTables.ApplyEditedTables";
@@ -23,10 +26,22 @@ public sealed class TableClassPolicyTests
         ["Story", "UniqueName", "LoadPattern", "Dir", "GUID", "Label", "LoadType", "DistType", "RelDistA", "RelDistB", "AbsDistA", "AbsDistB", "ForceA"];
     private static readonly string[] AssignedRow =
         ["LEVEL1", "42", "LIVE", "Gravity", "load-guid", "B1", "Force", "Relative", "0", "1", "", "", "5"];
+    private static readonly string[] EdgeFields = ["Story", "Label", "UniqueName", "EdgeNumber", "PointLabels",
+        "RInShear", "RDirForce", "ROutShear", "RBending", "RTwisting", "SInShear", "SDirForce", "SOutShear", "SBending", "STwisting"];
+    private static readonly string[] EdgeRow = ["LEVEL1", "A1", "42", "1", "P1 P2",
+        "No", "No", "No", "No", "No", "0", "0", "0", "0", "0"];
+    private static readonly string[] FrameInsertionFields = ["Story", "Label", "UniqueName", "CardinalPt", "Mirror2",
+        "Mirror3", "OffsetCSys", "XI", "YI", "ZI", "XJ", "YJ", "ZJ", "NoTransform"];
+    private static readonly string[] FrameInsertionRow = ["LEVEL1", "B1", "42", "10", "No", "No", "Local",
+        "0", "0", "0", "0", "0", "0", "No"];
+    private static readonly string[] AreaInsertionFields = ["Story", "Label", "UniqueName", "CardinalPt", "CoordSys",
+        "PointNumber", "PointLabel", "PointName", "Offset1", "Offset2", "Offset3", "Transform"];
+    private static readonly string[] AreaInsertionRow = ["LEVEL1", "A1", "42", "Middle", "Local",
+        "1", "P1", "101", "0", "0", "0", "No"];
 
     [Theory]
     [InlineData(TableClass.Definitions, 228, 2495)]
-    [InlineData(TableClass.Assignments, 53, 178)]
+    [InlineData(TableClass.Assignments, 49, 122)]
     [InlineData(TableClass.GridLines, 1, 3)]
     public void inventory_counts_are_pinned_by_class(TableClass tableClass, int keys, int fields)
     {
@@ -36,7 +51,7 @@ public sealed class TableClassPolicyTests
     }
 
     [Fact]
-    public void closed_inventory_count_is_pinned() => Assert.Equal(730, TablePolicy.Committed.ClosedKeyCount);
+    public void closed_inventory_count_is_pinned() => Assert.Equal(734, TablePolicy.Committed.ClosedKeyCount);
 
     [Fact]
     public void existing_definition_accepts_a_new_value_field()
@@ -98,10 +113,15 @@ public sealed class TableClassPolicyTests
         Assert.DoesNotContain(TrustedRead, run.Trace.Calls);
     }
 
-    // Mutation: re-admit slab rib coordinates or either program-wide options table.
+    // Mutation: re-admit a geometry-only assignment or either program-wide options table.
     [Theory]
     [InlineData("Area Assignments - Slab Rib Locations", "areaObject", "X")]
     [InlineData("Area Assignments - Slab Rib Locations", "areaObject", "Y")]
+    [InlineData("Area Assignments - Thickness Overwrites", "areaObject", "Thickness")]
+    [InlineData("Frame Assignments - Advanced Nonprismatic Section Parameters", "frameObject", "ClearLength")]
+    [InlineData("Frame Assignments - Column Splice Overwrites", "frameObject", "SpliceHt")]
+    [InlineData("Joint Loads Assignments - Ground Displacement", "pointObject", "UX")]
+    [InlineData("Joint Loads Assignments - Ground Displacement", "pointObject", "RX")]
     [InlineData("Analysis Options - Design and Response Recovery Options", "options", "NumDThreads")]
     [InlineData("Analysis Options - Design and Response Recovery Options", "options", "NumRThreads")]
     [InlineData("Analysis Options - Design and Response Recovery Options", "options", "UseMMFiles")]
@@ -141,6 +161,74 @@ public sealed class TableClassPolicyTests
             TableGuardReason.RowIdentityChanged, "M3JSpring (UniqueName=42)");
     }
 
+    // Mutation: admit any of the five edge spring stiffness fields as an editable value.
+    [Theory]
+    [InlineData("SInShear")]
+    [InlineData("SDirForce")]
+    [InlineData("SOutShear")]
+    [InlineData("SBending")]
+    [InlineData("STwisting")]
+    public void changing_edge_spring_stiffness_is_refused(string field) =>
+        AssertAssignmentFieldLocked(EdgeReleases, "areaObject", EdgeFields, EdgeRow, field, "100");
+
+    // Mutation: lock one or more reviewed release or insertion point controls.
+    [Fact]
+    public void edge_flags_and_insertion_point_controls_can_change()
+    {
+        AssertApplied(Run(EdgeReleases, "areaObject", EdgeFields, EdgeRow,
+            [.. EdgeRow[..5], "Yes", "Yes", "Yes", "Yes", "Yes", .. EdgeRow[10..]], 1));
+        AssertApplied(Run(FrameInsertion, "frameObject", FrameInsertionFields, FrameInsertionRow,
+            [.. FrameInsertionRow[..3], "5", "Yes", "Yes", .. FrameInsertionRow[6..^1], "Yes"], 1));
+        AssertApplied(Run(AreaInsertion, "areaObject", AreaInsertionFields, AreaInsertionRow,
+            [.. AreaInsertionRow[..3], "Top", .. AreaInsertionRow[4..^1], "Yes"], 1));
+    }
+
+    // Mutation: admit a frame end-offset coordinate or its coordinate system.
+    [Theory]
+    [InlineData("OffsetCSys", "Global")]
+    [InlineData("XI", "2")]
+    [InlineData("YI", "2")]
+    [InlineData("ZI", "2")]
+    [InlineData("XJ", "2")]
+    [InlineData("YJ", "2")]
+    [InlineData("ZJ", "2")]
+    public void changing_a_frame_end_offset_is_refused(string field, string value) =>
+        AssertAssignmentFieldLocked(FrameInsertion, "frameObject", FrameInsertionFields, FrameInsertionRow, field, value);
+
+    // Mutation: admit a shell corner offset or its coordinate system.
+    [Theory]
+    [InlineData("CoordSys", "Global")]
+    [InlineData("Offset1", "2")]
+    [InlineData("Offset2", "2")]
+    [InlineData("Offset3", "2")]
+    public void changing_a_shell_corner_offset_is_refused(string field, string value) =>
+        AssertAssignmentFieldLocked(AreaInsertion, "areaObject", AreaInsertionFields, AreaInsertionRow, field, value);
+
+    // Mutation: omit a length, unitless geometric selector, or stiffness modifier from identity.
+    [Theory]
+    [InlineData("Area Assignments - Floor Auto Mesh Options", "SubmeshSize")]
+    [InlineData("Area Assignments - Stiffness Modifiers", "f11Mod f22Mod f12Mod m11Mod m22Mod m12Mod v13Mod v23Mod")]
+    [InlineData("Frame Assignments - End Length Offsets", "OffsetOpt OffsetI OffsetJ RigidFact")]
+    [InlineData("Frame Assignments - Frame Auto Mesh Options", "MaxLength SegLength")]
+    [InlineData("Frame Assignments - Moment Frame Beam Connection Type", "ConnLoc x1 x2 x3 a b c")]
+    [InlineData("Frame Assignments - Output Stations", "MaxSpacing")]
+    [InlineData("Frame Assignments - Property Modifiers", "AMod A2Mod A3Mod JMod I2Mod I3Mod")]
+    [InlineData("Frame Loads Assignments - Open Structure Wind Parameters", "IceThick")]
+    [InlineData("Joint Loads Assignments - Force", "XDim YDim")]
+    public void remaining_assignment_lengths_coordinates_and_stiffness_are_identity(string key, string fields)
+    {
+        var policy = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(key));
+        Assert.All(fields.Split(' '), field => Assert.Contains(field, policy.IdentityFields));
+    }
+
+    // Mutation: treat distributed load force and moment intensities as spring stiffness.
+    [Fact]
+    public void distributed_force_and_moment_intensities_are_editable()
+    {
+        var policy = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(Assignment));
+        Assert.Equal(["ForceA", "ForceB", "MomentA", "MomentB"], policy.Fields);
+    }
+
     // Mutation: make BasePattern editable while keeping LoadPattern and LoadDir constant.
     [Fact]
     public void changing_the_base_pattern_reference_is_refused_but_the_ratio_can_change()
@@ -175,6 +263,15 @@ public sealed class TableClassPolicyTests
         var run = Run(Assignment, "frameObject", AssignmentFields[1..], AssignedRow[1..], [.. AssignedRow[1..^1], "7"], 1);
         AssertRefused(run, TableGuardReason.TrustedReadFailed, "Story");
         Assert.Single(run.Trace.Calls, call => call == TrustedRead);
+    }
+
+    private static void AssertAssignmentFieldLocked(string key, string family, string[] fields, string[] before,
+        string field, string value)
+    {
+        string[] after = [.. before];
+        after[Array.IndexOf(fields, field)] = value;
+        AssertRefused(Run(key, family, fields, before, after, 1),
+            TableGuardReason.RowIdentityChanged, $"{field} (UniqueName=42)");
     }
 
     private static FakeRun Run(string key, string family, string[] fields, string[] baseline, string[] data, int count) =>

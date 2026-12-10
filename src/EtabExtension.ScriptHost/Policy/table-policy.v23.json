@@ -2,8 +2,8 @@
   "schema": "scripthost.table-policy.v2",
   "etabsApi": "ETABS 23.3.2 CRSI template, GetAvailableTables and GetAllFieldsInTable",
   "inventorySha256": "9c5f36df0ab40d6b98cfa4816e78f54aee7007cdd551a89906e8ef0863f594d4",
-  "keyCount": 282,
-  "fieldCount": 2676,
+  "keyCount": 278,
+  "fieldCount": 2620,
   "tables": [
     {
       "tableKey": "Analysis Options - Active Degrees of Freedom",
@@ -65,17 +65,17 @@
       "tableKey": "Area Assignments - Edge Releases",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "EdgeNumber", "PointLabels"],
+      "identityFields": ["Story", "Label", "UniqueName", "EdgeNumber", "PointLabels", "SInShear", "SDirForce", "SOutShear", "SBending", "STwisting"],
       "readOnlyFields": ["Story", "Label", "PointLabels"],
-      "fields": ["RInShear", "RDirForce", "ROutShear", "RBending", "RTwisting", "SInShear", "SDirForce", "SOutShear", "SBending", "STwisting"]
+      "fields": ["RInShear", "RDirForce", "ROutShear", "RBending", "RTwisting"]
     },
     {
       "tableKey": "Area Assignments - Floor Auto Mesh Options",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "SubmeshSize"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["MeshOption", "N1", "N2", "AtBeams", "AtWalls", "AtGrids", "Submesh", "SubmeshSize", "Restraints"]
+      "fields": ["MeshOption", "N1", "N2", "AtBeams", "AtWalls", "AtGrids", "Submesh", "Restraints"]
     },
     {
       "tableKey": "Area Assignments - Floor Cracking",
@@ -89,9 +89,9 @@
       "tableKey": "Area Assignments - Insertion Point",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "CoordSys", "PointNumber", "PointLabel", "PointName"],
+      "identityFields": ["Story", "Label", "UniqueName", "CoordSys", "PointNumber", "PointLabel", "PointName", "Offset1", "Offset2", "Offset3"],
       "readOnlyFields": ["Story", "Label", "PointLabel", "PointName"],
-      "fields": ["CardinalPt", "Offset1", "Offset2", "Offset3", "Transform"]
+      "fields": ["CardinalPt", "Transform"]
     },
     {
       "tableKey": "Area Assignments - Local Axes",
@@ -145,17 +145,9 @@
       "tableKey": "Area Assignments - Stiffness Modifiers",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod", "MMod", "WMod"]
-    },
-    {
-      "tableKey": "Area Assignments - Thickness Overwrites",
-      "tableClass": "assignments",
-      "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "PointNumber", "PointLabel", "PointName"],
-      "readOnlyFields": ["Story", "Label", "PointLabel", "PointName"],
-      "fields": ["Thickness"]
+      "fields": ["MMod", "WMod"]
     },
     {
       "tableKey": "Area Assignments - Wall Auto Mesh Options",
@@ -230,28 +222,12 @@
       "fields": ["AddedMass"]
     },
     {
-      "tableKey": "Frame Assignments - Advanced Nonprismatic Section Parameters",
-      "tableClass": "assignments",
-      "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "RelDist"],
-      "readOnlyFields": ["Story", "Label"],
-      "fields": ["ClearLength"]
-    },
-    {
-      "tableKey": "Frame Assignments - Column Splice Overwrites",
-      "tableClass": "assignments",
-      "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
-      "readOnlyFields": ["Story", "Label"],
-      "fields": ["SpliceOpt", "SpliceHt"]
-    },
-    {
       "tableKey": "Frame Assignments - End Length Offsets",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "OffsetOpt", "OffsetI", "OffsetJ", "RigidFact"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["OffsetOpt", "OffsetI", "OffsetJ", "RigidFact", "SelfWtOpt"]
+      "fields": ["SelfWtOpt"]
     },
     {
       "tableKey": "Frame Assignments - Floor Cracking",
@@ -265,9 +241,9 @@
       "tableKey": "Frame Assignments - Frame Auto Mesh Options",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "MaxLength", "SegLength"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["AutoMesh", "AtIntJoints", "AtIntersect", "MinNumber", "NumSegments", "MaxLength", "SegLength"]
+      "fields": ["AutoMesh", "AtIntJoints", "AtIntersect", "MinNumber", "NumSegments"]
     },
     {
       "tableKey": "Frame Assignments - Frame Floor Meshing Option",
@@ -281,9 +257,9 @@
       "tableKey": "Frame Assignments - Insertion Point",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "OffsetCSys"],
+      "identityFields": ["Story", "Label", "UniqueName", "OffsetCSys", "XI", "YI", "ZI", "XJ", "YJ", "ZJ"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["CardinalPt", "Mirror2", "Mirror3", "XI", "YI", "ZI", "XJ", "YJ", "ZJ", "NoTransform"]
+      "fields": ["CardinalPt", "Mirror2", "Mirror3", "NoTransform"]
     },
     {
       "tableKey": "Frame Assignments - Local Axes",
@@ -305,17 +281,17 @@
       "tableKey": "Frame Assignments - Moment Frame Beam Connection Type",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "Type"],
+      "identityFields": ["Story", "Label", "UniqueName", "Type", "ConnLoc", "x1", "x2", "x3", "a", "b", "c"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["ConnLoc", "SidePlOpt", "RBSOption", "x1", "x2", "x3", "a", "b", "c"]
+      "fields": ["SidePlOpt", "RBSOption"]
     },
     {
       "tableKey": "Frame Assignments - Output Stations",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "MaxSpacing"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["StationOpt", "MaxSpacing", "MinStations"]
+      "fields": ["StationOpt", "MinStations"]
     },
     {
       "tableKey": "Frame Assignments - Pier Labels",
@@ -329,9 +305,9 @@
       "tableKey": "Frame Assignments - Property Modifiers",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod"]
+      "fields": ["MMod", "WMod"]
     },
     {
       "tableKey": "Frame Assignments - Rebar Ratio For Creep Analysis",
@@ -385,9 +361,9 @@
       "tableKey": "Frame Loads Assignments - Open Structure Wind Parameters",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "CoeffType"],
+      "identityFields": ["Story", "Label", "UniqueName", "IceThick", "CoeffType"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["IsLoaded", "IceThick", "UserCoeff"]
+      "fields": ["IsLoaded", "UserCoeff"]
     },
     {
       "tableKey": "Frame Loads Assignments - Point",
@@ -1289,17 +1265,9 @@
       "tableKey": "Joint Loads Assignments - Force",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "GUID"],
+      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "XDim", "YDim", "GUID"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["FX", "FY", "FZ", "MX", "MY", "MZ", "XDim", "YDim"]
-    },
-    {
-      "tableKey": "Joint Loads Assignments - Ground Displacement",
-      "tableClass": "assignments",
-      "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "GUID"],
-      "readOnlyFields": ["Story", "Label"],
-      "fields": ["UX", "UY", "UZ", "RX", "RY", "RZ"]
+      "fields": ["FX", "FY", "FZ", "MX", "MY", "MZ"]
     },
     {
       "tableKey": "Joint Loads Assignments - Temperature",
@@ -2270,6 +2238,7 @@
     "Area Assignments - Area Springs",
     "Area Assignments - Slab Rib Locations",
     "Area Assignments - Summary",
+    "Area Assignments - Thickness Overwrites",
     "Area Assignments - Wall Hinge - Auto Fiber PM3",
     "Area Assignments - Wall Hinge Reinforcement",
     "Area Assignments - Wall Hinges",
@@ -2533,6 +2502,8 @@
     "Floor Object Curved Edge Data",
     "Floor Vibration - Walking Excitations",
     "Floor Vibration Excitation Sets",
+    "Frame Assignments - Advanced Nonprismatic Section Parameters",
+    "Frame Assignments - Column Splice Overwrites",
     "Frame Assignments - Corebrace BRB Details",
     "Frame Assignments - Hinge - ASCE 41-13 - Concrete Beam",
     "Frame Assignments - Hinge - ASCE 41-13 - Concrete Column",
@@ -2645,6 +2616,7 @@
     "Joint Displacements - Generalized",
     "Joint Displacements - Generalized - Absolute",
     "Joint Drifts",
+    "Joint Loads Assignments - Ground Displacement",
     "Joint Reactions",
     "Joint Velocities - Absolute",
     "Joint Velocities - Generalized - Absolute",

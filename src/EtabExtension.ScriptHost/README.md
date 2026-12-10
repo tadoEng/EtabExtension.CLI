@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 282 editable table keys and 2,676 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
+| `table-policy.v23.json` | 278 editable table keys and 2,620 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -92,10 +92,10 @@ empty write intent; editing an unlisted table is still refused as `unknownKey`.
 | Class | Inventory tables | Editable fields |
 | --- | ---: | ---: |
 | Definitions | 228 | 2,495 |
-| Assignments | 53 | 178 |
+| Assignments | 49 | 122 |
 | Grid Lines | 1 | 3 |
-| Closed | 730 | 0 |
-| Total | 1,012 | 2,676 |
+| Closed | 734 | 0 |
+| Total | 1,012 | 2,620 |
 
 Definitions cover the specified property, load, function, mass source, analysis, and label/group
 families. Assignments cover existing frame, area, and joint object or load assignments. Geometry and
@@ -137,6 +137,17 @@ The following exact table and field exceptions permit changing the target of an 
 
 `Area Assignments - Slab Rib Locations` is Closed. `Frame Assignments - Releases and Partial
 Fixity` admits the 12 end-release flags and locks the corresponding 12 spring stiffness fields.
+Assignment lengths, coordinates, offsets and stiffness values are identity fields. The generator
+uses inventory units, field keys and exact table-specific keys for unitless geometry and stiffness.
+An assignment table with no editable fields is Closed.
+
+| Table | Editable assignment values relevant to the geometry and stiffness rules |
+| --- | --- |
+| Area Assignments - Edge Releases | `RInShear`, `RDirForce`, `ROutShear`, `RBending`, `RTwisting` |
+| Area Assignments - Insertion Point | `CardinalPt`, `Transform` |
+| Frame Assignments - Insertion Point | `CardinalPt`, `Mirror2`, `Mirror3`, `NoTransform` |
+| Frame Loads Assignments - Distributed | `ForceA`, `ForceB`, `MomentA`, `MomentB`. These load intensities share units with spring stiffness fields. |
+
 Analysis Options admit model settings for active degrees of freedom, floor and wall meshing, and
 cracking. Design and Response Recovery Options and SAPFire Options are Closed.
 
