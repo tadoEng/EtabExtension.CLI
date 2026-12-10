@@ -3,13 +3,13 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot/build-runner.ps1"
 $script:TestRoot=Join-Path ([IO.Path]::GetTempPath()) ('build-runner-test-'+[guid]::NewGuid().ToString('N'))
 $script:HomePath=Join-Path $script:TestRoot 'sessions'
-$script:PolicyRoot=Join-Path $script:TestRoot 'policy'
 $script:ComparisonPath=Join-Path $script:TestRoot 'required-comparisons.v1.json'
 $script:FakeHost=Join-Path $script:TestRoot 'ScriptHost.exe'
 $script:FakeModel=Join-Path $script:TestRoot 'model.edb'
 $script:ProcessCount=1; $script:BuildProcess=$false; $script:RunCalls=0; $script:CheckCalls=0
 $script:FreeMemoryGb=4; $script:HostProcess=$false
 $script:FakeMode='good'; $script:SeenFamilies=@()
+$script:AutoSeismicKey='Load Pattern Definitions - Auto Seismic - ASCE 7-16'
 function Check($Condition,[string]$Message) { if (-not $Condition) { throw "selftest: $Message" } }
 function Copy-Value($Value) { $Value | ConvertTo-Json -Depth 40 | ConvertFrom-Json -AsHashtable }
 function Expect-Failure([scriptblock]$Action,[string]$Predicate) {
@@ -25,15 +25,29 @@ function Get-BuildProcesses {
 function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[string]$OutputPrefix) {
     if ($Verb -ceq 'version') {
         $pins=Get-BuildPins $HostPath
+        if ($script:FakeMode -ceq 'stale-table-policy') {
+            $pins.tablePolicy='149a1fd8cccfef23ba56026e97aef018f83bb0fbcd24b67dfe6fb78eb7abb853'
+        }
         return @{hostBuildId='fixture-build';contract='scripthost.v2';memberPolicySha256=$pins.memberPolicy;tablePolicySha256=$pins.tablePolicy}
     }
     $req=Read-BuildJson $RequestPath
     $script:SeenFamilies=@($req.writeFamilies)
+    $tableEdit=switch -CaseSensitive ($script:FakeMode) {
+        'grid-add' { @{key='Grid Definitions - Grid Lines';fieldCount=11;family='grid'} }
+        'auto-seismic-edit' { @{key=$script:AutoSeismicKey;fieldCount=29;family='loadPattern'} }
+    }
+    if ($null -ne $tableEdit) {
+        Check ('tables' -cin $req.writeFamilies -and $tableEdit.family -cin $req.writeFamilies) "$($tableEdit.key) $Verb requires tables and $($tableEdit.family)"
+        $tableWrites=@('cDatabaseTables.SetTableForEditingArray','cDatabaseTables.ApplyEditedTables')
+    }
     if ($Verb -ceq 'check') {
         $script:CheckCalls++
         $writing=$req.code.Contains('SetModelIsLocked')
         $members=@()
         if ($writing) { $members=@(@{member='cSapModel.SetModelIsLocked';family='analysis';access='write';returns='csiStatus';callable=$true}) }
+        if ($null -ne $tableEdit) {
+            $members=@($tableWrites | ForEach-Object { @{member=$_;family='tables';access='write';returns='csiStatus';callable=$true} })
+        }
         $denied=@(); $passed=$true
         if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
         if ($req.code -ceq 'compile error') { $passed=$false }
@@ -46,7 +60,14 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         $result.runId=$req.runId; $result.scriptDigest=Get-BuildDigest $req.code
         $result.observed.modelFileBefore=$req.expectedModelPath; $result.observed.modelFileAfter=$req.expectedModelPath
         $result.stdout=$req.code
-        if ($req.writeFamilies.Count -gt 0 -or $script:FakeMode -ceq 'mutated') {
+        if ($null -ne $tableEdit) {
+            $result.class='mutated'
+            $result.observed.calls=@{entered=3;completed=3;threw=0;incomplete=0;refused=0;read=1;write=2;nonZeroStatus=0}
+            $result.observed.trace.receipts=3
+            $result.observed.familiesWritten=@(@{family='tables';successful=2;failed=0;uncertain=0})
+            $result.observed.returnCodes=@($tableWrites + 'cDatabaseTables.GetTableForDisplayArray' | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
+            $result.observed.tableEdits=@(@{key=$tableEdit.key;fieldCount=$tableEdit.fieldCount;applied=$true;readBackObserved=$true})
+        } elseif ($req.writeFamilies.Count -gt 0 -or $script:FakeMode -ceq 'mutated') {
             $result.class='mutated'
             $result.observed.calls.write=1
             $result.observed.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
@@ -61,10 +82,24 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
 function New-TestSession { Start-BuildSession $script:FakeModel $script:FakeHost }
 function Read-LogFixture([string]$Name) { @(Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/logs/$Name.jsonl") | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }) }
 try {
+    # Mutation T14: remove a writable policy family (for example grid or options) from FixedFamilies.
+    $memberPolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'member-policy.v23.json')
+    $tablePolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'table-policy.v23.json')
+    $memberWrites=@($memberPolicy.rows | Where-Object access -CEQ 'write')
+    Check ($memberWrites.Count -gt 0 -and $tablePolicy.tables.Count -gt 0) 'T14 expected writable member and table policy rows'
+    $policyFamilies=@(@($memberWrites.family) + @($tablePolicy.tables.family) | Sort-Object -CaseSensitive -Unique)
+    $missingFamilies=@($policyFamilies | Where-Object { $_ -cnotin $script:FixedFamilies })
+    Check ($missingFamilies.Count -eq 0) "T14 writable policy families missing from FixedFamilies: $($missingFamilies -join ', ')"
+    "T14 policy write families: examined=$($policyFamilies.Count); all present in FixedFamilies"
+
+    $committedPolicyRoot=$script:PolicyRoot
+    $script:PolicyRoot=Join-Path $script:TestRoot 'policy'
     [void][IO.Directory]::CreateDirectory($script:PolicyRoot)
     [void][IO.Directory]::CreateDirectory($script:HomePath)
     foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel)) { [IO.File]::WriteAllText($file,'fixture') }
-    foreach ($file in @('member-policy.v23.json','table-policy.v23.json')) { [IO.File]::WriteAllText((Join-Path $script:PolicyRoot $file),'{}') }
+    foreach ($file in @('member-policy.v23.json','table-policy.v23.json')) {
+        Copy-Item -LiteralPath (Join-Path $committedPolicyRoot $file) -Destination $script:PolicyRoot
+    }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'required-comparisons.v1.json') -Destination $script:ComparisonPath
     # A-7 mutations: pre-run failure logged as failed write; latch armed before compile; ids missing on a failure.
     function Assert-AnswerIds($Answer, $Session, [string]$Code) {
@@ -365,6 +400,29 @@ try {
     $session=Get-BuildSession; $rows=@(Read-BuildLog $session)
     Check (-not $session.latched -and -not $session.pending -and $rows.Count -eq 1 -and $rows[0].unlocked -and $rows[0].writeMembers.Count -eq 1 -and $rows[0].writeMembers[0] -ceq 'cSapModel.SetModelIsLocked') 'unlock receipt log'
     'T12 successful write: examined=1; unlatched with executed unlock member logged'
+    # Mutation T15: drop grid from the write intent sent to check or run.
+    $session=New-TestSession
+    $script:FakeMode='grid-add'
+    $code='// Synthetic Grid Lines add and read-back'
+    [IO.File]::WriteAllText($scriptFile,$code)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','grid add','-Script',$scriptFile))
+    $ids=Assert-AnswerIds $answer $session $code
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T15 Grid Lines write: $($answer[0])"
+    'T15 Grid Lines write: examined=1; check and run carry grid intent, applied/read-back receipt accepted'
+    # T16 mutations: accept the previous table policy at Start, or omit loadPattern from write intent.
+    $script:FakeMode='stale-table-policy'
+    Expect-Failure { New-TestSession } 'host-policy'
+    $script:FakeMode='auto-seismic-edit'
+    $session=New-TestSession
+    Check ($session.pins.tablePolicy -ceq 'f78d7f9b1dfb9c8dafa4c8100aee67f0cf18036dd116126638c5c2b2a3ebbef8') 'T16 table policy hash'
+    $code='// Synthetic ASCE 7-16 seismic drift row edit and read-back'
+    [IO.File]::WriteAllText($scriptFile,$code)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','auto seismic edit','-Script',$scriptFile))
+    $ids=Assert-AnswerIds $answer $session $code
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T16 ASCE 7-16 write: $($answer[0])"
+    'T16 ASCE 7-16 drift: examined=2; stale host refused, check and run carry loadPattern intent with applied/read-back receipt'
     'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"
@@ -374,7 +432,9 @@ try {
     # Delete only the verified, unique test folder under the OS temporary directory.
     $resolved=[IO.Path]::GetFullPath($script:TestRoot)
     $temporary=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
-    if ($resolved.StartsWith($temporary,[StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($resolved).StartsWith('build-runner-test-')) {
+    if ($resolved.StartsWith($temporary,[StringComparison]::OrdinalIgnoreCase) -and
+        [IO.Path]::GetFileName($resolved).StartsWith('build-runner-test-') -and
+        (Test-Path -LiteralPath $resolved -PathType Container)) {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
 }

@@ -1,8 +1,8 @@
 {
   "schema": "scripthost.table-policy.v1",
   "etabsApi": "ETABS 23.3, ETABSv1 2.16.0.0; table keys and field keys as ETABS reports them (GetAllFieldsInTable)",
-  "keyCount": 10,
-  "fieldCount": 53,
+  "keyCount": 11,
+  "fieldCount": 71,
   "tables": [
     {
       "tableKey": "Analysis Options - Automatic Mesh Settings for Floors",
@@ -53,10 +53,33 @@
     {
       "tableKey": "Grid Definitions - Grid Lines",
       "family": "grid",
+      "rowPolicy": "addOnly",
       "fields": [
         "Ordinate",
         "BubbleLoc",
         "Visible"
+      ]
+    },
+    {
+      "tableKey": "Load Pattern Definitions - Auto Seismic - ASCE 7-16",
+      "family": "loadPattern",
+      "fields": [
+        "EccRatio",
+        "TopStory",
+        "BotStory",
+        "PeriodType",
+        "CtAndX",
+        "UserT",
+        "Ss",
+        "S1",
+        "TL",
+        "SiteClass",
+        "Fa",
+        "Fv",
+        "R",
+        "Omega",
+        "Cd",
+        "I"
       ]
     },
     {
@@ -87,6 +110,8 @@
         "BotStory",
         "Parapet",
         "UserCp",
+        "UserCpw",
+        "UserCpl",
         "ASCECase",
         "e1",
         "e2",

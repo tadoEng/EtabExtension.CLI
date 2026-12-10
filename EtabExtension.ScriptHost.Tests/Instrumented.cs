@@ -72,6 +72,7 @@ public class FakeModel : DispatchProxy
             "cCaseStaticLinear.GetLoads" => ReadLoads(a, false),
             "cCaseResponseSpectrum.GetLoads" => ReadLoads(a, true),
             "cDatabaseTables.GetTableForEditingArray" => ReadTable(a),
+            "cDatabaseTables.GetTableForDisplayArray" => ReadTable(a, offset: 1),
             "cDatabaseTables.CancelTableEditing" => trace.CancelTables(),
             "cDatabaseTables.ApplyEditedTables" => trace.ApplyTables(),
             "cDatabaseTables.SetTableForEditingArray" when ((string[])a[4]!).Contains("NONZERO", StringComparer.Ordinal) => 7, // valid existing-row edit, NON-ZERO setter
@@ -94,12 +95,12 @@ public class FakeModel : DispatchProxy
         }
     }
 
-    private int ReadTable(object?[] a)
+    private int ReadTable(object?[] a, int offset = 0)
     {
-        a[2] = 0;
-        a[3] = trace.TableFields.ToArray();
-        a[4] = trace.TableRecords;
-        a[5] = trace.TableData.ToArray();
+        a[2 + offset] = 0;
+        a[3 + offset] = trace.TableFields.ToArray();
+        a[4 + offset] = trace.TableRecords;
+        a[5 + offset] = trace.TableData.ToArray();
         return trace.TableReadStatus;
     }
 

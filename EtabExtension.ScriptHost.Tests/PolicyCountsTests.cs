@@ -24,15 +24,15 @@ public sealed class PolicyCountsTests
             DeniedEtabsTypes: 15,
             DeniedEtabsMembers: 12,
             DenyFamilies: 19,
-            TableGuardReasons: 5,
+            TableGuardReasons: 9,
             ApiFamilies: 26,
             EtabsInterfaces: 143,
             HostComMembers: 9,
             EffectClasses: 8,
             ReturnClasses: 3,
             MemberPolicyRows: 168, // includes five additional reviewed members
-            TableKeys: 10,         // includes shell uniform load sets
-            TableFields: 53);      // includes one load value field
+            TableKeys: 11,
+            TableFields: 71);
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);

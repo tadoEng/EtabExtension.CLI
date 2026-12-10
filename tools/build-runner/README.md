@@ -27,7 +27,13 @@ Start also fixes a 600-second run budget, default script units (kip, ft, F), wri
 build ID, and SHA-256 pins for the executable, managed payload, both policy files and comparison
 list. The policies beside this source tree must match the embedded policies reported by the
 published host's version command. A policy change requires a matching published host and a new session.
+The table policy with the ASCE 7-16 seismic edit admission has SHA-256
+`f78d7f9b1dfb9c8dafa4c8100aee67f0cf18036dd116126638c5c2b2a3ebbef8`.
 Scripts may set their needed units; ScriptHost must restore the original units.
+
+Write requests include `tables` for the table API and the family assigned to each editable table
+by the table policy. This includes `grid` for Grid Lines additions and `options` for editable
+analysis options. Start a new session to pick up runner write-family changes.
 
 The agent must invoke the runner with its shell tool in background mode (for example,
 run_in_background), or set the tool timeout above the ScriptHost clock plus 60 seconds
@@ -91,6 +97,11 @@ COMPARE C-MATERIAL examined=1 different=0
 Counts are agent-reported; they are never inferred from a successful compile or process exit.
 Failed comparisons remain in the log, including their counts when the summary parses.
 
+For ASCE 7-16 `C-ELF` comparisons, read `Load Pattern Definitions - Auto Seismic - ASCE 7-16`
+with `cDatabaseTables.GetTableForDisplayArray`. Use a single blank field request to read all display
+fields and match rows by `Name`, including the `Seismic (Drift)` patterns. Check the CSI status and
+require the fields used by the comparison in `FieldsKeysIncluded`.
+
 ## Completion
 
 The pinned JSON file supplies 21 required names and flags the three comparisons that need analysis
@@ -124,4 +135,9 @@ receipt binding, the log runId, run failure latching/logging, and compile-only b
 counted argument contract case with nine missing, empty or valueless -Script variants across
 Check, Write and Compare. Fixtures contain synthetic identities and values; the result/check field
 names follow host receipts, while the v2 additions follow the current closed contract.
+T14 catches removal of a writable member or table policy family from `FixedFamilies`, including
+`grid` and `options`, by checking the committed policy files. T15 checks Grid Lines intent in both
+runner requests and acceptance of an applied and read-back table edit receipt.
+T16 checks that Start rejects a host with the previous table policy hash and accepts the ASCE 7-16
+edit receipt with `loadPattern` intent in both runner requests.
 Do not store working scripts, model information or live receipts in this repository.

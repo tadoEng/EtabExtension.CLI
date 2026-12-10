@@ -95,7 +95,7 @@ public enum MemberAccess
     Write,
 }
 
-/// <summary>The 5 reasons of a run-time table-guard trip (<c>observed.tableGuard.reason</c>, CM1-M1), set by <see cref="Receipts"/>.</summary>
+/// <summary>The reasons for a run-time table-guard trip (<c>observed.tableGuard.reason</c>), set by <see cref="Receipts"/>.</summary>
 public enum TableGuardReason
 {
     UnknownKey,
@@ -103,6 +103,10 @@ public enum TableGuardReason
     FamilyOutsideIntent,
     RowIdentityChanged,
     TrustedReadFailed,
+    UnknownGridSystem,
+    DuplicateGridLineId,
+    NewRowInvalid,
+    NewRowLimitExceeded,
 }
 
 /// <summary>The 12 items of <c>DeniedSyntax</c> (§6.2).</summary>

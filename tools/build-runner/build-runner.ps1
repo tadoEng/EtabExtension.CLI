@@ -5,7 +5,7 @@ $script:RunnerRoot = $PSScriptRoot
 $script:ComparisonPath = Join-Path $PSScriptRoot 'required-comparisons.v1.json'
 $script:PolicyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../src/EtabExtension.ScriptHost/Policy'))
 $script:HomePath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'EtabExtension/build-sessions'
-$script:FixedFamilies = @('story','material','frameSection','areaProperty','pointObject','frameObject','areaObject','label','diaphragm','group','loadPattern','loadCase','function','combo','tables','analysis','application')
+$script:FixedFamilies = @('story','grid','material','frameSection','areaProperty','pointObject','frameObject','areaObject','label','diaphragm','group','loadPattern','loadCase','function','combo','tables','options','analysis','application')
 
 function Assert-Build($Condition, [string]$Predicate) {
     if (-not $Condition) { throw $Predicate }
