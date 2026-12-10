@@ -437,8 +437,16 @@ public sealed class Receipts : IObserveSink
                     Uncertain: g.Count(e => e.Outcome != ReceiptOutcome.Returned
                         || (e.Site.Returns == ReturnClass.CsiStatus && e.Code is null))))
                 .ToArray();
+            // Aggregate return codes lose execution order. Use the last model write
+            // in the host's ordered receipts to verify freshness within this run.
+            var lastWrite = entries.LastOrDefault(e => e.Site.Access == MemberAccess.Write &&
+                e.Site.Member is not ("cView.RefreshView" or "cView.RefreshWindow"));
+            bool? analysisAfterLastWrite = entries.Any(e => e.Site.Member == "cAnalyze.RunAnalysis" && e.Code == 0)
+                ? lastWrite is { Site.Member: "cAnalyze.RunAnalysis", Code: 0 }
+                : null;
             return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard, families, ScopeGuardFailed)
             {
+                AnalysisAfterLastWrite = analysisAfterLastWrite,
                 GuardRefusal = exceptionAfterGuard ? null : guardRefusal,
                 ComFailure = comFailure,
             };
@@ -586,5 +594,6 @@ public sealed class Receipts : IObserveSink
 public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnlyList<ReturnCodeLine> ReturnCodes, IReadOnlyList<TableEdit> TableEdits, TableGuardTrip? TableGuard, IReadOnlyList<FamilyWriteCounts> FamiliesWritten, bool ScopeGuardFailed = false)
 {
     internal GuardRefusal? GuardRefusal { get; init; }
+    internal bool? AnalysisAfterLastWrite { get; init; }
     internal ComFailureInfo? ComFailure { get; init; }
 }

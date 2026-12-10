@@ -57,9 +57,24 @@ public sealed class InputRecordTests
         Assert.Equal(check.Result.InputsSha256, run.Result.InputsSha256);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("ab4320cbfe1e4a10a6db234714d5f8ad")]
+    public void practice_analysis_id_is_supplied_as_a_read_only_global(string? runId)
+    {
+        using var host = new RunHarness();
+        var request = host.Request("""Log.Info(PracticeAnalysisRunId ?? "unavailable");""");
+        request["limits"] = new JsonObject { ["maxAnalysisRuns"] = 0 };
+        request["practiceAnalysisRunId"] = runId;
+        var run = host.Run(request);
+        Assert.Equal(RunClass.ReadOnly, run.Result?.Class);
+        Assert.Contains(runId ?? "unavailable", run.Result!.Stdout, StringComparison.Ordinal);
+    }
+
     // Mutations: make Input or its properties writable, or declare a writable list type.
     [Theory]
     [InlineData("Input = null;")]
+    [InlineData("PracticeAnalysisRunId = null;")]
     [InlineData("Input!.Columns[0].X = 3;")]
     [InlineData("Input!.Columns[0] = Input.Columns[0];")]
     [InlineData("Input!.Slabs[0].Polygon[0] = (3, 4);")]

@@ -13,11 +13,15 @@ public sealed class HostGlobals
     public HostGlobals(object sap, ScriptLog log, ScriptChecks check) : this(sap, log, check, null) { }
 
     public HostGlobals(object sap, ScriptLog log, ScriptChecks check, ScriptInput? input)
+        : this(sap, log, check, input, null) { }
+
+    public HostGlobals(object sap, ScriptLog log, ScriptChecks check, ScriptInput? input, string? practiceAnalysisRunId)
     {
         __sap = sap;
         Log = log;
         Check = check;
         Input = input;
+        PracticeAnalysisRunId = practiceAnalysisRunId;
     }
 
     public object __sap;
@@ -28,5 +32,8 @@ public sealed class HostGlobals
 
     /// <summary>The pinned session input record, if one was registered.</summary>
     public ScriptInput? Input { get; }
+
+    /// <summary>The runner's current analysis run ID for this Practice invocation, if available.</summary>
+    public string? PracticeAnalysisRunId { get; }
 }
 #pragma warning restore CA1051, CA1707, IDE1006

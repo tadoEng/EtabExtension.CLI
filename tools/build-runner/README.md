@@ -155,7 +155,12 @@ Use `-Practice -Script <path>` for advisory reads before the first write and aft
 Practice uses the session's pinned target, inputs and host. It admits pure model and result reads from
 the pinned member policy and requests zero analysis runs. Changes to display filters, output selection,
 object selection, and views are refused before attach. The runner saves both receipts alongside `practice.log`.
-Practice leaves the ledger, latch and COMPLETE bytes unchanged.
+Practice leaves the ledger, latch and COMPLETE bytes unchanged. While holding the session lock,
+the runner reads its own ledger and passes the latest successful analysis run ID to ScriptHost if
+that analysis followed the last model write. ScriptHost exposes it as `PracticeAnalysisRunId`.
+Frozen inputs cannot supply this ID. Modal rows must identify the same run and belong to a finished
+case. When the runner has no current analysis ID or the modal data lacks matching run evidence,
+the modal and first-period checks report `unavailable stale-results`.
 
 Log one line per check as `PRACTICE <check> examined=<n> flagged=<m> <reason>`.
 Validated lines follow `OK` and `IDS` in runner output. Any flag count up to the examined count is

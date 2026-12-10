@@ -174,6 +174,17 @@ public sealed class CheckAnalysisPolicyTests
     }
 
     [Theory]
+    [InlineData("SapModel.Analyze.SetRunCaseFlag(\"EXISTING\", true); SapModel.Analyze.RunAnalysis();", true)]
+    [InlineData("SapModel.Analyze.RunAnalysis(); SapModel.Analyze.SetRunCaseFlag(\"EXISTING\", true);", false)]
+    public void analysis_freshness_uses_receipt_order(string code, bool expected)
+    {
+        using var h = new RunHarness();
+        var run = h.Run(code, "analysis");
+        Assert.Equal(RunClass.Mutated, run.Result?.Class);
+        Assert.Equal(expected, run.Result!.Observed.AnalysisAfterLastWrite);
+    }
+
+    [Theory]
     [InlineData(false, 4, false)]
     [InlineData(true, 1, false)]
     [InlineData(true, 4, true)]

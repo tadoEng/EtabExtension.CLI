@@ -31,13 +31,16 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($script:FakeMode -ceq 'stale-member-policy') {
             $pins.memberPolicy='314d23955096fba5a725b0f77abfb0aba44adf3806a6ce57957e56e38567c75e'
         }
-        return @{hostBuildId='fixture-build';contract='scripthost.v2';supportsInputRecord=($script:FakeMode -cne 'legacy-host');memberPolicySha256=$pins.memberPolicy;deniedManifestSha256=$pins.deniedMembers;tablePolicySha256=$pins.tablePolicy}
+        return @{hostBuildId='fixture-build';contract='scripthost.v2';supportsInputRecord=($script:FakeMode -cne 'legacy-host');supportsPracticeAnalysisRunId=$true;memberPolicySha256=$pins.memberPolicy;deniedManifestSha256=$pins.deniedMembers;tablePolicySha256=$pins.tablePolicy}
     }
     $req=Read-BuildJson $RequestPath
     $script:SeenFamilies=@($req.writeFamilies)
     if ($script:FakeMode -clike 'practice-*') {
         Check ($req.writeFamilies.Count -eq 0 -and $req.limits.maxAnalysisRuns -eq 0) "practice $Verb must have no write families or analysis budget"
         Check ((Get-TestPracticeState (Get-BuildSession)) -ceq $script:PracticeState) 'practice must preserve persisted state even while ScriptHost is executing'
+        if ($script:FakeMode -ceq 'practice-analysis-id') {
+            Check ($req['practiceAnalysisRunId'] -ceq $script:ExpectedAnalysisRunId) "Practice $Verb must use the latest runner analysis after the last write"
+        }
     }
     $applicationWrites=@(foreach ($member in @('cView.RefreshView','cView.RefreshWindow','cSapModel.SetPresentUnits')) {
         if ($req.code.Contains('.'+$member.Split('.')[1]+'(')) { $member }
@@ -71,6 +74,9 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         $writing=$req.code.Contains('SetModelIsLocked')
         $members=@()
         if ($writing) { $members=@(@{member='cSapModel.SetModelIsLocked';family='analysis';access='write';returns='csiStatus';callable=$true}) }
+        if ($script:FakeMode -ceq 'analysis-write') {
+            $members+=@{member='cAnalyze.RunAnalysis';family='analysis';access='write';returns='csiStatus';callable=$true}
+        }
         if ($null -ne $tableEdit) {
             $members=@($tableWrites | ForEach-Object { @{member=$_;family='tables';access='write';returns='csiStatus';callable=$true} })
         }
@@ -148,6 +154,14 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $result.observed.calls.write=1
             $result.observed.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
             $result.observed.returnCodes=@(@{member='cSapModel.SetModelIsLocked';code=0;count=1;firstLine=1})
+        }
+        if ($script:FakeMode -ceq 'analysis-write') {
+            $result.class='mutated'
+            $result.observed.modelIsLocked=$true
+            $result.observed.analysisAfterLastWrite=$script:AnalysisAfterLastWrite
+            $result.observed.calls.write=1
+            $result.observed.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
+            $result.observed.returnCodes=@(@{member='cAnalyze.RunAnalysis';code=0;count=1;firstLine=1})
         }
         if ($null -ne $typedWrite) {
             $result.class='mutated'
@@ -1017,6 +1031,46 @@ try {
     Check ($answer[0] -ceq 'PRACTICE unavailable examined=0 flagged=0 lock-refused.latch' -and
         (Get-TestPracticeState $state) -ceq $script:PracticeState) 'Practice must preserve existing latch markers'
     "Practice: examined=$($practiceCases.Count + 2) cases; ledger, latch and COMPLETE unchanged"
+
+    # The input pin stays older across analysis, a later write, and a second analysis.
+    $script:FakeMode='good'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    $olderId=[guid]::NewGuid().ToString('N')
+    $input.extra.practice=@{analysisRun=@{field='RunId';value=$olderId}}
+    Save-BuildJson $inputPath $input
+    Check ((Invoke-BuildCommand 'Inputs' '' $inputPath) -ceq 'INPUTS') 'Practice freshness fixture must pin older input'
+    $analysisScript=Join-Path $script:TestRoot 'analysis.cs'
+    [IO.File]::WriteAllText($analysisScript,'SapModel.Analyze.RunAnalysis();')
+    [IO.File]::WriteAllText($scriptFile,'PRACTICE geometry examined=1 flagged=0 clean')
+    function Test-PracticeAnalysisRequest($ExpectedId) {
+        $script:FakeMode='practice-analysis-id'; $script:ExpectedAnalysisRunId=$ExpectedId
+        $script:PracticeState=Get-TestPracticeState (Get-BuildSession)
+        $answer=@(Invoke-BuildArguments @('-Practice','-Script',$scriptFile))
+        Check ($answer[0] -ceq 'OK') "Practice handles analysis context ($answer)"
+        $script:FakeMode='good'
+    }
+    Test-PracticeAnalysisRequest $null
+    $script:FakeMode='analysis-write'; $script:AnalysisAfterLastWrite=$true
+    Check ((Invoke-BuildCommand 'Write' 'first analysis' $analysisScript) -ceq 'OK') 'first analysis receipt'
+    $firstId=$script:AnswerIds.run
+    Check ($firstId -cne $olderId) 'first analysis ID must differ from the pin'
+    Test-PracticeAnalysisRequest $firstId
+    Check ((Invoke-BuildCommand 'Write' 'read only' $scriptFile) -ceq 'OK') 'read-only Write receipt'
+    Test-PracticeAnalysisRequest $firstId
+    $modelWriteScript=Join-Path $script:TestRoot 'model-write.cs'
+    [IO.File]::WriteAllText($modelWriteScript,'SapModel.SetModelIsLocked(false);')
+    Check ((Invoke-BuildCommand 'Write' 'later model write' $modelWriteScript) -ceq 'OK') 'model write after analysis'
+    Test-PracticeAnalysisRequest $null
+    $script:FakeMode='analysis-write'; $script:AnalysisAfterLastWrite=$true
+    Check ((Invoke-BuildCommand 'Write' 'second analysis' $analysisScript) -ceq 'OK') 'second analysis receipt'
+    $secondId=$script:AnswerIds.run
+    Check ($secondId -cne $firstId) 'second analysis must have a new runner ID'
+    Test-PracticeAnalysisRequest $secondId
+
+    $script:FakeMode='analysis-write'; $state=New-TestSession; $script:AnalysisAfterLastWrite=$false
+    Check ((Invoke-BuildCommand 'Write' 'analysis before final write' $analysisScript) -ceq 'OK') 'analysis with a later write in the same run'
+    Test-PracticeAnalysisRequest $null
+    'Practice analysis context: older pin ignored, latest analysis passed, later writes invalidate freshness'
 
     $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
     Check ((Invoke-BuildCommand 'Write' 'legacy write' $scriptFile) -ceq 'OK') 'legacy write still works'

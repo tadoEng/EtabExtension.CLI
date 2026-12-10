@@ -27,6 +27,11 @@ the same bytes before attachment. On runs it exposes them as the read-only `Inpu
 global, including typed geometry accessors and `Input.Raw` for the full JSON tree.
 The check and run receipts include `inputsSha256` when a record was supplied.
 
+The host advertises `supportsPracticeAnalysisRunId` in `version`. For Practice, the runner can pass
+`practiceAnalysisRunId` in a read-only request with a zero analysis budget. The host exposes the
+value as the read-only `PracticeAnalysisRunId` global. When a run executes a successful analysis
+call, its observed receipt includes `analysisAfterLastWrite`, based on actual call order.
+
 Phase lines go to stdout, one JSON object per line: `started`, `compiled`, `done`, and `rejected`, which
 is the LAST line of a bad request.
 

@@ -55,6 +55,7 @@ public static class Cli
         hostBuildId = HostBuildId,
         contract = Contract,
         supportsInputRecord = true,
+        supportsPracticeAnalysisRunId = true,
         policy = PolicyCounts.Current(members, TablePolicy.Committed),
         deniedManifestSha256 = Json.Sha256Hex(PolicyResources.Read(DeniedManifest.ResourceName)),
         memberPolicySha256 = members.Sha256,

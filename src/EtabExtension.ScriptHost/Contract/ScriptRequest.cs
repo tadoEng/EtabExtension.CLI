@@ -28,6 +28,8 @@ public sealed record ScriptRequest
     public RequestLimits? Limits { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RequestInputs? Inputs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PracticeAnalysisRunId { get; init; }
     public required string ResultPath { get; init; }
 }
 
@@ -155,6 +157,13 @@ public static class RequestValidator
             if (!TryParseFamily(f, out var family)) problems.Add($"writeFamilies: unknown family '{f}'");
             else if (SymbolPolicy.NeverWritable.Contains(family)) problems.Add($"writeFamilies: '{f}' can never be written");
             else families.Add(family);
+        }
+
+        if (r.PracticeAnalysisRunId is { } analysisRunId &&
+            (analysisRunId.Length != 32 || !Guid.TryParseExact(analysisRunId, "N", out _) ||
+             r.WriteFamilies.Count != 0 || limits.MaxAnalysisRuns != 0))
+        {
+            problems.Add("practiceAnalysisRunId requires a runner UUID and a read-only request with zero analysis runs");
         }
 
         if (problems.Count != 0) return (null, problems);

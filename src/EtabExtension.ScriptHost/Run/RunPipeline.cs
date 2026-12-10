@@ -263,7 +263,8 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
                 AppDomain.CurrentDomain.FirstChanceException += ObserveException;
                 try
                 {
-                    var state = script.RunAsync(new HostGlobals(session.SapModel, log, checks, request.Input), catchException: _ => true)
+                    var globals = new HostGlobals(session.SapModel, log, checks, request.Input, request.Raw.PracticeAnalysisRunId);
+                    var state = script.RunAsync(globals, catchException: _ => true)
                         .GetAwaiter().GetResult();
                     if (state.Exception is { } e)
                     {
@@ -480,6 +481,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
                 ReturnCodes = f.Receipts?.ReturnCodes ?? [],
                 TableEdits = f.Receipts?.TableEdits ?? [],
                 FamiliesWritten = f.Receipts?.FamiliesWritten ?? [],
+                AnalysisAfterLastWrite = f.Receipts?.AnalysisAfterLastWrite,
             },
             Claimed = new Claimed(f.Claims, Expect(f.Claims)),
             TimedOut = timedOut,

@@ -117,6 +117,9 @@ public sealed record Observed
     public required IReadOnlyList<TableEdit> TableEdits { get; init; }
     public required IReadOnlyList<FamilyWriteCounts> FamiliesWritten { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AnalysisAfterLastWrite { get; init; }
+
     /// <summary>The observed block of a run that never attached: no host fact exists.</summary>
     public static Observed NotAttached { get; } = new()
     {

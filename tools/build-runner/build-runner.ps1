@@ -271,6 +271,7 @@ function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock =
         modelPath=[IO.Path]::GetFullPath($Model); hostPath=$hostFull; hostBuildId=$version.hostBuildId
         schema='scripthost.result.v2'; families=$script:FixedFamilies; pins=$pins
         supportsInputRecord=($version['supportsInputRecord'] -is [bool] -and $version.supportsInputRecord)
+        supportsPracticeAnalysisRunId=($version['supportsPracticeAnalysisRunId'] -is [bool] -and $version.supportsPracticeAnalysisRunId)
         units=@{force='kip';length='ft';temperature='F'}; clock=$(if ($TestClock) { $TestClock } else { 600 })
         testSession=($TestClock -gt 0); latched=$false; pending=$false; sequence=0; completedAtSequence=$null
     }
@@ -294,6 +295,24 @@ function Read-BuildLog($Session) {
     Assert-Build ($rows.Count -eq $Session.sequence) 'log-sequence'
     for ($i=0; $i -lt $rows.Count; $i++) { Assert-Build ($rows[$i].sequence -eq ($i+1)) 'log-sequence' }
     return $rows
+}
+function Get-BuildPracticeAnalysisRunId([array]$Rows) {
+    for ($i=$Rows.Count-1; $i -ge 0; $i--) {
+        $row=$Rows[$i]
+        if ($row.kind -cne 'write' -or $row.gate -cin $script:NoChangeVerdicts) { continue }
+        if ($row.gate -cne 'OK' -or $row['writeMembers'] -isnot [array]) { return }
+        $modelMembers=@($row.writeMembers | Where-Object { $_ -cnotin $script:ViewRefreshMembers })
+        if ($modelMembers.Count -eq 0) { continue }
+
+        # Older receipts only prove order when the analysis call is the sole model write.
+        $analysisIsLast=if ($row.Contains('analysisAfterLastWrite')) {
+            $row.analysisAfterLastWrite -is [bool] -and $row.analysisAfterLastWrite
+        } else { $modelMembers.Count -eq 1 }
+        if ($analysisIsLast -and $modelMembers -ccontains 'cAnalyze.RunAnalysis' -and
+            (Test-BuildInteger $row['analysisRuns']) -and $row.analysisRuns -gt 0 -and
+            $row.runId -cmatch '^[a-f0-9]{32}$') { return $row.runId }
+        return
+    }
 }
 # Validate the closed v2 shape as well as the success facts. PowerShell equality coerces
 # operands, so shape checks must precede any reliance on an otherwise unchecked field.
@@ -344,6 +363,9 @@ function Assert-BuildReceiptShape($Result, $Session, [bool]$IsRefusal = $false) 
     }
     if ($Result.Contains('lastLogLine')) { $spec.lastLogLine='text' }
     if ($Result.Contains('inputsSha256')) { $spec.inputsSha256='text' }
+    if ($Result['observed'] -is [System.Collections.IDictionary] -and $Result.observed.Contains('analysisAfterLastWrite')) {
+        $spec.observed.analysisAfterLastWrite='bool'
+    }
     if ($Result['limits'] -is [System.Collections.IDictionary] -and $Result.limits.Contains('maxAnalysisRuns')) {
         $spec.limits.maxAnalysisRuns='int'
     }
@@ -702,7 +724,7 @@ function Assert-BuildPracticeGate($Result, $Session, $Context) {
 function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
     $practiceRun = $Kind -ceq 'practice'
-    $rows = if (-not $practiceRun) { @(Read-BuildLog $Session) }
+    $rows = @(Read-BuildLog $Session)
     $compareRun = $Kind -ceq 'compare'
     $readOnlyRun = $compareRun -or $practiceRun
     $completed = $null -ne $Session['completedAtSequence']
@@ -728,7 +750,13 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         if ($null -ne $Session['inputs']) {
             $request.inputs=@{path=$Session.inputs.path;sha256=$Session.inputs.sha256}
         }
-        if ($practiceRun) { $request.limits.maxAnalysisRuns=0 }
+        if ($practiceRun) {
+            $request.limits.maxAnalysisRuns=0
+            if ($Session['supportsPracticeAnalysisRunId'] -ceq $true) {
+                $analysisRunId=Get-BuildPracticeAnalysisRunId $rows
+                if ($null -ne $analysisRunId) { $request.practiceAnalysisRunId=$analysisRunId }
+            }
+        }
         if (-not $readOnlyRun) { $request.writeFamilies=@($Session.families) }
         $verbs=if ($Kind -ceq 'check') { @('check') } else { @('check','run') }
         foreach ($verb in $verbs) {
@@ -853,6 +881,9 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     $Session.sequence++
     $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);writeFamilies=@($families | Sort-Object -CaseSensitive -Unique);analysisRuns=$analysisRuns;unlocked=$unlocked}
     if ($runReceipt -is [System.Collections.IDictionary] -and $runReceipt.Contains('inputsSha256')) { $row.inputsSha256=$runReceipt.inputsSha256 }
+    if ($gate -ceq 'OK' -and $analysisRuns -gt 0 -and $runReceipt.observed.Contains('analysisAfterLastWrite')) {
+        $row.analysisAfterLastWrite=$runReceipt.observed.analysisAfterLastWrite
+    }
     if ($null -ne $refusalText) {
         $row.refusal=$refusal
         $row.refusalCount=$refusalCount
