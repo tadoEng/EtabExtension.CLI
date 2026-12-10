@@ -56,8 +56,10 @@ internal static class EditScopeGuard
         foreach (var (_, key) in Rows(oldFields, oldData, identity))
             existing[key] = existing.GetValueOrDefault(key) + 1;
 
-        var seenIdentities = Rows(oldFields, oldData, [.. required])
-            .Select(row => row.Key).ToHashSet(RowIdentityComparer.Instance);
+        var seenIdentities = new HashSet<string[]>(RowIdentityComparer.Instance);
+        var repeatedIdentities = new HashSet<string[]>(RowIdentityComparer.Instance);
+        foreach (var (_, key) in Rows(oldFields, oldData, [.. required]))
+            if (!seenIdentities.Add(key)) repeatedIdentities.Add(key);
         var addedOffsets = new List<int>();
         var unmatched = new List<string[]>();
         string[]? nullRow = null;
@@ -86,6 +88,29 @@ internal static class EditScopeGuard
 
         if (missing is not null)
             return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched, Math.Min(oldCount, count) + 1));
+
+        // A live table can repeat a selector tuple without exposing an importable ordinal.
+        // For those tuples, preserve the full importable rows so a duplicate cannot replace
+        // another component. Unique selector tuples still allow changes to editable values.
+        if (repeatedIdentities.Count > 0)
+        {
+            var columns = oldFields.Where(importable.Contains).ToArray();
+            var omitted = columns.FirstOrDefault(field => !fields.Contains(field, StringComparer.Ordinal));
+            if (omitted is not null) return (TableGuardReason.RowIdentityChanged, omitted);
+            var completeIdentity = required.Concat(columns.Where(field => !required.Contains(field, StringComparer.Ordinal))).ToArray();
+            var repeatedRows = new Dictionary<string[], int>(RowIdentityComparer.Instance);
+            foreach (var (_, key) in Rows(oldFields, oldData, completeIdentity))
+                if (repeatedIdentities.Contains(key[..required.Count]))
+                    repeatedRows[key] = repeatedRows.GetValueOrDefault(key) + 1;
+            foreach (var (offset, key) in Rows(fields, data, completeIdentity))
+            {
+                if (!repeatedIdentities.Contains(key[..required.Count])) continue;
+                var copies = repeatedRows.GetValueOrDefault(key);
+                if (copies == 0)
+                    return (TableGuardReason.RowIdentityChanged, DescribeField("TableData", identity, nameColumn, key, offset / fields.Length + 1));
+                repeatedRows[key] = copies - 1;
+            }
+        }
 
         foreach (var key in unmatched)
         {

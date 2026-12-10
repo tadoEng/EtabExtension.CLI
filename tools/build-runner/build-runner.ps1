@@ -39,6 +39,7 @@ function Get-BuildField($Object, [string]$Path) {
     return ,$value
 }
 function Test-BuildInteger($Value) { ($Value -is [long] -or $Value -is [int] -or $Value -is [bigint]) -and $Value -ge 0 }
+function Test-BuildInt32($Value) { ($Value -is [long] -or $Value -is [int]) -and $Value -ge [int]::MinValue -and $Value -le [int]::MaxValue }
 function Assert-BuildZero($Object, [string]$Path, [string]$Predicate) {
     $v = Get-BuildField $Object $Path
     Assert-Build ((Test-BuildInteger $v) -and $v -eq 0) $Predicate
@@ -167,6 +168,7 @@ function Assert-BuildShape($Value, $Spec) {
             'text' { $Value -is [string] }
             'bool' { $Value -is [bool] }
             'int' { Test-BuildInteger $Value }
+            'int32' { Test-BuildInt32 $Value }
             'nullableInt' { $null -eq $Value -or (Test-BuildInteger $Value) }
             'nullableText' { $null -eq $Value -or $Value -is [string] }
             'nullableBool' { $null -eq $Value -or $Value -is [bool] }
@@ -210,6 +212,7 @@ function Assert-BuildReceiptShape($Result, $Session, [bool]$IsRefusal = $false) 
         $spec.limits.maxAnalysisRuns='int'
     }
     if ($IsRefusal) {
+        if ($Result.Contains('comFailure')) { $spec.comFailure=@{type='text';hResult='int32';message='text'} }
         if ($Result.observed.Contains('guardRefusal')) { $spec.observed.guardRefusal=@{member='text';reason='text';field='nullableText';row='nullableText';line='int';sequence='int'} }
         if ($null -ne $Result.observed['tableGuard']) {
             $spec.observed.tableGuard=@{key='text';reason='text';field='nullableText';line='int';sequence='int'}
@@ -437,12 +440,22 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
     return 'COMPLETE'
 }
 function Format-BuildFailureDetails($Result) {
-    $exception=$null; $lastLog=$null
+    $exception=$null; $scriptException=$null; $lastLog=$null
     if ($Result -is [System.Collections.IDictionary]) {
         if ($Result['thrown'] -is [System.Collections.IDictionary]) {
             $type=[string]$Result.thrown['type']; $message=[string]$Result.thrown['message']
             if ($message.Length -gt 500) { $message=$message.Substring(0,500) }
             $exception=@{type=$type;message=$message}
+        }
+        if ($Result['comFailure'] -is [System.Collections.IDictionary]) {
+            $type=[string]$Result.comFailure['type']; $message=[string]$Result.comFailure['message']
+            if ($message.Length -gt 500) { $message=$message.Substring(0,500) }
+            if ($null -ne $exception -and ($exception.type -cne $type -or $exception.message -cne $message)) {
+                $scriptException=$exception
+            }
+            $exception=@{type=$type;message=$message}
+            $hresult=$Result.comFailure['hResult']
+            if (Test-BuildInt32 $hresult) { $exception.hResult='0x{0:X8}' -f [int]$hresult }
         }
         if ($Result['lastLogLine'] -is [string]) { $lastLog=$Result['lastLogLine'] }
         elseif ($Result['stdout'] -is [string] -and $Result.stdout.Length -gt 0) {
@@ -453,7 +466,10 @@ function Format-BuildFailureDetails($Result) {
     if ($null -eq $exception -and $null -eq $lastLog) { return '' }
     $exceptionJson=ConvertTo-Json -InputObject $exception -Compress -EscapeHandling EscapeNonAscii
     $lastLogJson=ConvertTo-Json -InputObject $lastLog -Compress -EscapeHandling EscapeNonAscii
-    return " exception=$exceptionJson lastLog=$lastLogJson"
+    $scriptDetail=if ($null -ne $scriptException) {
+        ' scriptException='+(ConvertTo-Json -InputObject $scriptException -Compress -EscapeHandling EscapeNonAscii)
+    } else { '' }
+    return " exception=$exceptionJson$scriptDetail lastLog=$lastLogJson"
 }
 function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'

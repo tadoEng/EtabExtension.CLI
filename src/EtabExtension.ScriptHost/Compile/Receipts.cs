@@ -91,6 +91,7 @@ public sealed class Receipts : IObserveSink
     private readonly Dictionary<int, ApiFamily> editFamilies = [];
     private readonly Dictionary<int, string?> readKeyByTicket = [];
     private int refused;
+    private ComFailureInfo? comFailure;
     private GuardRefusal? guardRefusal;
     private EtabsCallRefusedException? initialGuardException;
     private bool sawInitialGuardThrow;
@@ -223,12 +224,14 @@ public sealed class Receipts : IObserveSink
         {
             return model is not null && ComSession.HasAnalyzedModel(model, run);
         }
-        catch
+        catch (Exception exception)
         {
+            var detail = ComFailureInfo.FromComException(exception);
             lock (gate)
             {
                 if (!run.Terminal)
                 {
+                    comFailure ??= detail;
                     ScopeGuardFailed = true;
                     latched = true;
                 }
@@ -267,6 +270,7 @@ public sealed class Receipts : IObserveSink
         }
         (TableGuardReason Reason, string? Field)? trip = null;
         Exception? failure = null;
+        ComFailureInfo? dispatchFailure = null;
         var key = (arguments[0] as string)?.Trim();
         var policy = key is null ? null : tables.Find(key);
         if (key is not null) arguments[0] = key = policy?.TableKey ?? key;
@@ -280,6 +284,7 @@ public sealed class Receipts : IObserveSink
             catch (Exception e)
             {
                 failure = e;
+                dispatchFailure = ComFailureInfo.FromComException(e);
                 trip = (TableGuardReason.TrustedReadFailed, null);
             }
         }
@@ -289,6 +294,7 @@ public sealed class Receipts : IObserveSink
             RefuseIfLatched();
             if (trip is { } t)
             {
+                comFailure ??= dispatchFailure;
                 if (s.Kind == CallSiteKind.TableEdit) stageFailed = true;
                 latched = true;
                 ScopeGuardFailed = true;
@@ -297,7 +303,7 @@ public sealed class Receipts : IObserveSink
                 TableGuard = new TableGuardTrip(key ?? string.Empty, t.Reason, t.Field, s.Line, sequence);
                 var detail = t.Field is null ? t.Reason.ToString() : $"{t.Reason}: {t.Field}";
                 throw RecordGuardRefusal(new GuardRefusal(s.Member, "tableGuard", null, null, s.Line, sequence),
-                    "edit scope guard: " + (failure?.Message ?? detail));
+                    "edit scope guard: " + (dispatchFailure?.Message ?? failure?.Message ?? detail));
             }
             var ticket = Admit(site);
             editByTicket[ticket] = new EditState(key!, ((string[])arguments[2]!).Length);
@@ -362,7 +368,7 @@ public sealed class Receipts : IObserveSink
             }
             var e = Entry(ticket);
             e.Outcome = ReceiptOutcome.Threw;
-            e.ExceptionType = exception?.GetType().FullName;
+            e.ExceptionType = exception.GetType().FullName;
             if (editByTicket.Remove(ticket, out var edit))
             {
                 edits.Add(edit); // it reached ETABS: listed; a throwing setter never staged, so it can never be applied
@@ -370,6 +376,14 @@ public sealed class Receipts : IObserveSink
             }
             if (e.Site.Kind is CallSiteKind.TableApply or CallSiteKind.TableCancel)
                 ClearStages(failed: true);
+        }
+        var detail = ComFailureInfo.FromComException(exception);
+        if (detail is not null)
+        {
+            lock (gate)
+            {
+                if (!run.Terminal) comFailure ??= detail;
+            }
         }
     }
 
@@ -426,6 +440,7 @@ public sealed class Receipts : IObserveSink
             return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard, families, ScopeGuardFailed)
             {
                 GuardRefusal = exceptionAfterGuard ? null : guardRefusal,
+                ComFailure = comFailure,
             };
         }
     }
@@ -571,4 +586,5 @@ public sealed class Receipts : IObserveSink
 public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnlyList<ReturnCodeLine> ReturnCodes, IReadOnlyList<TableEdit> TableEdits, TableGuardTrip? TableGuard, IReadOnlyList<FamilyWriteCounts> FamiliesWritten, bool ScopeGuardFailed = false)
 {
     internal GuardRefusal? GuardRefusal { get; init; }
+    internal ComFailureInfo? ComFailure { get; init; }
 }

@@ -1,6 +1,8 @@
 // Copyright (c) Thanh Tu. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using EtabExtension.ScriptHost.Compile;
 
@@ -50,6 +52,8 @@ public sealed record ScriptResult
     public string? LastLogLine { get; init; }
     public required bool StdoutTruncated { get; init; }
     public required ThrownInfo? Thrown { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ComFailureInfo? ComFailure { get; init; }
     public required Observed Observed { get; init; }
     public required Claimed Claimed { get; init; }
     public required bool TimedOut { get; init; }
@@ -63,6 +67,32 @@ public sealed record ResultDiagnostic(int Line, int Column, string Severity, str
 public sealed record DeniedItem(string Symbol, DenyFamily Family, int Line, int Column);
 
 public sealed record ThrownInfo(string Type, string Message, int? Line);
+
+/// <summary>Exception from a reviewed COM dispatch, captured before the run is frozen.</summary>
+public sealed record ComFailureInfo(string Type, int HResult, string Message)
+{
+    internal static ComFailureInfo Capture(Exception exception)
+    {
+        var type = exception.GetType().FullName ?? exception.GetType().Name;
+        string message;
+        try
+        {
+            message = exception.Message ?? string.Empty;
+        }
+        catch (Exception getter) when (getter is not OutOfMemoryException)
+        {
+            message = $"(the exception's Message getter threw {getter.GetType().FullName})";
+        }
+        return new(type, exception.HResult, message.Length > 500 ? message[..500] : message);
+    }
+
+    internal static ComFailureInfo? FromComException(Exception exception) => exception switch
+    {
+        COMException direct => Capture(direct),
+        TargetInvocationException { InnerException: COMException inner } => Capture(inner),
+        _ => null,
+    };
+}
 
 public sealed record Observed
 {

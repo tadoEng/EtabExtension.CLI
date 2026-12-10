@@ -37,7 +37,8 @@ denies them. The pinned API has **1,158 admitted member names** (895 reads and
 263 writes) and **312 denied member names** across 143 interfaces. The member
 inventory records family, access and return behavior. It is generated alongside
 the deny manifest. The table inventory records known row identities and
-importable columns for 505 editable tables.
+6,213 editable value fields across 443 table keys. The inventory closes 569 keys,
+including 62 additional tables covered by the design, tendon and spring rules.
 
 - Scripts cannot open, save, initialize, import or export models, use CSV files
   or Excel, start, attach to, hide, or exit ETABS, or invoke plugins. Use
@@ -75,7 +76,11 @@ importable columns for 505 editable tables.
 - Stage table edits with `SetTableForEditingArray`. The host rereads the
   table, checks the complete multiset of row identities and refuses missing
   rows or extra copies of an identity. Supply all existing rows and add
-  distinct rows or edit importable values. Use a named typed delete to remove
+  distinct rows or edit importable values. Group assignments are keyed by group,
+  object type and unique name. Load cases, combinations and functions include
+  their component selectors, such as load type and name, mode or series coordinate.
+  When a live table repeats a key without a distinct selector, carry forward the
+  complete importable rows for that key. Use a named typed delete to remove
   an object. GUID and display-only columns are projected out of the staged
   payload. CSV-string staging is denied. Apply must return zero with zero
   fatal errors and error messages. Read each applied table back before the
@@ -254,7 +259,8 @@ of applied or read-back values; the existing table-edit facts retain those meani
   - An entered call that threw or never completed is `incompleteCall`, also when the script caught the
     exception.
   - A table-guard trip is ALWAYS `hostFailure`, whatever else happened (CM1-M1, CM1-C1 ruling 1).
-  - Only a failed reviewed COM dispatch is `comFailure`. Any other host exception (a probe, the loader) is
+  - A failed reviewed COM dispatch retains its original exception type, HRESULT and the first 500
+    message characters in the optional `comFailure` detail. Any other host exception (a probe, the loader) is
     `hostFailure`.
   - A script's own exception stays in `thrown`.
   - Otherwise, when several uncertain causes hold, the first in `Classifier.ReasonPrecedence` is reported. This

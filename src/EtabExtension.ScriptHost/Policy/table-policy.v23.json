@@ -2,8 +2,8 @@
   "schema": "scripthost.table-policy.v2",
   "etabsApi": "ETABS 23.3.2 CRSI template, GetAvailableTables and GetAllFieldsInTable",
   "inventorySha256": "9c5f36df0ab40d6b98cfa4816e78f54aee7007cdd551a89906e8ef0863f594d4",
-  "keyCount": 505,
-  "fieldCount": 7067,
+  "keyCount": 443,
+  "fieldCount": 6213,
   "deniedKeys": [
     "Design and Response Recovery Options",
     "SAPFire Options",
@@ -15,8 +15,7 @@
     "Preferences - Tolerance",
     "Strip Object Connectivity",
     "Section Cut Definitions",
-    "Generalized Displacement Definitions",
-    "Tendon Section Properties"
+    "Generalized Displacement Definitions"
   ],
   "deniedPrefixes": [
     "Program",
@@ -24,11 +23,13 @@
     "Design Optimization - "
   ],
   "deniedPatterns": [
-    " Design (?:Preferences|Overwrites|Load Combination Data)",
-    "^Concrete Shell Preferences",
-    "^(?:Spring Property Definitions - (?:Area|Line|Point) Springs|(?:Area|Frame|Joint) Assignments - (?:Area Springs|Line Springs|Springs))$",
-    "^(?:Link|Tendon) (?:Assignments|Load Assignments|Object Connectivity|Property Definitions)(?:$| - )",
-    "^Constraint Definitions(?:$| - )"
+    "\\bDesign\\s+(?:Preferences|Overwrites|Load Combination Data)\\b",
+    "^Concrete\\s+(?:Beam|Column|Shell)\\s+(?:Preferences|Overwrites)\\b",
+    "^(?:Link|Tendon)\\b",
+    "^Spring Property Definitions\\b",
+    "^(?:Area|Frame|Joint|Point) Assignments\\s*-\\s*(?:(?:Area|Line|Point)\\s+)?Springs?\\b",
+    "^(?:(?:Joint|Point)\\s+)?Constraint Definitions\\b",
+    "^(?:Joint|Point) Assignments\\s*-\\s*(?:Joint\\s+)?Constraints?\\b"
   ],
   "tables": [
     {
@@ -334,478 +335,6 @@
       "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Type", "DistType", "RelDistS", "RelDistE", "AbsDistS", "AbsDistE"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - ACI 318-08",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - ACI 318-11",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - ACI 318-14",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - ACI 318-19",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - ACI 318-25",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - AS 3600-09",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - AS 3600-2018",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - BS 8110-97",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - CSA A233-14",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "Rd", "Ro", "AggSize", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - CSA A233-19",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "Rd", "Ro", "AggSize", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - CSA A233-24",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "Rd", "Ro", "AggSize", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - Chinese 2010",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "SDC", "SDCDetail", "EDDevice", "SMFDual", "MMF", "SMF", "AFMF", "LLRF", "TransObj", "GravFact", "TorsMod", "TorsZeta", "TorsCover", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - EN 1992-1-1-2023",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "IgnorePu", "CTorsion", "Tan(Theta)", "MaxAggSize", "Phief", "CrackKw", "k1ConcCompStressLimitRatio", "k3SteelTensStressLimitRatio", "ExposureClass", "CrackWidthLimit", "AgeAtCracking", "CementType", "ShortOrLongTerm", "RebarTop", "RebarBot", "RibbedBar"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - Eurocode 2-2004",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "Tan(Theta)", "KrMajor", "KrMinor", "KPhiMajor", "KPhiMinor", "cMajor", "cMinor", "KsMajor", "KsMinor", "KcMajor", "KcMinor", "Phief", "IgnorePu", "ConcCompStressLimitRatio", "SteelTensStressLimitRatio", "ExposureClass", "CrackWidthLimit", "AgeAtCracking", "CementType", "ShortOrLongTerm", "RebarTop", "RebarBot", "RibbedBar"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - Hong Kong CP 2013",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - IS 456-2000",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "TRLeft", "BRLeft", "TRRight", "BRRight", "TorsCover", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - Italian NTC 2008",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "Tan(Theta)", "KrMajor", "KrMinor", "KPhiMajor", "KPhiMinor", "cMajor", "cMinor", "KsMajor", "KsMinor", "KcMajor", "KcMinor", "Phief", "IgnorePu", "ConcCompStressLimitRatio", "SteelTensStressLimitRatio", "ExposureClass", "CrackWidthLimit", "AgeAtCracking", "CementType", "ShortOrLongTerm", "RebarTop", "RebarBot", "RibbedBar"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - KBC 2009",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - KBC 2016",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - KDS 14 20 00 : 2022",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - Mexican RCDF 2004",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - Mexican RCDF 2017",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - NZS 3101-2006",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "AggSize", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - SP 63-13330-2012",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "LMajor", "LMinor", "Torsion", "TanTheta", "CBarFracT", "CBarFracB", "Gammab3B", "IgnorePu", "CrackAnal", "CWLimitFull", "CWLimitLong", "LBarTop", "LBarBot", "LRebarRibbed"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - Singapore CP 65-99",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - TCVN 5574-2012",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "TanTheta", "CBarFracT", "CBarFracB", "Gammab3B", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - TCVN 5574-2018",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "TanTheta", "CBarFracT", "CBarFracB", "Gammab3B", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - TS 500-2000",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Beam Overwrites - TS 500-2000(R2018)",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "Torsion", "IgnorePu"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - ACI 318-08",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - ACI 318-11",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - ACI 318-14",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - ACI 318-19",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - ACI 318-25",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - AS 3600-09",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - AS 3600-2018",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - BS 8110-97",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - CSA A233-14",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc", "Rd", "Ro", "AggSize"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - CSA A233-19",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc", "Rd", "Ro", "AggSize"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - CSA A233-24",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc", "Rd", "Ro", "AggSize"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - Chinese 2010",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "SDC", "SDCDetail", "SMFDual", "MMFTop", "MMFBot", "SMF", "AFMF", "LLRF", "TrColType", "ColLoc", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - EN 1992-1-1-2023",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "BetaMajor", "BetaMinor", "KrMajor", "KrMinor", "KPhiMajor", "KPhiMinor", "c1rMajor", "c1rMinor", "MinEcc", "CTorsion", "Tan(Theta)", "MaxAggSize", "Phief", "CrackKw", "k1ConcCompStressLimitRatio", "k3SteelTensStressLimitRatio", "ExposureClass", "CrackWidthLimit", "AgeAtCracking", "CementType", "ShortOrLongTerm", "RibbedBar"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - Eurocode 2-2004",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "Tan(Theta)", "MinEcc", "KrMajor", "KrMinor", "KPhiMajor", "KPhiMinor", "cMajor", "cMinor", "KsMajor", "KsMinor", "KcMajor", "KcMinor", "Phief", "ConcCompStressLimitRatio", "SteelTensStressLimitRatio", "ExposureClass", "CrackWidthLimit", "AgeAtCracking", "CementType", "ShortOrLongTerm", "RebarTop", "RebarBot", "RibbedBar"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - Hong Kong CP 2013",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - IS 456-2000",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "KMajorB", "KMinorB", "QFactorX", "QFactorY", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - Italian NTC 2008",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "Tan(Theta)", "MinEcc", "KrMajor", "KrMinor", "KPhiMajor", "KPhiMinor", "cMajor", "cMinor", "KsMajor", "KsMinor", "KcMajor", "KcMinor", "Phief", "ConcCompStressLimitRatio", "SteelTensStressLimitRatio", "ExposureClass", "CrackWidthLimit", "AgeAtCracking", "CementType", "ShortOrLongTerm", "RebarTop", "RebarBot", "RibbedBar"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - KBC 2009",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - KBC 2016",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - KDS 14 20 00 : 2022",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - Mexican RCDF 2004",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - Mexican RCDF 2017",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - NZS 3101-2006",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc", "AggSize"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - SP 63-13330-2012",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "LMajor", "LMinor", "KMajor", "KMinor", "EtaMajor", "EtaMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - Singapore CP 65-99",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - TCVN 5574-2012",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "EtaMajor", "EtaMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - TCVN 5574-2018",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "EtaMajor", "EtaMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - TS 500-2000",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Column Overwrites - TS 500-2000(R2018)",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["UniqueName"],
-      "readOnlyFields": ["Story", "Label", "Type"],
-      "fields": ["DesignSect", "FrameType", "LLRF", "LMajor", "LMinor", "KMajor", "KMinor", "CmMajor", "CmMinor", "DnsMajor", "DnsMinor", "DsMajor", "DsMinor", "MinEcc"]
-    },
-    {
-      "tableKey": "Concrete Shell Overwrites - Eurocode 2-2004",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": [],
-      "readOnlyFields": ["Story", "Label"],
-      "fields": ["AreaName", "DesignSect", "LongBarLayer", "CoverTop1", "CoverTop2", "CoverBot1", "CoverBot2", "CShrDes"]
     },
     {
       "tableKey": "Database Table Named Set Definitions",
@@ -2148,9 +1677,9 @@
       "tableKey": "Group Assignments",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["UniqueName"],
+      "identityFields": ["GroupName", "ObjectType", "UniqueName"],
       "readOnlyFields": [],
-      "fields": ["GroupName", "ObjectType"]
+      "fields": []
     },
     {
       "tableKey": "Group Definitions",
@@ -2452,9 +1981,9 @@
       "tableKey": "Load Case Definitions - Buckling",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["StiffType", "NonlinCase", "LoadType", "LoadName", "LoadSF", "TransAccSF", "RotAccSF", "NumModes", "EigenTol", "UserDesType", "Notes"]
+      "fields": ["StiffType", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "NumModes", "EigenTol", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Damping - Hysteretic",
@@ -2468,9 +1997,9 @@
       "tableKey": "Load Case Definitions - Damping - Modal",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "OverMode"],
+      "identityFields": ["Name", "IntTimeVal", "OverMode"],
       "readOnlyFields": [],
-      "fields": ["ConsMaxFreq", "MaxFreq", "DampType", "ConstDamp", "IntBy", "IntTimeVal", "IntDamping", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "OverDamp"]
+      "fields": ["ConsMaxFreq", "MaxFreq", "DampType", "ConstDamp", "IntBy", "IntDamping", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "OverDamp"]
     },
     {
       "tableKey": "Load Case Definitions - Hyperstatic",
@@ -2484,81 +2013,81 @@
       "tableKey": "Load Case Definitions - Linear Static",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "LoadSF", "TransAccSF", "RotAccSF", "UserDesType", "Notes"]
+      "fields": ["Group", "StiffType", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Nonlinear Staged Construction",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Stage"],
+      "identityFields": ["Name", "Stage", "Operation", "ObjectType", "ObjectName", "ItemType", "ItemName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["MassSource", "InitialCond", "NonlinCase", "StageName", "Duration", "Output", "Comments", "Operation", "ObjectType", "ObjectName", "AgeAtAdd", "ItemType", "ItemName", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "ResultsType", "MinInstant", "MinTimeDep", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "MatTimeDep", "CrackedOpt", "CrackAge", "optConvChkType", "DisplTol", "MaxIter", "UserDesType", "Notes"]
+      "fields": ["MassSource", "InitialCond", "NonlinCase", "StageName", "Duration", "Output", "Comments", "AgeAtAdd", "LoadSF", "TransAccSF", "RotAccSF", "GeoNonlin", "ResultsType", "MinInstant", "MinTimeDep", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "MatTimeDep", "CrackedOpt", "CrackAge", "optConvChkType", "DisplTol", "MaxIter", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Nonlinear Static",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName"],
       "readOnlyFields": ["DesignType", "GUID"],
-      "fields": ["MassSource", "InitialCond", "NonlinCase", "LoadType", "LoadName", "LoadSF", "TransAccSF", "RotAccSF", "ModalCase", "GeoNonlin", "LoadAppType", "ControlDisp", "DisplTrans", "DisplRot", "MonitorType", "DOF", "UniquePoint", "GenDispl", "TimeStep", "MassDamping", "Alpha", "ResultsType", "MinStates", "MaxStates", "PosOnly", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "CrackedOpt", "LongTermOpt", "AgeAtLoad", "CrackAge", "CreepCoeff", "ShrnkStrain", "optConvChkType", "DisplTol", "MaxIter", "UserDesType", "Notes"]
+      "fields": ["MassSource", "InitialCond", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "ModalCase", "GeoNonlin", "LoadAppType", "ControlDisp", "DisplTrans", "DisplRot", "MonitorType", "DOF", "UniquePoint", "GenDispl", "TimeStep", "MassDamping", "Alpha", "ResultsType", "MinStates", "MaxStates", "PosOnly", "SolScheme", "MaxTotal", "MaxNull", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "CrackedOpt", "LongTermOpt", "AgeAtLoad", "CrackAge", "CreepCoeff", "ShrnkStrain", "optConvChkType", "DisplTol", "MaxIter", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Power Spectral Density",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName", "Function", "Angle", "SpecFreq"],
       "readOnlyFields": ["MassSource", "GridSys", "DesignType", "GUID"],
-      "fields": ["StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "Angle", "FirstFreq", "LastFreq", "NumFreqInc", "ModalCase", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "SpecFreq", "UserDesType", "Notes"]
+      "fields": ["StiffType", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "FirstFreq", "LastFreq", "NumFreqInc", "ModalCase", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Response Spectrum",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadName", "Function", "Angle", "OverStory", "OverDiaph"],
       "readOnlyFields": ["MassSource", "CoordSys", "DesignType", "GUID"],
-      "fields": ["LoadName", "Function", "TransAccSF", "RotAccSF", "Angle", "ModalCase", "ModalCombo", "RigidResp", "f1", "f2", "RigidCombo", "td", "DirCombo", "AbsSF", "EccenRatio", "OverStory", "OverDiaph", "OverEccen", "UserDesType", "Notes"]
+      "fields": ["TransAccSF", "RotAccSF", "ModalCase", "ModalCombo", "RigidResp", "f1", "f2", "RigidCombo", "td", "DirCombo", "AbsSF", "EccenRatio", "OverEccen", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Steady State",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName", "Function", "Angle", "SpecFreq"],
       "readOnlyFields": ["MassSource", "GridSys", "DesignType", "GUID"],
-      "fields": ["StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "Angle", "FirstFreq", "LastFreq", "NumFreqInc", "ModalCase", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "SpecFreq", "UserDesType", "Notes"]
+      "fields": ["StiffType", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "FirstFreq", "LastFreq", "NumFreqInc", "ModalCase", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Time History - Linear Direct Integration",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName", "Function", "ArrivalTime", "Angle"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "ModalCase", "IntType", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "UserDesType", "Notes"]
+      "fields": ["StiffType", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "ModalCase", "IntType", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Time History - Linear Modal",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName", "Function", "ArrivalTime", "Angle"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["LoadType", "LoadName", "Function", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "ModalCase", "MotionType", "NumSteps", "StepSize", "UserDesType", "Notes"]
+      "fields": ["LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ModalCase", "MotionType", "NumSteps", "StepSize", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Time History - Nonlin Direct Integration",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName", "Function", "ArrivalTime", "Angle"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["InitialCond", "NonlinCase", "LoadType", "LoadName", "Function", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "GeoNonlin", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "ModalCase", "IntType", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "SolScheme", "MaxSize", "MinSize", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "UserDesType", "Notes"]
+      "fields": ["InitialCond", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "GeoNonlin", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "ModalCase", "IntType", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "SolScheme", "MaxSize", "MinSize", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Case Definitions - Time History - Nonlinear Modal",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName", "Function", "ArrivalTime", "Angle"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["InitialCond", "NonlinCase", "LoadType", "LoadName", "Function", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "ModalCase", "MotionType", "NumSteps", "StepSize", "StatPeriod", "MaxSubstep", "MinSubstep", "ForceTol", "EnergyTol", "MaxIter", "MinIter", "ConvFactor", "UserDesType", "Notes"]
+      "fields": ["InitialCond", "NonlinCase", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ModalCase", "MotionType", "NumSteps", "StepSize", "StatPeriod", "MaxSubstep", "MinSubstep", "ForceTol", "EnergyTol", "MaxIter", "MinIter", "ConvFactor", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Load Combination Definitions",
@@ -3324,17 +2853,17 @@
       "tableKey": "Modal Case Definitions - Eigen",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "TargetRatio", "StatCorr", "MaxModes", "MinModes", "FreqShift", "CutoffFreq", "ConvTol", "AutoShift", "UserDesType", "Notes"]
+      "fields": ["Group", "StiffType", "NonlinCase", "TargetRatio", "StatCorr", "MaxModes", "MinModes", "FreqShift", "CutoffFreq", "ConvTol", "AutoShift", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Modal Case Definitions - Ritz",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name"],
+      "identityFields": ["Name", "LoadType", "LoadName"],
       "readOnlyFields": ["MassSource", "DesignType", "GUID"],
-      "fields": ["Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "MaxCycles", "TargetRatio", "MaxModes", "MinModes", "UserDesType", "Notes"]
+      "fields": ["Group", "StiffType", "NonlinCase", "MaxCycles", "TargetRatio", "MaxModes", "MinModes", "UserDesType", "Notes"]
     },
     {
       "tableKey": "Null Area Object Connectivity",
@@ -3356,17 +2885,17 @@
       "tableKey": "Options - Colors - Display",
       "tableClass": "other",
       "family": "model",
-      "identityFields": [],
+      "identityFields": ["DeviceType"],
       "readOnlyFields": [],
-      "fields": ["DeviceType", "ColorColumns", "ColorBeams", "ColorBraces", "ColorLinks", "ColorSprings", "ColorTendons", "ColorSlabPanels", "ColorWalls", "ColorFloors", "ColorNullObjects", "ColorOpenings", "ColorColStripA", "ColorColStripB", "ColorMidStripA", "ColorMidStripB", "ColorStripEdge", "ColorOtherStripFill", "ColorSupportLines", "ColorDimLines", "ColorText", "ColorGridLines", "ColorBackground", "ColorUserMeshEdge", "ColorStlDesign", "ColorCompDesign", "ColorConcDesign", "ColorNoDesign", "TransColumns", "TransBeams", "TransBraces", "TransFloors", "TransWalls", "TransLinks", "Darkness"]
+      "fields": ["ColorColumns", "ColorBeams", "ColorBraces", "ColorLinks", "ColorSprings", "ColorTendons", "ColorSlabPanels", "ColorWalls", "ColorFloors", "ColorNullObjects", "ColorOpenings", "ColorColStripA", "ColorColStripB", "ColorMidStripA", "ColorMidStripB", "ColorStripEdge", "ColorOtherStripFill", "ColorSupportLines", "ColorDimLines", "ColorText", "ColorGridLines", "ColorBackground", "ColorUserMeshEdge", "ColorStlDesign", "ColorCompDesign", "ColorConcDesign", "ColorNoDesign", "TransColumns", "TransBeams", "TransBraces", "TransFloors", "TransWalls", "TransLinks", "Darkness"]
     },
     {
       "tableKey": "Options - Colors - Output",
       "tableClass": "other",
       "family": "model",
-      "identityFields": [],
+      "identityFields": ["DeviceType"],
       "readOnlyFields": [],
-      "fields": ["DeviceType", "Contour1", "Contour2", "Contour3", "Contour4", "Contour5", "Contour6", "Contour7", "Contour8", "Contour9", "Contour10", "Contour11", "Contour12", "Contour13", "Contour14", "Contour15", "TransContours", "Ratio1", "Ratio2", "Ratio3", "Ratio4", "Ratio5", "RatioNotD", "RatioVal1", "RatioVal2", "RatioVal3", "RatioVal4", "HState1", "HState2", "HState3", "HState4", "HState5", "HStatus1", "HStatus2", "HStatus3", "HStatus4", "DFillPos", "DFillNeg", "DFillRange", "TransDiag"]
+      "fields": ["Contour1", "Contour2", "Contour3", "Contour4", "Contour5", "Contour6", "Contour7", "Contour8", "Contour9", "Contour10", "Contour11", "Contour12", "Contour13", "Contour14", "Contour15", "TransContours", "Ratio1", "Ratio2", "Ratio3", "Ratio4", "Ratio5", "RatioNotD", "RatioVal1", "RatioVal2", "RatioVal3", "RatioVal4", "HState1", "HState2", "HState3", "HState4", "HState5", "HStatus1", "HStatus2", "HStatus3", "HStatus4", "DFillPos", "DFillNeg", "DFillRange", "TransDiag"]
     },
     {
       "tableKey": "P-Delta Option Definition",
@@ -3420,169 +2949,169 @@
       "tableKey": "Plot Function - Acceptance Criteria DC Ratio",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": [],
+      "identityFields": ["PlotFunc"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "Group", "PerObj", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Group", "PerObj", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Base Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": [],
+      "identityFields": ["PlotFunc"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "BaseForceType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["BaseForceType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Beam Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "BeamLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["BeamLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Brace Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "BraceLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["BraceLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Column Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "ColumnLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["ColumnLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Energy",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": [],
+      "identityFields": ["PlotFunc"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "EnergyType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["EnergyType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Input Load",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["LoadPattern"],
+      "identityFields": ["PlotFunc", "LoadPattern"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "InputLoadType", "AccDir", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["InputLoadType", "AccDir", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Joint Acceleration",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Joint Displacement",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Joint Reaction",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Joint Velocity",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "ResponseType", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Link Deformation",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": [],
+      "identityFields": ["PlotFunc"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "Link", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Link", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Link Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": [],
+      "identityFields": ["PlotFunc"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "Link", "Location", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Link", "Location", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Nonlinear Energy by Group",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": [],
+      "identityFields": ["PlotFunc"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "Group", "ElementType", "EnergyType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Group", "ElementType", "EnergyType", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Panel Zone Deformation",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Panel Zone Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PointBay", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Pier Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "PierLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["PierLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Section Cut Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": [],
+      "identityFields": ["PlotFunc"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "SCut", "ComponentA", "ComponentD", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["SCut", "ComponentA", "ComponentD", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Spandrel Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "SpandrelLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["SpandrelLabel", "Component", "LocType", "RelDist", "AbsDist", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Story Force",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "Location", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Location", "Component", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Plot Function - Wall Force/Stress/Strain",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Story"],
+      "identityFields": ["PlotFunc", "Story"],
       "readOnlyFields": [],
-      "fields": ["PlotFunc", "Wall", "PlotType", "ComponentForce", "ComponentStress", "ComponentStrain", "LayerName", "LayerThkLoc", "GridSys", "OutputLocRefPtType", "JtLabel", "Offset1", "Offset2", "Offset3", "OffsetX", "OffsetY", "OffsetZ", "MoveOutput", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
+      "fields": ["Wall", "PlotType", "ComponentForce", "ComponentStress", "ComponentStrain", "LayerName", "LayerThkLoc", "GridSys", "OutputLocRefPtType", "JtLabel", "Offset1", "Offset2", "Offset3", "OffsetX", "OffsetY", "OffsetZ", "MoveOutput", "LineType", "LineWidth", "LineColor", "ScaleFactor"]
     },
     {
       "tableKey": "Point Object Connectivity",
@@ -3969,22 +3498,6 @@
       "fields": ["MultiStory", "Color"]
     },
     {
-      "tableKey": "Spring Property Definitions - Isolated Column Footings",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["Name"],
-      "readOnlyFields": ["GUID"],
-      "fields": ["Length", "Width", "Thickness", "EmbedSource", "UserEmbed", "Color", "Notes"]
-    },
-    {
-      "tableKey": "Spring Property Definitions - Soil Profiles",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["Name"],
-      "readOnlyFields": ["GUID"],
-      "fields": ["LayerName", "TopElev", "UnitWeight", "ShearMod", "Poisson", "Cohesion", "FrictAngle", "ShrWaveVel", "Color", "RedFactor", "HysDamp", "Notes"]
-    },
-    {
       "tableKey": "Steel Frame Lateral Bracing - Point",
       "tableClass": "other",
       "family": "model",
@@ -3999,14 +3512,6 @@
       "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Type", "DistType", "RelDistS", "RelDistE", "AbsDistS", "AbsDistE"]
-    },
-    {
-      "tableKey": "Tendon  - Total Elongation",
-      "tableClass": "other",
-      "family": "model",
-      "identityFields": ["Name"],
-      "readOnlyFields": ["Story"],
-      "fields": ["TranLoadPat", "JackLoc", "ForceI", "ForceJ", "ElongationI", "ElongationJ"]
     },
     {
       "tableKey": "Walking Vibration Definitions",
@@ -4036,9 +3541,9 @@
       "tableKey": "Wall Pier Force Acceptance Criteria",
       "tableClass": "other",
       "family": "model",
-      "identityFields": ["Story"],
+      "identityFields": ["PierName", "Story"],
       "readOnlyFields": [],
-      "fields": ["PierName", "Type", "Units", "ShearV2", "IOV2Force", "LSV2Force", "CPV2Force", "IOV2Stress", "LSV2Stress", "CPV2Stress", "IOV2Ratio", "LSV2Ratio", "CPV2Ratio", "ShearV3", "IOV3Force", "LSV3Force", "CPV3Force", "IOV3Stress", "LSV3Stress", "CPV3Stress", "IOV3Ratio", "LSV3Ratio", "CPV3Ratio", "DepOnAxial", "TensShrFact", "CompShrFact", "TensAxForce", "CompAxForce", "TensAxStr", "CompAxStr", "TensAxRatio", "CompAxRatio"]
+      "fields": ["Type", "Units", "ShearV2", "IOV2Force", "LSV2Force", "CPV2Force", "IOV2Stress", "LSV2Stress", "CPV2Stress", "IOV2Ratio", "LSV2Ratio", "CPV2Ratio", "ShearV3", "IOV3Force", "LSV3Force", "CPV3Force", "IOV3Stress", "LSV3Stress", "CPV3Stress", "IOV3Ratio", "LSV3Ratio", "CPV3Ratio", "DepOnAxial", "TensShrFact", "CompShrFact", "TensAxForce", "CompAxForce", "TensAxStr", "CompAxStr", "TensAxRatio", "CompAxRatio"]
     },
     {
       "tableKey": "Wall Property Definitions - Auto Select List",
@@ -4154,8 +3659,66 @@
     "Concrete Beam Design - Flexural Stress Check - Transfer",
     "Concrete Beam Design Summary - ACI 318-19",
     "Concrete Beam Flexure Envelope - ACI 318-19",
+    "Concrete Beam Overwrites - ACI 318-08",
+    "Concrete Beam Overwrites - ACI 318-11",
+    "Concrete Beam Overwrites - ACI 318-14",
+    "Concrete Beam Overwrites - ACI 318-19",
+    "Concrete Beam Overwrites - ACI 318-25",
+    "Concrete Beam Overwrites - AS 3600-09",
+    "Concrete Beam Overwrites - AS 3600-2018",
+    "Concrete Beam Overwrites - BS 8110-97",
+    "Concrete Beam Overwrites - CSA A233-14",
+    "Concrete Beam Overwrites - CSA A233-19",
+    "Concrete Beam Overwrites - CSA A233-24",
+    "Concrete Beam Overwrites - Chinese 2010",
+    "Concrete Beam Overwrites - EN 1992-1-1-2023",
+    "Concrete Beam Overwrites - Eurocode 2-2004",
+    "Concrete Beam Overwrites - Hong Kong CP 2013",
+    "Concrete Beam Overwrites - IS 456-2000",
+    "Concrete Beam Overwrites - Italian NTC 2008",
+    "Concrete Beam Overwrites - KBC 2009",
+    "Concrete Beam Overwrites - KBC 2016",
+    "Concrete Beam Overwrites - KDS 14 20 00 : 2022",
+    "Concrete Beam Overwrites - Mexican RCDF 2004",
+    "Concrete Beam Overwrites - Mexican RCDF 2017",
+    "Concrete Beam Overwrites - NZS 3101-2006",
+    "Concrete Beam Overwrites - SP 63-13330-2012",
+    "Concrete Beam Overwrites - Singapore CP 65-99",
+    "Concrete Beam Overwrites - TCVN 5574-2012",
+    "Concrete Beam Overwrites - TCVN 5574-2018",
+    "Concrete Beam Overwrites - TS 500-2000",
+    "Concrete Beam Overwrites - TS 500-2000(R2018)",
     "Concrete Beam Shear Envelope - ACI 318-19",
     "Concrete Column Design Summary - ACI 318-19",
+    "Concrete Column Overwrites - ACI 318-08",
+    "Concrete Column Overwrites - ACI 318-11",
+    "Concrete Column Overwrites - ACI 318-14",
+    "Concrete Column Overwrites - ACI 318-19",
+    "Concrete Column Overwrites - ACI 318-25",
+    "Concrete Column Overwrites - AS 3600-09",
+    "Concrete Column Overwrites - AS 3600-2018",
+    "Concrete Column Overwrites - BS 8110-97",
+    "Concrete Column Overwrites - CSA A233-14",
+    "Concrete Column Overwrites - CSA A233-19",
+    "Concrete Column Overwrites - CSA A233-24",
+    "Concrete Column Overwrites - Chinese 2010",
+    "Concrete Column Overwrites - EN 1992-1-1-2023",
+    "Concrete Column Overwrites - Eurocode 2-2004",
+    "Concrete Column Overwrites - Hong Kong CP 2013",
+    "Concrete Column Overwrites - IS 456-2000",
+    "Concrete Column Overwrites - Italian NTC 2008",
+    "Concrete Column Overwrites - KBC 2009",
+    "Concrete Column Overwrites - KBC 2016",
+    "Concrete Column Overwrites - KDS 14 20 00 : 2022",
+    "Concrete Column Overwrites - Mexican RCDF 2004",
+    "Concrete Column Overwrites - Mexican RCDF 2017",
+    "Concrete Column Overwrites - NZS 3101-2006",
+    "Concrete Column Overwrites - SP 63-13330-2012",
+    "Concrete Column Overwrites - Singapore CP 65-99",
+    "Concrete Column Overwrites - TCVN 5574-2012",
+    "Concrete Column Overwrites - TCVN 5574-2018",
+    "Concrete Column Overwrites - TS 500-2000",
+    "Concrete Column Overwrites - TS 500-2000(R2018)",
     "Concrete Column PMM Envelope - ACI 318-19",
     "Concrete Column Shear Envelope - ACI 318-19",
     "Concrete Frame Design Load Combination Data",
@@ -4190,6 +3753,7 @@
     "Concrete Frame Design Preferences - TS 500-2000(R2018)",
     "Concrete Joint Design Summary - ACI 318-19",
     "Concrete Joint Envelope - ACI 318-19",
+    "Concrete Shell Overwrites - Eurocode 2-2004",
     "Concrete Shell Preferences - Eurocode 2-2004",
     "Concrete Shell Summary - Eurocode 2-2004",
     "Concrete Slab Design - Flexural Stress Check - Long Term",
@@ -4493,8 +4057,10 @@
     "Spandrel Forces",
     "Spandrel Section Properties",
     "Spring Property Definitions - Area Springs",
+    "Spring Property Definitions - Isolated Column Footings",
     "Spring Property Definitions - Line Springs",
     "Spring Property Definitions - Point Springs",
+    "Spring Property Definitions - Soil Profiles",
     "Steel Beam Deflection Envelope - AISC 360-16",
     "Steel Beam Envelope - AISC 360-16",
     "Steel Brace Envelope - AISC 360-16",
@@ -4568,6 +4134,7 @@
     "Strip Forces - Enveloping Summary",
     "Strip Forces Summary",
     "Strip Object Connectivity",
+    "Tendon  - Total Elongation",
     "Tendon Assignments - Properties",
     "Tendon Discretized Points",
     "Tendon Load Assignments - Jacking Stress",

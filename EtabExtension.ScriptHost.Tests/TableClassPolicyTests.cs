@@ -39,9 +39,9 @@ public sealed class TableClassPolicyTests
         "1", "P1", "101", "0", "0", "0", "No"];
 
     [Theory]
-    [InlineData(TableClass.Definitions, 286, 3901)]
+    [InlineData(TableClass.Definitions, 286, 3829)]
     [InlineData(TableClass.Assignments, 84, 1153)]
-    [InlineData(TableClass.Other, 133, 2010)]
+    [InlineData(TableClass.Other, 71, 1228)]
     [InlineData(TableClass.GridLines, 1, 3)]
     [InlineData(TableClass.UniformLoadSetAssignments, 1, 0)]
     public void inventory_counts_are_pinned_by_class(TableClass tableClass, int keys, int fields)
@@ -52,7 +52,7 @@ public sealed class TableClassPolicyTests
     }
 
     [Fact]
-    public void closed_inventory_count_is_pinned() => Assert.Equal(507, TablePolicy.Committed.ClosedKeyCount);
+    public void closed_inventory_count_is_pinned() => Assert.Equal(569, TablePolicy.Committed.ClosedKeyCount);
 
     [Fact]
     public void existing_definition_accepts_a_new_value_field()
@@ -123,12 +123,97 @@ public sealed class TableClassPolicyTests
     [InlineData("Steel Frame Design Preferences - AISC 360-22")]
     [InlineData("Design Optimization - Time Period Targets")]
     [InlineData("Strip Object Connectivity")]
+    [InlineData("Concrete Beam Overwrites - ACI 318-25")]
+    [InlineData("Concrete Column Overwrites - Future Code")]
+    [InlineData("Concrete Shell Overwrites - Eurocode 2-2004")]
+    [InlineData("Composite Column Design Overwrites - AISC 360-22")]
+    [InlineData("Tendon  - Total Elongation")]
+    [InlineData("Tendon Load Assignments - Jacking Stress")]
+    [InlineData("Link Assignments - Link Properties")]
+    [InlineData("Spring Property Definitions - Soil Profiles")]
+    [InlineData("Spring Property Definitions - Isolated Column Footings")]
+    [InlineData("Joint Assignments - Constraints")]
+    [InlineData("Constraint Definitions - Future Type")]
     public void denied_table_writes_stop_before_the_trusted_read(string key)
     {
         var run = Run(key, "model", ["Field"], ["1"], ["2"], 1);
         AssertRefused(run, TableGuardReason.DeniedKey, null);
         Assert.DoesNotContain(TrustedRead, run.Trace.Calls);
     }
+
+    // Mutations: omit GroupName or ObjectType, or key membership by UniqueName alone.
+    [Fact]
+    public void adding_an_object_to_another_group_or_a_different_object_type_is_admitted()
+    {
+        string[] fields = ["GroupName", "ObjectType", "UniqueName"];
+        string[] before = ["GRAVITY", "Frame", "42"];
+        AssertApplied(Run("Group Assignments", "model", fields, before,
+            [.. before, "LATERAL", "Frame", "42", "GRAVITY", "Area", "42"], 3));
+    }
+
+    // Mutation: preserve only the object multiset when a membership is replaced by another copy.
+    [Theory]
+    [InlineData("GroupName", "LATERAL", "Frame")]
+    [InlineData("ObjectType", "GRAVITY", "Area")]
+    public void swapped_group_membership_is_refused(string field, string secondGroup, string secondType)
+    {
+        string[] fields = ["GroupName", "ObjectType", "UniqueName"];
+        string[] before = ["GRAVITY", "Frame", "42", secondGroup, secondType, "42"];
+        AssertRefused(Run("Group Assignments", "model", fields, before,
+            [secondGroup, secondType, "42", secondGroup, secondType, "42"], 2),
+            TableGuardReason.RowIdentityChanged, $"{field} (UniqueName=42)");
+    }
+
+    // Mutations: omit either load selector, or make the component's scale factor part of a unique key.
+    [Fact]
+    public void distinct_load_case_components_can_be_added_and_rescaled()
+    {
+        const string key = "Load Case Definitions - Linear Static";
+        string[] fields = ["Name", "LoadType", "LoadName", "LoadSF"];
+        string[] before = ["SERVICE", "Load", "DEAD", "1"];
+        AssertApplied(Run(key, "loadCase", fields, before,
+            ["SERVICE", "Load", "DEAD", "1.2", "SERVICE", "Load", "UX", "1", "SERVICE", "Accel", "UX", "1"], 3));
+    }
+
+    // Mutation: preserve only the case-name multiset when one component is replaced.
+    [Fact]
+    public void replacing_a_load_case_component_with_a_duplicate_is_refused()
+    {
+        const string key = "Load Case Definitions - Linear Static";
+        string[] fields = ["Name", "LoadType", "LoadName", "LoadSF"];
+        string[] before = ["SERVICE", "Load", "DEAD", "1", "SERVICE", "Load", "LIVE", "2"];
+        AssertRefused(Run(key, "loadCase", fields, before,
+            ["SERVICE", "Load", "DEAD", "1", "SERVICE", "Load", "DEAD", "2"], 2),
+            TableGuardReason.RowIdentityChanged, "LoadName (Name=SERVICE)");
+    }
+
+    // Mutation: accept a changed repeated component because the selector counts still match.
+    [Fact]
+    public void repeated_unkeyed_components_must_preserve_each_importable_row()
+    {
+        const string key = "Load Case Definitions - Linear Static";
+        string[] fields = ["Name", "LoadType", "LoadName", "LoadSF"];
+        string[] before = ["SERVICE", "Load", "DEAD", "1", "SERVICE", "Load", "DEAD", "2"];
+        AssertApplied(Run(key, "loadCase", fields, before, [.. before[4..], .. before[..4]], 2));
+        AssertRefused(Run(key, "loadCase", fields, before, [.. before[..4], .. before[..4]], 2),
+            TableGuardReason.RowIdentityChanged, "TableData (Name=SERVICE)");
+    }
+
+    // Mutations: omit the selector that distinguishes the colliding live rows.
+    [Theory]
+    [InlineData("Options - Colors - Display", "DeviceType")]
+    [InlineData("Options - Colors - Output", "DeviceType")]
+    [InlineData("Wall Pier Force Acceptance Criteria", "PierName Story")]
+    [InlineData("Load Case Definitions - Response Spectrum", "Name LoadName Function Angle OverStory OverDiaph")]
+    [InlineData("Load Case Definitions - Time History - Linear Modal", "Name LoadType LoadName Function ArrivalTime Angle")]
+    [InlineData("Load Case Definitions - Nonlinear Staged Construction", "Name Stage Operation ObjectType ObjectName ItemType ItemName")]
+    [InlineData("Load Case Definitions - Damping - Modal", "Name IntTimeVal OverMode")]
+    [InlineData("Load Combination Definitions", "Name LoadName Mode")]
+    [InlineData("Functions - Response Spectrum - User Defined", "Name Period")]
+    [InlineData("Functions - Time History - User Defined", "Name Time")]
+    [InlineData("Functions - Steady State - User Defined", "Name Frequency")]
+    public void component_selectors_are_pinned(string key, string fields) =>
+        Assert.Equal(fields.Split(' '), TablePolicy.Committed.Find(key)!.IdentityFields);
 
     [Fact]
     public void changing_model_mesh_size_is_admitted() => AssertApplied(Run(
@@ -279,7 +364,7 @@ public sealed class TableClassPolicyTests
             {
                 trace.TableFields = fields;
                 trace.TableData = baseline;
-                trace.TableRecords = 1;
+                trace.TableRecords = baseline.Length / fields.Length;
             });
 
     private static void AssertApplied(FakeRun run)

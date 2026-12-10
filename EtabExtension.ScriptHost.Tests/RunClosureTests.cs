@@ -273,7 +273,27 @@ public sealed class RunClosureTests
             h.World.AttachThrows = true;
             var run = h.Run(Read);
             Assert.True(run.Class == (RunClass.Uncertain, UncertainReason.ComFailure), run.Describe());
+            Assert.Equal("fake: no ETABS answers", run.Result!.ComFailure?.Message);
         }
+    }
+
+    // Mutations: drop host dispatch details, report the reflection wrapper, lose the
+    // original HRESULT, or retain more than the first 500 message characters.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void preflight_and_postflight_keep_the_original_com_failure(int failingCall)
+    {
+        using var h = new RunHarness();
+        const int hResult = unchecked((int)0x80010105);
+        var prefix = new string('X', 500);
+        h.World.SetThrowsAt = failingCall;
+        h.World.SetFailure = new System.Runtime.InteropServices.COMException(prefix + "TRUNCATE-ME", hResult);
+        var run = h.Run("""Log.Info("script log");""");
+        Assert.True(run.Class == (RunClass.Uncertain, UncertainReason.ComFailure), run.Describe());
+        Assert.Equal(new ComFailureInfo("System.Runtime.InteropServices.COMException", hResult, prefix), run.Result!.ComFailure);
+        Assert.Null(run.Result.Thrown);
+        Assert.Equal(failingCall == 2 ? "script log" : null, run.Result.LastLogLine);
     }
 
     /// <summary>

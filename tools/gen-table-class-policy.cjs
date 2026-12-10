@@ -57,26 +57,43 @@ const deniedKeys = [
     'Analysis Options - Design and Response Recovery Options', 'Analysis Options - SAPFire Options',
     'Analysis Options - Active Degrees of Freedom', 'Analysis Options - Analysis Model for Nonlinear Hinges',
     'Analysis Options - Cracking Analysis Options', 'Preferences - Tolerance', 'Strip Object Connectivity',
-    'Section Cut Definitions', 'Generalized Displacement Definitions', 'Tendon Section Properties',
+    'Section Cut Definitions', 'Generalized Displacement Definitions',
 ];
-const deniedPatterns = [
-    ' Design (?:Preferences|Overwrites|Load Combination Data)',
-    '^Concrete Shell Preferences',
-    '^(?:Spring Property Definitions - (?:Area|Line|Point) Springs|(?:Area|Frame|Joint) Assignments - (?:Area Springs|Line Springs|Springs))$',
-    '^(?:Link|Tendon) (?:Assignments|Load Assignments|Object Connectivity|Property Definitions)(?:$| - )',
-    '^Constraint Definitions(?:$| - )',
-];
+// Table families corresponding to protected API writes. Keep these rules in the generated
+// policy so an unrecognized standard or table is subject to the same guard at runtime.
+const deniedFamilies = {
+    design: [
+        '\\bDesign\\s+(?:Preferences|Overwrites|Load Combination Data)\\b',
+        '^Concrete\\s+(?:Beam|Column|Shell)\\s+(?:Preferences|Overwrites)\\b',
+    ],
+    linkTendonObject: ['^(?:Link|Tendon)\\b'],
+    otherProperty: [
+        '^Spring Property Definitions\\b',
+        '^(?:Area|Frame|Joint|Point) Assignments\\s*-\\s*(?:(?:Area|Line|Point)\\s+)?Springs?\\b',
+    ],
+    constraint: [
+        '^(?:(?:Joint|Point)\\s+)?Constraint Definitions\\b',
+        '^(?:Joint|Point) Assignments\\s*-\\s*(?:Joint\\s+)?Constraints?\\b',
+    ],
+};
+const deniedPatterns = Object.values(deniedFamilies).flat();
+const familyPatterns = Object.entries(deniedFamilies)
+    .map(([family, patterns]) => [family, patterns.map(pattern => new RegExp(pattern, 'i'))]);
 const matches = (table, prefix) => table === prefix || table.startsWith(prefix + ' - ');
-const denied = table => deniedKeys.includes(table) || deniedPrefixes.some(prefix => table.startsWith(prefix))
-    || deniedPatterns.some(pattern => new RegExp(pattern, 'i').test(table));
 const selector = /^(?:Name|UniqueName|ID|GUID|LoadPattern|LoadPat|LoadCase|Combo|Case|Story|Set|SetNumber|EdgeNumber|Stage|Mode|Shape|PointNumber|Row|Step|Item|OverMode)$/i;
 const seriesCoordinate = /^(?:Period|Time|Frequency|Age|AgeAtLoad|Days)$/;
+const caseComponent = /^(?:LoadType|LoadName|Function|SpecFreq|OverStory|OverDiaph|IntTimeVal|Operation|ObjectType|ObjectName|ItemType|ItemName|ArrivalTime|Angle)$/;
 
-function isIdentity(table, field, keys) {
+function isIdentity(table, family, field, keys) {
     if (table === grid) return !gridValues.has(field);
     if (table === uniformLoadSetAssignments) return field === 'UniqueName' || field === 'LoadSet';
+    if (table === 'Group Assignments') return ['GroupName', 'ObjectType', 'UniqueName'].includes(field);
+    if (matches(table, 'Options - Colors') && field === 'DeviceType') return true;
+    if (table === 'Wall Pier Force Acceptance Criteria' && field === 'PierName') return true;
     if (selector.test(field) && !(field === 'Story' && keys.includes('UniqueName'))) return true;
-    if (table === 'Load Combination Definitions' && ['LoadName', 'CaseType'].includes(field)) return true;
+    if (family === 'loadCase' && caseComponent.test(field)) return true;
+    if (family === 'combo' && /^(?:LoadName|LoadType|CaseType)$/.test(field)) return true;
+    if (matches(table, 'Plot Function') && field === 'PlotFunc') return true;
     if (/^(?:Area|Frame|Joint) Loads? Assignments/.test(table)
         && /^(?:LoadName|LoadSet|LoadType|Dir|Direction|DOF|RelDistA|RelDistB|AbsDistA|AbsDistB)$/.test(field)) return true;
     if (/^(?:Functions|Plot Function|Material Properties - Time Dependence - User|Load Case Definitions - Damping)/.test(table)
@@ -89,6 +106,7 @@ function isIdentity(table, field, keys) {
 const tables = [];
 const closedTables = [];
 const seen = new Set();
+const deniedFamilyCounts = Object.fromEntries(familyPatterns.map(([family]) => [family, { tables: 0, interactive: 0 }]));
 const counts = { definitions: [0, 0], assignments: [0, 0], gridLines: [0, 0], uniformLoadSetAssignments: [0, 0], other: [0, 0], closed: [0, 0] };
 for (const { table, importType, ret, fields } of inventory) {
     if (typeof table !== 'string' || !table || seen.has(table)) throw new Error(`Invalid or duplicate table key: ${table}`);
@@ -100,7 +118,14 @@ for (const { table, importType, ret, fields } of inventory) {
         : definition ? ['definitions', definition[1]]
         : assignment ? ['assignments', assignment[1]]
         : ['other', 'model'];
-    if (denied(table) || ![2, 3].includes(importType)) {
+    const key = table.trim();
+    const interactive = [2, 3].includes(importType);
+    const protectedFamily = familyPatterns.find(([, patterns]) => patterns.some(pattern => pattern.test(key)))?.[0];
+    if (protectedFamily) {
+        deniedFamilyCounts[protectedFamily].tables++;
+        if (interactive) deniedFamilyCounts[protectedFamily].interactive++;
+    }
+    if (protectedFamily || deniedKeys.includes(key) || deniedPrefixes.some(prefix => key.startsWith(prefix)) || !interactive) {
         closedTables.push(table);
         counts.closed[0]++;
         continue;
@@ -114,7 +139,7 @@ for (const { table, importType, ret, fields } of inventory) {
     const [tableClass, family] = rule;
     const importableKeys = fields.filter(f => f.importable && !/GUID$/i.test(f.key)
         && !(/^(?:Load|Modal) Case Definitions/.test(table) && f.key === 'DesignType')).map(f => f.key);
-    const identityFields = importableKeys.filter(field => isIdentity(table, field, importableKeys));
+    const identityFields = importableKeys.filter(field => isIdentity(table, family, field, importableKeys));
     const readOnlyFields = fields.filter(f => !importableKeys.includes(f.key)).map(f => f.key);
     const editable = importableKeys.filter(field => !identityFields.includes(field));
     const row = { tableKey: table, tableClass, family, identityFields, readOnlyFields, fields: editable };
@@ -147,3 +172,4 @@ const json = JSON.stringify(header, null, 2).slice(0, -2)
     + '\n  ],\n  "closedTables": [\n' + closedTables.sort().map(t => '    ' + JSON.stringify(t)).join(',\n') + '\n  ]\n}\n';
 writeFileSync(resolve(__dirname, '../src/EtabExtension.ScriptHost/Policy/table-policy.v23.json'), json);
 console.table(Object.fromEntries(Object.entries(counts).map(([name, [keys, fields]]) => [name, { tables: keys, fields }])));
+console.table(deniedFamilyCounts);

@@ -98,9 +98,11 @@ changes whose original units were restored.
 
 The first three qualifying runs share one session counter and preserve earlier
 comparisons. The fourth latches the session and returns `FAILED refusal-limit`.
-Failed and no-change verdicts report the exception type and first 500 message
-characters, plus the last script Log line. The fields show `null` when the
-run has no exception or has logged no lines.
+Failed and no-change verdicts report the exception type, the first 500 message
+characters and the last script Log line. For COM failures, the detail includes
+the HRESULT in hexadecimal. A separate script exception appears as
+`scriptException` when a COM failure also occurred. The main fields show
+`null` when the run has no exception or has logged no lines.
 
 Every answer prints two lines: the verdict, then
 IDS session=<id|-> run=<id|-> digest=<sha256|->. A dash means the identifier is not available;

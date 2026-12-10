@@ -64,7 +64,7 @@ public sealed class LiveTableShapeTests
         Assert.Equal(1012, Inventory.Count);
         Assert.Equal(20505, Inventory.Values.Sum(fields => fields.Length));
         Assert.Equal(15963, Inventory.Values.Sum(fields => fields.Count(field => field.Importable)));
-        Assert.Equal(505, Policy.KeyCount);
+        Assert.Equal(443, Policy.KeyCount);
         foreach (var (key, fields) in Inventory)
         {
             Assert.False(string.IsNullOrWhiteSpace(key));
@@ -73,9 +73,9 @@ public sealed class LiveTableShapeTests
     }
 
     [Theory]
-    [InlineData(TableClass.Definitions, 286, 3901, 389, 0, 0)]
+    [InlineData(TableClass.Definitions, 286, 3829, 461, 0, 0)]
     [InlineData(TableClass.Assignments, 84, 1153, 108, 0, 0)]
-    [InlineData(TableClass.Other, 133, 2010, 134, 0, 0)]
+    [InlineData(TableClass.Other, 71, 1228, 78, 0, 0)]
     [InlineData(TableClass.GridLines, 1, 3, 8, 1, 1)]
     [InlineData(TableClass.UniformLoadSetAssignments, 1, 0, 2, 1, 2)]
     public void coverage_is_pinned_by_table_class(TableClass tableClass,

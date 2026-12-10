@@ -54,6 +54,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
     private bool? modelIsLocked;
     private DialogInfo? dialog;
     private ThrownInfo? thrown;
+    private ComFailureInfo? comFailure;
     private long attachMs;
     private long runMs;
     private Frozen? frozen;
@@ -148,9 +149,11 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         {
             // the watcher closed the run: nothing more is dispatched or recorded
         }
-        catch (HostComDispatchException)
+        catch (HostComDispatchException e)
         {
             TryCommit(() => reasons.Add(UncertainReason.ComFailure));
+            var detail = ComFailureInfo.Capture(e.InnerException ?? e);
+            TryCommit(() => comFailure = detail);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -352,6 +355,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         ModelIsLocked: abandoned ? null : modelIsLocked,
         Dialog: dialog,
         Thrown: thrown,
+        ComFailure: comFailure,
         Receipts: receipts?.Snapshot(),
         Log: log.Snapshot(),
         LastLogLine: log.LastLine,
@@ -372,6 +376,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         bool? ModelIsLocked,
         DialogInfo? Dialog,
         ThrownInfo? Thrown,
+        ComFailureInfo? ComFailure,
         ReceiptSnapshot? Receipts,
         (string Text, bool Truncated) Log,
         string? LastLogLine,
@@ -454,6 +459,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             LastLogLine = f.LastLogLine,
             StdoutTruncated = f.Log.Truncated,
             Thrown = f.Thrown,
+            ComFailure = f.ComFailure ?? f.Receipts?.ComFailure,
             Observed = new Observed
             {
                 ModelFileBefore = f.ModelFileBefore,

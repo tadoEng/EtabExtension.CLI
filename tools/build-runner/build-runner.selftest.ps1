@@ -145,6 +145,12 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             if ($script:FakeMode -ceq 'script-throw-bad-restore') { $result.observed.unitsRestored.length='m' }
             if ($script:FakeMode -ceq 'script-throw-truncated') { $result.observed.trace.truncated=$true }
         }
+        if ($script:FakeMode -cin @('postflight-com-failure','script-throw-postflight-com-failure')) {
+            $result.class='uncertain'; $result.uncertainReason='comFailure'
+            $result.observed.modelFileAfter=$null
+            $result.lastLogLine='read auto wind'
+            $result.comFailure=@{type='System.Runtime.InteropServices.COMException';hResult=-2147417851;message=('R'*500)+'TRUNCATE-ME'}
+        }
         if ($script:FakeMode -ceq 'failed-write') { $result.observed.calls.nonZeroStatus=1 }
         if ($tableRefusal -or $memberRefusal) {
             Set-TestRefusalReceipt $result $req $memberRefusal
@@ -194,6 +200,11 @@ function Set-TestRefusalReceipt($Result, $Request, [bool]$IsMember) {
         $o.guardRefusal=@{member='cFrameObj.Delete';reason='namedTargetsRequired';field='ItemType';row=$null;line=3;sequence=5}
     }
     switch -CaseSensitive ($mode) {
+        'refusal-table-com-failure' {
+            $o.tableGuard.reason='trustedReadFailed'; $o.tableGuard.field=$null
+            $Result.thrown.message='edit scope guard: trusted read failed'
+            $Result.comFailure=@{type='System.Runtime.InteropServices.COMException';hResult=-2147417851;message='trusted read failed'}
+        }
         'refusal-table-applied' {
             $o.tableEdits=@(@{key='Grid Definitions - Grid Lines';fieldCount=2;applied=$true;readBackObserved=$true})
             $o.calls.entered=6; $o.calls.completed=6; $o.calls.write=2; $o.trace.receipts=6
@@ -815,6 +826,25 @@ try {
         Check ($answer.StartsWith('FAILED ') -and $answer.Contains('System.InvalidOperationException') -and
             $answer.Contains('lastLog="read auto wind"') -and $session.latched) "r10 proof rejected for $mode"
     }
+    # Mutations: require a script throw to report a COM exception, prefer a script
+    # throw over a postflight COM fault, drop HRESULT, or pass the unbounded message.
+    foreach ($mode in @('postflight-com-failure','script-throw-postflight-com-failure')) {
+        $session=New-TestSession
+        $script:FakeMode=$mode
+        $answer=Invoke-BuildCommand 'Write' 'postflight fault' $scriptFile
+        $session=Get-BuildSession
+        Check ($answer.StartsWith('FAILED outcome-class ') -and $answer.Contains('System.Runtime.InteropServices.COMException') -and
+            $answer.Contains('"hResult":"0x80010105"') -and $answer.Contains(('R'*500)) -and
+            -not $answer.Contains('TRUNCATE-ME') -and $answer.Contains('lastLog="read auto wind"') -and $session.latched) "postflight details for $mode ($answer)"
+        Check ($answer.Contains('scriptException=') -eq ($mode -clike 'script-throw-*')) "independent script exception for $mode"
+    }
+    # Mutation: validate a signed HRESULT as a nonnegative receipt count.
+    $session=New-TestSession
+    $script:FakeMode='refusal-table-com-failure'
+    $answer=Invoke-BuildCommand 'Write' 'trusted read fault' $scriptFile
+    $session=Get-BuildSession
+    Check ($answer.StartsWith('REFUSED-NO-CHANGE ') -and $answer.Contains('"hResult":"0x80010105"') -and
+        $answer.Contains('System.Runtime.InteropServices.COMException') -and -not $session.latched) "trusted read details ($answer)"
     'T23 family freshness and r10 throw proof passed'
     'T20-T22 guard refusals: clean r7, restored units and selected-object field stay fresh; later exceptions and inconsistent receipts latch; fourth clean refusal latches'
     'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'

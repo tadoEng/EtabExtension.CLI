@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Runtime.InteropServices;
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
 
@@ -230,6 +231,10 @@ public sealed class ComSession : IEtabsSession
         catch (TargetInvocationException tie) when (tie.InnerException is not null)
         {
             throw new HostComDispatchException($"{e.Qualified} failed", tie.InnerException);
+        }
+        catch (COMException exception)
+        {
+            throw new HostComDispatchException($"{e.Qualified} failed", exception);
         }
     }
 
