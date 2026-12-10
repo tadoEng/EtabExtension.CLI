@@ -31,7 +31,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($script:FakeMode -ceq 'stale-member-policy') {
             $pins.memberPolicy='314d23955096fba5a725b0f77abfb0aba44adf3806a6ce57957e56e38567c75e'
         }
-        return @{hostBuildId='fixture-build';contract='scripthost.v2';memberPolicySha256=$pins.memberPolicy;deniedManifestSha256=$pins.deniedMembers;tablePolicySha256=$pins.tablePolicy}
+        return @{hostBuildId='fixture-build';contract='scripthost.v2';supportsInputRecord=($script:FakeMode -cne 'legacy-host');memberPolicySha256=$pins.memberPolicy;deniedManifestSha256=$pins.deniedMembers;tablePolicySha256=$pins.tablePolicy}
     }
     $req=Read-BuildJson $RequestPath
     $script:SeenFamilies=@($req.writeFamilies)
@@ -104,7 +104,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($req.code -ceq 'compile error') { $passed=$false }
         Check (-not $req.Contains('target') -and -not $req.Contains('expectedModelPath')) 'compile must not attach'
         if ($script:FakeMode -ceq 'malformed-check') { $passed='True' }
-        Save-BuildJson $req.resultPath @{diagnostics=@();timing=@{compileMs=1;totalMs=1};schema='scripthost.check.v1';runId=$req.runId;hostBuildId='fixture-build';scriptDigest=(Get-BuildDigest $req.code);passed=$passed;denied=$denied;members=$members}
+        $result=@{diagnostics=@();timing=@{compileMs=1;totalMs=1};schema='scripthost.check.v1';runId=$req.runId;hostBuildId='fixture-build';scriptDigest=(Get-BuildDigest $req.code);passed=$passed;denied=$denied;members=$members}
     } else {
         $script:RunCalls++
         $result=Read-BuildJson (Join-Path $PSScriptRoot 'fixtures/results/good-readOnly.json')
@@ -155,8 +155,9 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         if ($tableRefusal -or $memberRefusal) {
             Set-TestRefusalReceipt $result $req $memberRefusal
         }
-        Save-BuildJson $req.resultPath $result
     }
+    if ($req.Contains('inputs')) { $result.inputsSha256=Get-BuildHash $req.inputs.path }
+    Save-BuildJson $req.resultPath $result
     if ($Verb -ceq 'check' -and $req.code -ceq 'compile error') { return 1 }
     return 0
 }
@@ -270,7 +271,8 @@ try {
     $script:PolicyRoot=Join-Path $script:TestRoot 'policy'
     [void][IO.Directory]::CreateDirectory($script:PolicyRoot)
     [void][IO.Directory]::CreateDirectory($script:HomePath)
-    foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel)) { [IO.File]::WriteAllText($file,'fixture') }
+    $fakeApi=Join-Path $script:TestRoot 'EtabExtension.ScriptHost.Api.dll'
+    foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel,$fakeApi)) { [IO.File]::WriteAllText($file,'fixture') }
     foreach ($file in @('member-policy.v23.json','denied-members.v23.json','table-policy.v23.json')) {
         Copy-Item -LiteralPath (Join-Path $committedPolicyRoot $file) -Destination $script:PolicyRoot
     }
@@ -847,6 +849,88 @@ try {
         $answer.Contains('System.Runtime.InteropServices.COMException') -and -not $session.latched) "trusted read details ($answer)"
     'T23 family freshness and r10 throw proof passed'
     'T20-T22 guard refusals: clean r7, restored units and selected-object field stay fresh; later exceptions and inconsistent receipts latch; fourth clean refusal latches'
+    # Mutations: replace an existing pin, accept invalid geometry, trust source SHA instead of hashing,
+    # run without the pin, skip persisted receipt binding at completion, or allow late registration.
+    $script:FakeMode='good'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    $inputPath=Join-Path $script:TestRoot 'geometry.json'
+    $sources=@(foreach ($name in @('workbook.xlsx','plan.3dm','template.EDB')) {
+        $path=Join-Path $script:TestRoot $name
+        [IO.File]::WriteAllText($path,$name)
+        @{path=$name;sha256=(Get-BuildHash $path)}
+    })
+    $input=@{sources=$sources;units=@{length='ft';force='kip'};stories=@();grids=@();
+        columns=@(@{id='C1';story='L1';x=12.5;y=4;section='R1';angle=0});walls=@();
+        slabs=@(@{story='L1';polygon=@(@(1,2),@(3,4),@(5,6))});materials=@();sections=@();loads=@{};extra=@{}}
+    $invalid=@(
+        @('{}','inputs-schema:$.sources'),
+        @('{"sources":[],"units":{"length":"ft"}}','inputs-schema:units.force'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"wrong":[]}','inputs-schema:unknown-top-level-key'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"extra":{"number":1e500}}','inputs-schema:$.extra.number:finite'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"grids":{}}','inputs-schema:$.grids'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"columns":[{"id":"C1"}]}','inputs-schema:columns[].story'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"slabs":[{"story":"L1","polygon":[[0]]}]}','inputs-schema:slabs[].polygon[]'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"units":{"length":"m","force":"kN"}}','inputs-schema:$:duplicate')
+    )
+    foreach ($case in $invalid) {
+        [IO.File]::WriteAllText($inputPath,$case[0])
+        Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } $case[1]
+    }
+    $badSources=Copy-Value $input
+    $badSources.sources[0].sha256='0'*64
+    Save-BuildJson $inputPath $badSources
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'inputs-source-digest'
+    Save-BuildJson $inputPath $input
+    $originalBytes=[IO.File]::ReadAllBytes($inputPath)
+    $registered=@(Invoke-BuildArguments @('-Inputs',$inputPath))
+    Check ($registered.Count -eq 3 -and $registered[0] -ceq 'INPUTS') "registration verdict ($registered)"
+    $state=Get-BuildSession
+    $digest=Get-BuildHash $inputPath
+    Check ($state.inputs.sha256 -ceq $digest -and $state.inputs.size -eq $originalBytes.Length -and
+        (Get-BuildHash $state.inputs.path) -ceq $digest) 'record digest, byte count and exact copy'
+    Check ($state.inputs.sources.Count -eq 3) 'all three source digests recorded'
+    foreach ($source in $state.inputs.sources) {
+        Check ([IO.Path]::IsPathFullyQualified($source.path) -and $source.sha256 -ceq (Get-BuildHash $source.path)) 'verified source path and digest'
+    }
+    Check (((Invoke-BuildArguments @('-Inputs',$inputPath))[0]) -ceq 'INPUTS') 'same bytes are idempotent'
+    [IO.File]::AppendAllText($inputPath,' ')
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'inputs-already-registered'
+    [IO.File]::WriteAllBytes($inputPath,$originalBytes)
+    Check ((Invoke-BuildCommand 'Write' 'input-backed write' $scriptFile) -ceq 'OK') 'write uses registered input'
+    foreach ($item in $required) {
+        [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=0")
+        Check ((Invoke-BuildCommand 'Compare' $item.name $scriptFile) -ceq 'OK') "input-backed comparison $($item.name)"
+    }
+    $completion=@(Invoke-BuildArguments @('-Complete'))
+    Check ($completion.Count -eq 3 -and $completion[0] -ceq 'COMPLETE' -and $completion[2].StartsWith('INPUTS ')) "input completion verdict ($completion)"
+    $handover=$completion[2].Substring(7) | ConvertFrom-Json -AsHashtable
+    Check ($handover.sha256 -ceq $digest -and $handover.path -ceq $state.inputs.path) 'input handover projection'
+    $state=Get-BuildSession
+    $rows=@(Read-BuildLog $state)
+    Check ($rows.Count -eq 22 -and @($rows | Where-Object { $_.inputsSha256 -ceq $digest }).Count -eq 22) 'all write and comparison rows bind the input digest'
+    $runFolder=Join-Path $script:HomePath "$($state.id)/$($rows[0].runId)"
+    foreach ($filename in @('check.result.json','run.result.json')) {
+        $receiptPath=Join-Path $runFolder $filename
+        $receipt=Read-BuildJson $receiptPath
+        Check ($receipt.inputsSha256 -ceq $digest) "$filename carries the digest"
+        $receipt.inputsSha256='0'*64
+        Save-BuildJson $receiptPath $receipt
+        Expect-Failure { Invoke-BuildCommand 'Complete' } 'receipt-inputs-digest'
+        $receipt.inputsSha256=$digest
+        Save-BuildJson $receiptPath $receipt
+    }
+    [IO.File]::AppendAllText($state.inputs.path,' ')
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'pin-inputs'
+    [IO.File]::WriteAllBytes($state.inputs.path,$originalBytes)
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'restored pin and receipts complete'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    Check ((Invoke-BuildCommand 'Write' 'legacy write' $scriptFile) -ceq 'OK') 'legacy write still works'
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'inputs-before-first-write'
+    $script:FakeMode='legacy-host'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'host-inputs-unsupported'
+    Check ((Invoke-BuildCommand 'Write' 'legacy host write' $scriptFile) -ceq 'OK') 'legacy host can run without inputs'
+    'Input record: 8 schema refusals, 3 source hashes verified, 22 bound runs and completion refuses either receipt digest mismatch'
     'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"

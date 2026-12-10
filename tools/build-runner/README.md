@@ -11,6 +11,7 @@ fixed state directory LocalApplicationData/EtabExtension/build-sessions, outside
 
 ~~~powershell
 pwsh tools/build-runner/build-runner.ps1 -Start -ModelPath 'C:\models\model.edb' -ScriptHostPath 'C:\host\ScriptHost.exe'
+pwsh tools/build-runner/build-runner.ps1 -Inputs 'C:\geometry\inputs.json'
 pwsh tools/build-runner/build-runner.ps1 -Check -Script 'C:\scripts\build.cs'
 pwsh tools/build-runner/build-runner.ps1 -Write -Script 'C:\scripts\build.cs' -Label 'materials'
 pwsh tools/build-runner/build-runner.ps1 -Compare C-MATERIAL -Script 'C:\scripts\compare.cs'
@@ -24,7 +25,7 @@ COM connection. The model path and host location are engineer setup inputs, avai
 The state directory is fixed; environment overrides are ignored.
 
 Start also fixes a 600-second run budget, default script units (kip, ft, F), write families, host
-build ID, and SHA-256 pins for the executable, managed payload, the member, deny and table policy files and comparison
+build ID, and SHA-256 pins for the executable, managed payload, ScriptHost API assembly, the member, deny and table policy files and comparison
 list. The policies beside this source tree must match the embedded policies reported by the
 published host's version command. A policy change requires a matching published host and a new session.
 The member policy with viewport refresh has SHA-256
@@ -53,9 +54,31 @@ For a timeout experiment the engineer can add -TestClockSec (1–599) to Start. 
 marks the session as a test; completion is refused even if every comparison passes. The ordinary
 write/compare parameter sets expose no process, model, families, clock, receipt path or run ID options.
 
+## Register geometry inputs
+
+Before the first write, use `-Inputs <json-path>` or `run_script` with
+`{"verb":"inputs","inputsPath":"C:/geometry/inputs.json"}`. Register once per session.
+An identical byte-for-byte retry returns the existing record. The runner stores the original
+UTF-8 bytes as `inputs.json` with the session receipts and records their SHA-256 and byte count.
+It hashes each source file and requires its SHA-256 to match the one declared by the extractor.
+Use local source paths, either absolute or relative to the original JSON file.
+
+The root requires a `sources` array of `{path,sha256}` objects and a `units` object with
+`length` and `force` strings. Optional arrays are `stories`, `grids`, `columns`, `walls`,
+`slabs`, `materials`, and `sections`. A column has `id`, `story`, `x`, `y`, `section`,
+and `angle`. A slab has `story` and `polygon` with two-number points. Optional
+`loads` and `extra` are objects. Unknown top-level fields and non-finite numbers are refused.
+
+Use the read-only `Input` global in write and comparison scripts. For example,
+`Input!.Columns[0].X` reads a coordinate and `Input!.Raw` exposes the JSON tree.
+Use `Input.Units` when interpreting recorded values. Scripts still have no file access.
+Each check and run receipt carries `inputsSha256`. Completion checks the pinned copy,
+the receipt digests, and the comparisons for that record. Comparisons made before
+registration must be renewed. Sessions without a registered record can still run existing scripts.
+
 ## Execution and receipt checks
 
-An exclusive file handle covers Start, Check, Write, Compare and Complete.
+An exclusive file handle covers Start, Inputs, Check, Write, Compare and Complete.
 Check compiles with the session pins and write families in its own run folder, writing
 check.request.json and check.result.json. It returns CHECKED or FAILED followed by a predicate,
 without attaching, adding a log row, or arming a latch. Before completion, a Write or Compare
@@ -104,10 +127,12 @@ the HRESULT in hexadecimal. A separate script exception appears as
 `scriptException` when a COM failure also occurred. The main fields show
 `null` when the run has no exception or has logged no lines.
 
-Every answer prints two lines: the verdict, then
+Every answer begins with the verdict, then
 IDS session=<id|-> run=<id|-> digest=<sha256|->. A dash means the identifier is not available;
 early refusals have no run folder. Missing or empty -Script prints FAILED arguments and
 IDS session=- run=- digest=-, then exits 1. Receipts are bound to the printed run ID and code digest.
+Successful registration and COMPLETE with a registered record add an `INPUTS` line containing
+JSON with `path`, `sha256`, and `size`. The MCP relay returns these fields as `result.inputs`.
 The runner records the run ID, sequence, kind, name, outcome, counts, write members and write families. Successful CSI
 write members are identified through run return-code entries intersected with the check report.
 Data-returning write members are conservatively retained from the check report, since the result

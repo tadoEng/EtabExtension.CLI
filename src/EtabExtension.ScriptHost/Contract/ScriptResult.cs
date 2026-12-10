@@ -41,6 +41,8 @@ public sealed record ScriptResult
     public required string RunId { get; init; }
     public required string HostBuildId { get; init; }
     public required string ScriptDigest { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InputsSha256 { get; init; }
     [JsonPropertyName("class")]
     public required RunClass Class { get; init; }
     public required UncertainReason? UncertainReason { get; init; }

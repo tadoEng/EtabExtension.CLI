@@ -40,6 +40,7 @@ public static class ScriptCompiler
         "System.Runtime.dll",
         "System.Collections.dll",
         "System.Linq.dll",
+        "System.Text.Json.dll",
         "netstandard.dll",
     ];
 

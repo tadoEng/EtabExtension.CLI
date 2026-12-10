@@ -2,6 +2,8 @@
 // Licensed under the MIT License.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using EtabExtension.ScriptHost.Api;
 using EtabExtension.ScriptHost.Compile;
 
 namespace EtabExtension.ScriptHost.Contract;
@@ -24,7 +26,15 @@ public sealed record ScriptRequest
     public required string Code { get; init; }
     public IReadOnlyList<ExpectItem>? Expect { get; init; }
     public RequestLimits? Limits { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RequestInputs? Inputs { get; init; }
     public required string ResultPath { get; init; }
+}
+
+public sealed record RequestInputs
+{
+    public required string Path { get; init; }
+    public required string Sha256 { get; init; }
 }
 
 public sealed record RequestTarget
@@ -66,7 +76,10 @@ public enum RequestVerb
 }
 
 /// <summary>A request that passed step 1 of §6, with its typed values.</summary>
-public sealed record ValidatedRequest(ScriptRequest Raw, RequestLimits Limits, IReadOnlySet<ApiFamily> WriteFamilies);
+public sealed record ValidatedRequest(ScriptRequest Raw, RequestLimits Limits, IReadOnlySet<ApiFamily> WriteFamilies)
+{
+    public ScriptInput? Input { get; init; }
+}
 
 /// <summary>Parsing and step 1 of §6 (size, units declared, families known). Every failure is a bad request (exit 2).</summary>
 public static class RequestValidator
@@ -144,7 +157,28 @@ public static class RequestValidator
             else families.Add(family);
         }
 
-        return problems.Count == 0 ? (new ValidatedRequest(r, limits, families), problems) : (null, problems);
+        if (problems.Count != 0) return (null, problems);
+        return (new ValidatedRequest(r, limits, families) { Input = ReadInputs(r.Inputs) }, problems);
+    }
+
+    private static ScriptInput? ReadInputs(RequestInputs? inputs)
+    {
+        if (inputs is null) return null;
+        if (!IsAbsolute(inputs.Path)) throw new BadRequestException("inputs.path must be an absolute path");
+        var bytes = File.ReadAllBytes(inputs.Path);
+        if (Json.Sha256Hex(bytes) != inputs.Sha256) throw new BadRequestException("inputs SHA-256 mismatch");
+        // Parse the same bytes that were hashed. A UTF-8 BOM, when present, is part of the pin.
+        var json = bytes.AsMemory();
+        if (json.Span.StartsWith("\uFEFF"u8)) json = json[3..];
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return new ScriptInput(document.RootElement);
+        }
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or FormatException or IndexOutOfRangeException)
+        {
+            throw new BadRequestException("invalid inputs record: " + e.Message);
+        }
     }
 
     /// <summary>Parses a family by its contract (camelCase) name only.</summary>

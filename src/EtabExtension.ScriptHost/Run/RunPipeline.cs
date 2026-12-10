@@ -263,7 +263,8 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
                 AppDomain.CurrentDomain.FirstChanceException += ObserveException;
                 try
                 {
-                    var state = script.RunAsync(new HostGlobals(session.SapModel, log, checks), catchException: _ => true).GetAwaiter().GetResult();
+                    var state = script.RunAsync(new HostGlobals(session.SapModel, log, checks, request.Input), catchException: _ => true)
+                        .GetAwaiter().GetResult();
                     if (state.Exception is { } e)
                     {
                         CaptureThrown(e); // inside the watched phase, observation still installed (Sol r1 P1-3 on #50)
@@ -415,6 +416,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         RunId = raw.RunId,
         HostBuildId = Cli.HostBuildId,
         ScriptDigest = outcome.ScriptDigest,
+        InputsSha256 = request.Raw.Inputs?.Sha256,
         Class = Classifier.Classify(new RunFacts { RejectedBeforeAttach = true }).Class,
         UncertainReason = null,
         Attached = false,
@@ -450,6 +452,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             RunId = raw.RunId,
             HostBuildId = Cli.HostBuildId,
             ScriptDigest = outcome.ScriptDigest,
+            InputsSha256 = request.Raw.Inputs?.Sha256,
             Class = cls,
             UncertainReason = reason,
             Attached = attached,

@@ -16,10 +16,10 @@ public sealed class PolicyCountsTests
     public void the_policy_counts_are_pinned()
     {
         var pinned = new PolicyCounts(
-            AllowedBclTypes: 50,
+            AllowedBclTypes: 53,
             AllowedBclNamespaces: 1,
             DeniedBclMembers: 1,
-            AllowedHostTypes: 4,
+            AllowedHostTypes: 7,
             DeniedSyntax: 12,
             DeniedEtabsTypes: 6,
             DeniedEtabsMembers: 27,

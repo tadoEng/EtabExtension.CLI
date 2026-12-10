@@ -32,6 +32,8 @@ public static class SymbolPolicy
         "System.StringComparer", "System.Index", "System.Range",
         // System.Text (1)
         "System.Text.StringBuilder",
+        // System.Text.Json (3): immutable JSON values, properties and their enumerators
+        "System.Text.Json.JsonElement", "System.Text.Json.JsonProperty", "System.Text.Json.JsonValueKind",
         // System.Globalization (2)
         "System.Globalization.CultureInfo", "System.Globalization.NumberStyles",
         // System.Collections (2)
@@ -41,7 +43,7 @@ public static class SymbolPolicy
         // System.Linq (4)
         "System.Linq.Enumerable", "System.Linq.IGrouping", "System.Linq.IOrderedEnumerable", "System.Linq.ILookup",
     ];
-    public const int AllowedBclTypesCount = 50;
+    public const int AllowedBclTypesCount = 53;
 
     public static readonly string[] AllowedBclNamespaces = ["System.Collections.Generic"];
     public const int AllowedBclNamespacesCount = 1;
@@ -60,8 +62,11 @@ public static class SymbolPolicy
         "EtabExtension.ScriptHost.Api.ScriptLog",
         "EtabExtension.ScriptHost.Api.ScriptChecks",
         "EtabExtension.ScriptHost.Api.ScriptCheckFailed",
+        "EtabExtension.ScriptHost.Api.ScriptInput",
+        "EtabExtension.ScriptHost.Api.InputColumn",
+        "EtabExtension.ScriptHost.Api.InputSlab",
     ];
-    public const int AllowedHostTypesCount = 4;
+    public const int AllowedHostTypesCount = 7;
 
     /// <summary>Denied syntax and the family each is reported under.</summary>
     public static readonly (DeniedSyntaxKind Kind, DenyFamily Family)[] DeniedSyntax =

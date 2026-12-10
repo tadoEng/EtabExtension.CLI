@@ -21,6 +21,12 @@ Any other command line is a usage error (exit 64).
 `passed` means only that steps 1-5 succeeded and step 6 may proceed. It establishes no execution or
 mutation outcome, and `members` is policy-walk information, never execution evidence.
 
+The host advertises `supportsInputRecord` in `version`. A check or run request can provide
+`inputs: {path, sha256}` to bind the session's `inputs.json`. The host hashes and parses
+the same bytes before attachment. On runs it exposes them as the read-only `Input`
+global, including typed geometry accessors and `Input.Raw` for the full JSON tree.
+The check and run receipts include `inputsSha256` when a record was supplied.
+
 Phase lines go to stdout, one JSON object per line: `started`, `compiled`, `done`, and `rejected`, which
 is the LAST line of a bad request.
 
