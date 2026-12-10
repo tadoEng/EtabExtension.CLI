@@ -70,6 +70,7 @@ public class FakeModel : DispatchProxy
             "cStory.GetNameList" => Fill(a, 0, 1, 1, StoryNames, 3), // a NON-ZERO status
             "cPropFrame.GetNameList" => Fill(a, 0, 0, 1, Array.Empty<string>(), 5), // a NON-ZERO status
             "cGridSys.GetNameList" => Fill(a, 0, trace.GridSystemNames.Length, 1, trace.GridSystemNames.ToArray(), trace.GridSystemReadStatus),
+            "cAreaObj.GetNameList" => Fill(a, 0, trace.AreaNames.Length, 1, trace.AreaNames.ToArray(), trace.AreaNameReadStatus),
             "cLoadCases.GetTypeOAPI" => ReadCaseType(a),
             "cCaseStaticLinear.GetLoads" => ReadLoads(a, false),
             "cCaseResponseSpectrum.GetLoads" => ReadLoads(a, true),
@@ -100,6 +101,13 @@ public class FakeModel : DispatchProxy
     private int ReadTable(object?[] a, int offset = 0)
     {
         a[2 + offset] = 0;
+        if ((string?)a[0] == "Shell Uniform Load Sets" && trace.LoadSetDefinitions is { } definitions)
+        {
+            a[3 + offset] = definitions.Fields.ToArray();
+            a[4 + offset] = definitions.Records;
+            a[5 + offset] = definitions.Data.ToArray();
+            return definitions.Status;
+        }
         a[3 + offset] = trace.TableFields.ToArray();
         a[4 + offset] = trace.TableRecords;
         a[5 + offset] = trace.TableData.ToArray();
@@ -160,6 +168,9 @@ public sealed class Trace(ScriptLog log)
     public int TableReadStatus { get; set; }
     public string[] GridSystemNames { get; set; } = [];
     public int GridSystemReadStatus { get; set; }
+    public string[] AreaNames { get; set; } = [];
+    public int AreaNameReadStatus { get; set; }
+    public (string[] Fields, int Records, string[] Data, int Status)? LoadSetDefinitions { get; set; }
     public int CaseTypeStatus { get; set; }
     public int LoadsReadStatus { get; set; }
     public bool ThrowOnLoadsRead { get; set; }

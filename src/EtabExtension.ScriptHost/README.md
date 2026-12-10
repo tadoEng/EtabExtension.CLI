@@ -36,7 +36,7 @@ Exit codes:
 | --- | --- | --- |
 | `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
 | `member-policy.v23.json` | 171 reviewed rows (59 writes, 112 reads) | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 278 editable table keys and 2,620 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
+| `table-policy.v23.json` | 278 editable table keys and 2,619 editable fields | generated from the ETABS 23.3.2 CRSI template inventory |
 
 The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
 (`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
@@ -105,10 +105,11 @@ empty write intent; editing an unlisted table is still refused as `unknownKey`.
 | Class | Inventory tables | Editable fields |
 | --- | ---: | ---: |
 | Definitions | 228 | 2,495 |
-| Assignments | 49 | 122 |
+| Assignments | 48 | 121 |
 | Grid Lines | 1 | 3 |
+| Uniform Load Set Assignments | 1 | 0 |
 | Closed | 734 | 0 |
-| Total | 1,012 | 2,620 |
+| Total | 1,012 | 2,619 |
 
 Definitions cover the specified property, load, function, mass source, analysis, and label/group
 families. Assignments cover existing frame, area, and joint object or load assignments. Geometry and
@@ -140,7 +141,6 @@ The following exact table and field exceptions permit changing the target of an 
 | Area Assignments - Pier Labels | `PierName` |
 | Area Assignments - Section Properties | `SectProp` |
 | Area Assignments - Spandrel Labels | `SpandName` |
-| Area Load Assignments - Uniform Load Sets | `LoadSet` |
 | Frame Assignments - Material Overwrites | `Material` |
 | Frame Assignments - Pier Labels | `PierLabel` |
 | Frame Assignments - Section Properties | `AutoSelect`, `SectProp` |
@@ -185,9 +185,16 @@ The guard preserves the row count and the identity fields `Name`, `IsAuto`, all 
 flags, `TopStory`, `BotStory`, `OverStory`, and `OverDiaph`. The computed `SDS` and `SD1` are read-only.
 Use the table for `Seismic (Drift)` patterns to preserve their load pattern type.
 
-`Shell Uniform Load Sets` permits only load-value edits in `areaObject`. Its expected `LoadValue`
-field is pinned by a test pending the 9 Dec probe. Set names and load patterns remain row identity;
-adding or deleting rows is refused. The probe must confirm the field key before live use.
+`Area Load Assignments - Uniform Load Sets` uses `addOnly` and requires `areaObject` alongside
+`tables` in `writeFamilies`. Preserve every existing row, including its `LoadSet`. Each new row
+requires a `UniqueName` from a fresh host `cAreaObj.GetNameList` call and a `LoadSet` from the
+`Name` column of a fresh host `Shell Uniform Load Sets` editing read. An area can receive one set.
+Include `Story` and `Label` unchanged for existing rows, leave them blank for new rows, or omit
+both display columns. The host strips these columns before staging. After applying, read back
+`Area Load Assignments - Uniform Load Sets` through the normal table API.
+
+`Shell Uniform Load Sets` permits `LoadValue` edits on existing template rows in `areaObject`.
+Set names and load patterns remain row identity.
 
 Response-spectrum `GetLoads` / `SetLoads` use the existing `loadCase` family. Their exact Cardex pages
 only document `Int32`, so return class is `data`; no zero-is-success meaning is inferred. The static-linear
@@ -273,8 +280,8 @@ Refusals, all before attach:
   The proposal must supply every importable identity field. Definitions and
   assignments preserve the row count and identity multiset. Row and column reordering is allowed.
   Read-only fields may be omitted. If supplied, their cells must match the trusted rows and the host
-  removes those columns from the setter payload. The Grid Lines policy validates extra rows against
-  the rules above. This check finishes **before SetTableForEditingArray stages anything**,
+  removes those columns from the setter payload. The Grid Lines and Uniform Load Set Assignments
+  policies validate extra rows against the rules above. This check finishes **before SetTableForEditingArray stages anything**,
   hence before a later ApplyEditedTables. The baseline read may enter ETABS' interactive editing flow
   without staging an edit. Host validation reads are excluded from script receipts and read-back evidence.
   A table trip records `observed.tableGuard` and latches later ETABS calls except table cancel for cleanup.
@@ -283,6 +290,8 @@ Refusals, all before attach:
   the row key, such as `(Name=...)` or `(UniqueName=...)`, or a row number. New grid-line refusals report
   `unknownGridSystem`, `duplicateGridLineId`, `newRowInvalid` with the offending field,
   or `newRowLimitExceeded`. Equal General endpoints report `newRowInvalid` with `X2`.
+  New uniform load set assignment refusals report `unknownAreaObject` or `duplicateAreaAssignment`
+  with `UniqueName`, `unknownLoadSet` with `LoadSet`, or `newRowInvalid` with the populated display field.
   Load-scope trips latch identically. Both are host failures even if caught
   by the script; refused setters contribute no write receipt or `familiesWritten` count.
 - **ASCE 7-16 wind pressure.** The editable wind fields include `UserCpw` and `UserCpl`.
@@ -356,8 +365,9 @@ of applied or read-back values; the existing table-edit facts retain those meani
   - Building the result calls nothing on the exception.
 - **COM surface.** `Etabs/ComSession.cs` is the only file that touches COM. The lifecycle pipeline retains
   the 9 entries in `SymbolPolicy.HostComMembers` (the original seven plus database navigation and startup cancel). Edit validation has a separate, closed, read-only list of
-  7 members: `cSapModel.LoadCases`, `cLoadCases.GetTypeOAPI`, both case `GetLoads` calls,
-  `cDatabaseTables.GetTableForEditingArray`, `cSapModel.GridSys`, and `cGridSys.GetNameList`.
+  9 members: `cSapModel.LoadCases`, `cLoadCases.GetTypeOAPI`, both case `GetLoads` calls,
+  `cDatabaseTables.GetTableForEditingArray`, `cSapModel.GridSys`, `cGridSys.GetNameList`,
+  `cSapModel.AreaObj`, and `cAreaObj.GetNameList`.
   Each read checks the terminal gate outside its lock, so a
   blocked read cannot block timeout closure. A late read cannot admit a setter or update the frozen result.
   Names outside these lists are refused; validation cannot dispatch a write.

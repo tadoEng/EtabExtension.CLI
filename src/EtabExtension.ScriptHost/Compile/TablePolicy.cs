@@ -15,6 +15,9 @@ public sealed class TablePolicy
     public const string SchemaId = "scripthost.table-policy.v2";
     public const string ResourceName = "table-policy.v23.json";
     internal const string GridSystemNameList = "cGridSys.GetNameList";
+    internal const string AreaObjectNameList = "cAreaObj.GetNameList";
+    internal const string UniformLoadSetAssignments = "Area Load Assignments - Uniform Load Sets";
+    internal const string ShellUniformLoadSets = "Shell Uniform Load Sets";
 
     private readonly FrozenDictionary<string, TablePolicyRow> rows;
 
@@ -62,8 +65,13 @@ public sealed class TablePolicy
             if ((t.TableClass == TableClass.GridLines) != (t.TableKey == "Grid Definitions - Grid Lines")
                 || (t.TableClass == TableClass.GridLines && t.Family != ApiFamily.Grid))
                 throw new InvalidDataException($"table policy: {t.TableKey} has an invalid grid policy");
-            if (t.GridSystemSource != (t.RowPolicy == TableRowPolicy.AddOnly ? GridSystemNameList : null))
+            if (t.GridSystemSource != (t.TableClass == TableClass.GridLines ? GridSystemNameList : null))
                 throw new InvalidDataException($"table policy: {t.TableKey} has an invalid grid system source");
+            if ((t.TableClass == TableClass.UniformLoadSetAssignments) != (t.TableKey == UniformLoadSetAssignments)
+                || (t.TableClass == TableClass.UniformLoadSetAssignments && (t.Family != ApiFamily.AreaObject
+                    || !t.IdentityFields.SequenceEqual(["Story", "Label", "UniqueName", "LoadSet"], StringComparer.Ordinal)
+                    || !t.ReadOnlyFields.SequenceEqual(["Story", "Label"], StringComparer.Ordinal) || t.Fields.Count != 0)))
+                throw new InvalidDataException($"table policy: {t.TableKey} has an invalid uniform load set assignment policy");
             if (!map.TryAdd(t.TableKey, t)) throw new InvalidDataException($"table policy: duplicate key {t.TableKey}");
         }
         var closed = new HashSet<string>(StringComparer.Ordinal);
@@ -85,13 +93,15 @@ public enum TableClass
     Definitions,
     Assignments,
     GridLines,
+    UniformLoadSetAssignments,
 }
 
 public sealed record TablePolicyRow(string TableKey, TableClass TableClass, ApiFamily Family,
     IReadOnlyList<string> IdentityFields, IReadOnlyList<string> ReadOnlyFields, IReadOnlyList<string> Fields,
     string? GridSystemSource = null)
 {
-    public TableRowPolicy RowPolicy => TableClass == TableClass.GridLines ? TableRowPolicy.AddOnly : TableRowPolicy.ExistingRowsOnly;
+    public TableRowPolicy RowPolicy => TableClass is TableClass.GridLines or TableClass.UniformLoadSetAssignments
+        ? TableRowPolicy.AddOnly : TableRowPolicy.ExistingRowsOnly;
 }
 
 public sealed record TablePolicyFile(string Schema, string EtabsApi, string InventorySha256, int KeyCount, int FieldCount,

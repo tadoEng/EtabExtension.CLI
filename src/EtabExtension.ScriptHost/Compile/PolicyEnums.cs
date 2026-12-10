@@ -108,6 +108,9 @@ public enum TableGuardReason
     DuplicateGridLineId,
     NewRowInvalid,
     NewRowLimitExceeded,
+    UnknownAreaObject,
+    UnknownLoadSet,
+    DuplicateAreaAssignment,
 }
 
 /// <summary>The 12 items of <c>DeniedSyntax</c> (§6.2).</summary>

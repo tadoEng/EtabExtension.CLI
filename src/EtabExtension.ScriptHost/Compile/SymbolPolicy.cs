@@ -156,7 +156,7 @@ public static class SymbolPolicy
     public const int EtabsManifestFamiliesCount = 7;
 
     public const int DenyFamiliesCount = 19;
-    public const int TableGuardReasonsCount = 9;
+    public const int TableGuardReasonsCount = 12;
     public const int ApiFamiliesCount = 26;
     public const int EtabsInterfacesCount = 143;
     public const int EffectClassesCount = 9;

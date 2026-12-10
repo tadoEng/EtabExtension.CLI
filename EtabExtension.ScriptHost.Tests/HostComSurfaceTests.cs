@@ -55,7 +55,7 @@ internal static partial class SourceTree
     }
 }
 
-/// <summary>T22 (CM1-L8): nine lifecycle members and five trusted edit reads; COM dispatch stays in one file.</summary>
+/// <summary>T22 (CM1-L8): nine lifecycle members and nine trusted edit reads; COM dispatch stays in one file.</summary>
 [Collection(FakeEtabsGroup.Name)]
 public sealed class HostComSurfaceTests
 {
@@ -91,11 +91,11 @@ public sealed class HostComSurfaceTests
         Assert.Throws<HostComRefusedException>(() => ComSession.DispatchByName(etabs, "cFile.Save", null, []));
         Assert.IsType<ETABSv1.Helper>(ComSession.DispatchByName(etabs, "Helper..ctor", null, []));
 
-        // Seven trusted edit reads, plus one refused write name; neither list admits a host save.
-        Assert.Equal(["cCaseResponseSpectrum.GetLoads", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray",
-            "cGridSys.GetNameList", "cLoadCases.GetTypeOAPI", "cSapModel.GridSys", "cSapModel.LoadCases"],
+        // Nine trusted edit reads, plus one refused write name; neither list admits a host save.
+        Assert.Equal(["cAreaObj.GetNameList", "cCaseResponseSpectrum.GetLoads", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray",
+            "cGridSys.GetNameList", "cLoadCases.GetTypeOAPI", "cSapModel.AreaObj", "cSapModel.GridSys", "cSapModel.LoadCases"],
             ComSession.GuardReadMembers.Order(StringComparer.Ordinal));
-        Assert.Equal(7, ComSession.GuardReadMembers.Count);
+        Assert.Equal(9, ComSession.GuardReadMembers.Count);
         Assert.Throws<HostComRefusedException>(() => ComSession.GuardRead(new object(), "cFile.Save", [], new Compile.RunGate()));
 
         // (b)

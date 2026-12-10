@@ -26,7 +26,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     if ($Verb -ceq 'version') {
         $pins=Get-BuildPins $HostPath
         if ($script:FakeMode -ceq 'stale-table-policy') {
-            $pins.tablePolicy='7c03327feeb21f26d947cfc689a4ee9895b114edf53cbb4a267a31f70f2f4ad0'
+            $pins.tablePolicy='dfc2de9f5f3f081b65bb8945a8bde565386230e0fd8c3c318ae09d941f16848a'
         }
         if ($script:FakeMode -ceq 'stale-member-policy') {
             $pins.memberPolicy='314d23955096fba5a725b0f77abfb0aba44adf3806a6ce57957e56e38567c75e'
@@ -46,6 +46,9 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         'auto-seismic-edit' { @{key=$script:AutoSeismicKey;fieldCount=27;family='loadPattern'} }
         'definition-edit' { @{key='Material Properties - General';fieldCount=5;family='material'} }
         'assignment-edit' { @{key='Frame Loads Assignments - Distributed';fieldCount=11;family='frameObject'} }
+        { $_ -cin @('uniform-load-set-add','uniform-load-set-no-readback') } {
+            @{key='Area Load Assignments - Uniform Load Sets';fieldCount=2;family='areaObject'}
+        }
     }
     if ($null -ne $tableEdit) {
         Check ('tables' -cin $req.writeFamilies -and $tableEdit.family -cin $req.writeFamilies) "$($tableEdit.key) $Verb requires tables and $($tableEdit.family)"
@@ -81,7 +84,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $result.observed.trace.receipts=3
             $result.observed.familiesWritten=@(@{family='tables';successful=2;failed=0;uncertain=0})
             $result.observed.returnCodes=@($tableWrites + 'cDatabaseTables.GetTableForDisplayArray' | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
-            $result.observed.tableEdits=@(@{key=$tableEdit.key;fieldCount=$tableEdit.fieldCount;applied=$true;readBackObserved=$true})
+            $result.observed.tableEdits=@(@{key=$tableEdit.key;fieldCount=$tableEdit.fieldCount;applied=$true;readBackObserved=($script:FakeMode -cne 'uniform-load-set-no-readback')})
         } elseif ($applicationWrites.Count -gt 0) {
             $result.class='mutated'
             $result.observed.calls.write=$applicationWrites.Count
@@ -503,12 +506,12 @@ try {
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T15 Grid Lines write: $($answer[0])"
     'T15 Grid Lines write: examined=1; check and run carry grid intent, applied/read-back receipt accepted'
-    # T16 mutations: accept the pre-fix Grid Lines policy at Start, or omit a table's family from write intent.
+    # T16 mutations: accept the previous table policy at Start, or omit a table's family from write intent.
     $script:FakeMode='stale-table-policy'
     Expect-Failure { New-TestSession } 'host-policy'
     $script:FakeMode='auto-seismic-edit'
     $session=New-TestSession
-    Check ($session.pins.tablePolicy -ceq 'dfc2de9f5f3f081b65bb8945a8bde565386230e0fd8c3c318ae09d941f16848a') 'T16 table policy hash'
+    Check ($session.pins.tablePolicy -ceq 'a9b12e7db1e69693b5bc56a8d2dcf362aef0fe7c6fe2d68c00477ad91ed94a29') 'T16 table policy hash'
     $code='// Synthetic ASCE 7-16 seismic drift row edit and read-back'
     [IO.File]::WriteAllText($scriptFile,$code)
     $answer=@(Invoke-BuildArguments @('-Write','-Label','auto seismic edit','-Script',$scriptFile))
@@ -516,7 +519,7 @@ try {
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T16 ASCE 7-16 write: $($answer[0])"
     'T16 ASCE 7-16 drift: examined=2; stale host refused, check and run carry loadPattern intent with applied/read-back receipt'
-    foreach ($mode in @('definition-edit','assignment-edit')) {
+    foreach ($mode in @('definition-edit','assignment-edit','uniform-load-set-add')) {
         $script:FakeMode=$mode
         $session=New-TestSession
         $code="// Synthetic $mode and read-back"
@@ -526,7 +529,12 @@ try {
         $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
         Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T17 ${mode}: $($answer[0])"
     }
-    'T17 table classes: examined=2; definition and assignment families accepted with applied/read-back receipts'
+    # Mutation: accept a uniform load set assignment receipt without read-back.
+    $script:FakeMode='uniform-load-set-no-readback'
+    $session=New-TestSession
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','uniform load set missing read-back','-Script',$scriptFile))
+    Check ($answer[0] -ceq 'FAILED table-readBack') "T17 missing read-back: $($answer[0])"
+    'T17 table classes: examined=4; intent and applied/read-back receipts required'
     'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"

@@ -30,7 +30,7 @@ published host's version command. A policy change requires a matching published 
 The member policy with viewport refresh has SHA-256
 `6104cfc28391034795e3e6f7aab8625f11524b7a1a1a729b0d04affb30b5d063`.
 The table policy has SHA-256
-`dfc2de9f5f3f081b65bb8945a8bde565386230e0fd8c3c318ae09d941f16848a`.
+`a9b12e7db1e69693b5bc56a8d2dcf362aef0fe7c6fe2d68c00477ad91ed94a29`.
 The required comparison list has SHA-256
 `0814caf8724c4e64b21908829056a7948a3dd0f6f034e268b9a14a714d3478ab`.
 The member policy includes `cGridSys.GetNameList` so scripts can read an existing grid system's
@@ -39,7 +39,8 @@ ScriptHost must restore the original units.
 
 Write requests include `tables` for the table API and the family assigned to each editable table
 by the table policy. For example, use `grid` for Grid Lines additions, `material` for material
-definitions, and `frameObject` for frame load assignments. Start a new session to pick up runner
+definitions, `frameObject` for frame load assignments, and `areaObject` for uniform load set
+assignments. Start a new session to pick up runner
 write-family changes.
 
 The agent must invoke the runner with its shell tool in background mode (for example,
@@ -157,7 +158,9 @@ T14 catches removal of a writable member or table policy family from `FixedFamil
 runner requests and acceptance of an applied and read-back table edit receipt.
 T16 checks that Start rejects a host with the previous table policy hash and accepts the ASCE 7-16
 edit receipt with `loadPattern` intent in both runner requests.
-T17 checks material definition and frame load assignment receipts and their write families in both requests.
+T17 checks material definition, frame load assignment, and uniform load set assignment receipts
+and their write families in both requests. It also checks that a missing uniform load set assignment
+read-back fails the write.
 T18 checks the member policy pin, persisted completion, and post-completion reads and refreshes.
 It catches removal of the compile-check gate that refuses `SetPresentUnits` alongside `RefreshView`
 and verifies that refused attempts leave completion intact.

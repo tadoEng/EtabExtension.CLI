@@ -15,11 +15,13 @@ public sealed class GridLineRowPolicyTests
     private static readonly string[][] Existing = [ExistingX, ExistingY, Change(ExistingX, "Name", "SECOND")];
 
     [Fact]
-    public void only_the_grid_lines_table_admits_row_additions()
+    public void only_the_reviewed_tables_admit_row_additions()
     {
         var tables = TablePolicy.Committed;
-        var grid = Assert.Single(tables.Rows, r => r.RowPolicy == TableRowPolicy.AddOnly);
-        Assert.Equal(GridLines, grid.TableKey);
+        var addOnlyKeys = tables.Rows.Where(r => r.RowPolicy == TableRowPolicy.AddOnly)
+            .Select(r => r.TableKey).Order(StringComparer.Ordinal);
+        Assert.Equal(["Area Load Assignments - Uniform Load Sets", GridLines], addOnlyKeys);
+        var grid = Assert.IsType<TablePolicyRow>(tables.Find(GridLines));
         Assert.Equal("cGridSys.GetNameList", grid.GridSystemSource);
         Assert.Null(tables.Find("Grid Definitions - General"));
     }

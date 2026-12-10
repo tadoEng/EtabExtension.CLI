@@ -249,6 +249,7 @@ public sealed class ComSession : IEtabsSession
         "cSapModel.LoadCases", "cLoadCases.GetTypeOAPI", "cCaseStaticLinear.GetLoads",
         "cCaseResponseSpectrum.GetLoads", "cDatabaseTables.GetTableForEditingArray",
         "cSapModel.GridSys", TablePolicy.GridSystemNameList,
+        "cSapModel.AreaObj", TablePolicy.AreaObjectNameList,
     };
 
     internal static object? GuardRead(object target, string qualified, object?[] args, RunGate run)

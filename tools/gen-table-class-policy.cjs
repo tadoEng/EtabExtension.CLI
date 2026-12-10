@@ -41,6 +41,7 @@ const assignments = [
 ];
 
 const grid = 'Grid Definitions - Grid Lines';
+const uniformLoadSetAssignments = 'Area Load Assignments - Uniform Load Sets';
 const gridValues = new Set(['Ordinate', 'BubbleLoc', 'Visible']);
 const slabRibs = 'Area Assignments - Slab Rib Locations';
 const releases = 'Frame Assignments - Releases and Partial Fixity';
@@ -77,7 +78,6 @@ const assignmentTargets = new Map([
     ['Area Assignments - Pier Labels', new Set(['PierName'])],
     ['Area Assignments - Section Properties', new Set(['SectProp'])],
     ['Area Assignments - Spandrel Labels', new Set(['SpandName'])],
-    ['Area Load Assignments - Uniform Load Sets', new Set(['LoadSet'])],
     ['Frame Assignments - Material Overwrites', new Set(['Material'])],
     ['Frame Assignments - Pier Labels', new Set(['PierLabel'])],
     ['Frame Assignments - Section Properties', new Set(['AutoSelect', 'SectProp'])],
@@ -116,6 +116,7 @@ const assignmentGeometry = new Map([
 
 function isIdentity(table, { key: field, units }, tableClass) {
     if (table === grid) return !gridValues.has(field);
+    if (table === uniformLoadSetAssignments) return true;
     if (table === releases) return !releaseFlags.has(field);
     if (modelAnalysisValues.has(table)) return !modelAnalysisValues.get(table).has(field);
     if (assignmentTargets.get(table)?.has(field)) return false;
@@ -132,13 +133,14 @@ function isIdentity(table, { key: field, units }, tableClass) {
 const tables = [];
 const closedTables = [];
 const seen = new Set();
-const counts = { definitions: [0, 0], assignments: [0, 0], gridLines: [0, 0], closed: [0, 0] };
+const counts = { definitions: [0, 0], assignments: [0, 0], gridLines: [0, 0], uniformLoadSetAssignments: [0, 0], closed: [0, 0] };
 for (const { table, importType, ret, fields } of inventory) {
     if (typeof table !== 'string' || !table || seen.has(table)) throw new Error(`Invalid or duplicate table key: ${table}`);
     seen.add(table);
     const definition = definitions.find(([prefix]) => matches(table, prefix));
     const assignment = assignments.find(([prefix]) => matches(table, prefix));
     const rule = table === grid ? ['gridLines', 'grid']
+        : table === uniformLoadSetAssignments ? ['uniformLoadSetAssignments', 'areaObject']
         : definition ? ['definitions', definition[1]]
         : assignment ? ['assignments', assignment[1]]
         : null;

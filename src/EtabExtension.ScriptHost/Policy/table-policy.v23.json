@@ -3,7 +3,7 @@
   "etabsApi": "ETABS 23.3.2 CRSI template, GetAvailableTables and GetAllFieldsInTable",
   "inventorySha256": "9c5f36df0ab40d6b98cfa4816e78f54aee7007cdd551a89906e8ef0863f594d4",
   "keyCount": 278,
-  "fieldCount": 2620,
+  "fieldCount": 2619,
   "tables": [
     {
       "tableKey": "Analysis Options - Active Degrees of Freedom",
@@ -191,11 +191,11 @@
     },
     {
       "tableKey": "Area Load Assignments - Uniform Load Sets",
-      "tableClass": "assignments",
+      "tableClass": "uniformLoadSetAssignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["Story", "Label", "UniqueName", "LoadSet"],
       "readOnlyFields": ["Story", "Label"],
-      "fields": ["LoadSet"]
+      "fields": []
     },
     {
       "tableKey": "Area Load Assignments - Wind Pressure Coefficients",

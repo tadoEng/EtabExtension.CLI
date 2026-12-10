@@ -41,8 +41,9 @@ public sealed class TableClassPolicyTests
 
     [Theory]
     [InlineData(TableClass.Definitions, 228, 2495)]
-    [InlineData(TableClass.Assignments, 49, 122)]
+    [InlineData(TableClass.Assignments, 48, 121)]
     [InlineData(TableClass.GridLines, 1, 3)]
+    [InlineData(TableClass.UniformLoadSetAssignments, 1, 0)]
     public void inventory_counts_are_pinned_by_class(TableClass tableClass, int keys, int fields)
     {
         var rows = TablePolicy.Committed.Rows.Where(row => row.TableClass == tableClass).ToArray();

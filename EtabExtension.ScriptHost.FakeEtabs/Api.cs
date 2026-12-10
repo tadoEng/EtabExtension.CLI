@@ -257,6 +257,7 @@ namespace ETABSv1
         int SetSpandrel ( string Name , string SpandrelName , eItemType ItemType = eItemType.Objects );
         int GetSpandrel ( string Name , ref string SpandrelName );
         int Count ();
+        int GetNameList(ref int NumberNames, ref string[] MyName);
         int GetNameListOnStory ( string StoryName , ref int NumberNames , ref string[] MyName );
         int GetLabelFromName(string Name, ref string Label, ref string Story);
         int GetProperty(string Name, ref string PropName);
