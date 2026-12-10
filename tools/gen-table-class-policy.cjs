@@ -55,8 +55,8 @@ const modelAnalysisValues = new Map([
 const closedComponent = /(?:^| - )(?:Area Springs|Line Springs|Springs|(?:Wall )?Hinges?(?: |$)|Analysis Model for Nonlinear Hinges|Section Designer)/;
 const matches = (table, prefix) => table === prefix || table.startsWith(prefix + ' - ');
 
-// ETABS uses abbreviated field keys for named references. Preserve these, including
-// display-only references, as part of the row identity throughout the inventory.
+// ETABS uses abbreviated field keys for named references. Lock importable references
+// in row identity and record display-only columns separately.
 const namedReferences = new Set([
     'BasePattern', 'LoadPattern', 'LoadName', 'BaseCase', 'ModalCase', 'NonlinCase', 'MassSource',
     'Function', 'RSFunc', 'TgtRS', 'RefTH', 'GenDispl',
@@ -157,7 +157,7 @@ for (const { table, importType, ret, fields } of inventory) {
     }
 
     const [tableClass, family] = rule;
-    const identityFields = fields.filter(f => isIdentity(table, f, tableClass)).map(f => f.key);
+    const identityFields = fields.filter(f => f.importable && isIdentity(table, f, tableClass)).map(f => f.key);
     const readOnlyFields = fields.filter(f => !f.importable).map(f => f.key);
     const editable = fields.filter(f => f.importable && !identityFields.includes(f.key)).map(f => f.key);
     if (tableClass === 'assignments' && editable.length === 0) {

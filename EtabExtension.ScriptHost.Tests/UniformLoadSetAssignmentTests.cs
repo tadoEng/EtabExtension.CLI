@@ -16,6 +16,7 @@ public sealed class UniformLoadSetAssignmentTests
     private const string Setter = "cDatabaseTables.SetTableForEditingArray";
     private const string Apply = "cDatabaseTables.ApplyEditedTables";
     private static readonly string[] Fields = ["Story", "Label", "UniqueName", "LoadSet"];
+    private static readonly string[] EditingFields = ["UniqueName", "LoadSet"];
     private static readonly string[] Existing = ["LEVEL1", "S1", "41", "DEFAULT"];
 
     // Mutation: keep this table in Assignments, weaken its identity, or disable adding a row.
@@ -26,7 +27,7 @@ public sealed class UniformLoadSetAssignmentTests
         Assert.Equal(TableClass.UniformLoadSetAssignments, policy.TableClass);
         Assert.Equal(TableRowPolicy.AddOnly, policy.RowPolicy);
         Assert.Equal(ApiFamily.AreaObject, policy.Family);
-        Assert.Equal(Fields, policy.IdentityFields);
+        Assert.Equal(EditingFields, policy.IdentityFields);
         Assert.Equal(["Story", "Label"], policy.ReadOnlyFields);
         Assert.Empty(policy.Fields);
 
@@ -67,7 +68,7 @@ public sealed class UniformLoadSetAssignmentTests
             """ : $$"""
             int v0 = 0, n = 0; string[] f0 = null, names = null;
             db.GetTableForEditingArray("{{DefinitionKey}}", "", ref v0, ref f0, ref n, ref names);
-            names[1] = "FORGED";
+            names[0] = "FORGED";
             """;
         var run = Stage([.. Existing, "", "", forgeArea ? "FORGED" : "42", forgeArea ? "OFFICE" : "FORGED"],
             setup: setup);
@@ -78,7 +79,7 @@ public sealed class UniformLoadSetAssignmentTests
         Assert.Equal(2, run.Trace.Items.Count(item => item.StartsWith(target, StringComparison.Ordinal)));
     }
 
-    // Mutation: remove any existing field from the row identity, or permit replacing existing rows when adding.
+    // Mutation: skip checking supplied display fields or permit replacing existing rows when adding.
     [Theory]
     [InlineData(0, "LEVEL2", "Story")]
     [InlineData(1, "S2", "Label")]
@@ -94,6 +95,70 @@ public sealed class UniformLoadSetAssignmentTests
     [Fact]
     public void deleting_an_existing_assignment_is_refused() =>
         Refused(Stage([]), TableGuardReason.RowIdentityChanged, "UniqueName (UniqueName=41)");
+
+    [Theory]
+    [InlineData("null arrays", TestDisplayName = "Mutation: reject null header and data arrays for zero rows")]
+    [InlineData("empty arrays", TestDisplayName = "Mutation: reject empty header and data arrays for zero rows")]
+    [InlineData("live headers and null data", TestDisplayName = "Mutation: require a data array for zero rows")]
+    [InlineData("live headers and empty data", TestDisplayName = "Mutation: require Story and Label for the first assignment")]
+    [InlineData("live headers and existing rows", TestDisplayName = "Mutation: require Story and Label when rows already exist")]
+    public void assignments_stage_and_apply_with_live_editing_columns(string response)
+    {
+        var hasRows = response == "live headers and existing rows";
+        string[] proposed = hasRows ? ["41", "DEFAULT", "42", "OFFICE"] : ["42", "OFFICE"];
+        var run = Stage(proposed, proposedFields: EditingFields, configure: trace =>
+        {
+            trace.TableRecords = hasRows ? 1 : 0;
+            (string[]? Fields, string[]? Data) baseline = response switch
+            {
+                "null arrays" => (null, null),
+                "empty arrays" => ([], []),
+                "live headers and null data" => (EditingFields, null),
+                "live headers and empty data" => (EditingFields, []),
+                _ => (EditingFields, ["41", "DEFAULT"]),
+            };
+            (trace.TableFields, trace.TableData) = baseline;
+        });
+        Assert.Null(run.Thrown);
+        Assert.Null(run.Receipts!.TableGuard);
+        var edit = Assert.Single(run.Receipts.TableEdits);
+        Assert.Equal(2, edit.FieldCount);
+        Assert.True(edit.Applied);
+        Assert.Contains(run.Trace.Items, item => item.StartsWith(
+            $"call:{Setter}({AssignmentKey},0,[UniqueName;LoadSet],{proposed.Length / 2},[{string.Join(';', proposed)}])", StringComparison.Ordinal));
+    }
+
+    // Mutation: treat a positive record count with missing data or headers as a trusted empty table.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void missing_arrays_for_positive_record_count_are_refused(bool missingHeaders) =>
+        Refused(Stage(["42", "OFFICE"], proposedFields: EditingFields, configure: trace =>
+        {
+            trace.TableFields = missingHeaders ? null : EditingFields;
+            trace.TableData = missingHeaders ? ["41", "DEFAULT"] : null;
+        }), TableGuardReason.TrustedReadFailed, null);
+
+    // Mutation: accept non-importable proposal fields when a zero-row host read provides no headers.
+    [Fact]
+    public void headerless_empty_read_cannot_admit_a_display_column() =>
+        Refused(Stage(["", "42", "OFFICE"], proposedFields: ["Story", .. EditingFields], configure: trace =>
+        {
+            trace.TableRecords = 0;
+            trace.TableFields = null;
+            trace.TableData = null;
+        }), TableGuardReason.UnknownField, "Story");
+
+    // Mutation: drop either importable field from the identity used for existing assignments.
+    [Theory]
+    [InlineData("43", "DEFAULT", "UniqueName")]
+    [InlineData("41", "OFFICE", "LoadSet")]
+    public void existing_rows_keep_their_importable_identity(string area, string loadSet, string field) =>
+        Refused(Stage([area, loadSet, "42", "OFFICE"], proposedFields: EditingFields, configure: trace =>
+        {
+            trace.TableFields = EditingFields;
+            trace.TableData = ["41", "DEFAULT"];
+        }), TableGuardReason.RowIdentityChanged, $"{field} (UniqueName=41)");
 
     // Mutation: check uniqueness only against baseline rows, only within the batch, or by area/set pair.
     [Theory]
@@ -149,6 +214,17 @@ public sealed class UniformLoadSetAssignmentTests
         Refused(run, TableGuardReason.TrustedReadFailed, field);
     }
 
+    // Mutation: allow a new assignment when the trusted definition table has no set names.
+    [Fact]
+    public void an_empty_definition_table_supplies_no_valid_load_set() =>
+        Refused(Stage(["42", "OFFICE"], baseline: [], proposedFields: EditingFields,
+            configure: trace =>
+            {
+                trace.TableFields = EditingFields;
+                trace.LoadSetDefinitions = (null, 0, null, 0);
+            }),
+            TableGuardReason.UnknownLoadSet, "LoadSet (UniqueName=42)");
+
     private static FakeRun Stage(string[] proposed, string[]? baseline = null, string[]? proposedFields = null,
         string setup = "", string? readBackKey = null, Action<Trace>? configure = null)
     {
@@ -173,13 +249,13 @@ public sealed class UniformLoadSetAssignmentTests
                 trace.TableData = baseline;
                 trace.TableRecords = baseline.Length / Fields.Length;
                 trace.AreaNames = ["41", "42", "43"];
-                trace.LoadSetDefinitions = (["LoadPattern", "Name", "LoadValue", "GUID"], 3,
-                    ["DEAD", "DEFAULT", "1", "guid-1", "DEAD", "OFFICE", "2", "guid-2", "LIVE", "OFFICE", "3", "guid-3"], 0);
+                trace.LoadSetDefinitions = (["Name", "LoadPattern", "LoadValue", "GUID"], 3,
+                    ["DEFAULT", "DEAD", "1", "guid-1", "OFFICE", "DEAD", "2", "guid-2", "OFFICE", "LIVE", "3", "guid-3"], 0);
                 configure?.Invoke(trace);
             });
     }
 
-    private static void Refused(FakeRun run, TableGuardReason reason, string field)
+    private static void Refused(FakeRun run, TableGuardReason reason, string? field)
     {
         Assert.False(run.Instrumented!.Refused, run.Describe());
         Assert.Null(run.Thrown);

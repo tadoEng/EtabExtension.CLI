@@ -30,7 +30,7 @@ published host's version command. A policy change requires a matching published 
 The member policy with viewport refresh has SHA-256
 `6104cfc28391034795e3e6f7aab8625f11524b7a1a1a729b0d04affb30b5d063`.
 The table policy has SHA-256
-`a9b12e7db1e69693b5bc56a8d2dcf362aef0fe7c6fe2d68c00477ad91ed94a29`.
+`c5992eac7ceb6ec6d982b6962c7b5f0f740a2ab22d13e02acdcb6b20ccf8cdbb`.
 The required comparison list has SHA-256
 `0814caf8724c4e64b21908829056a7948a3dd0f6f034e268b9a14a714d3478ab`.
 The member policy includes `cGridSys.GetNameList` so scripts can read an existing grid system's

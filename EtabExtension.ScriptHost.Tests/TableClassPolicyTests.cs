@@ -70,7 +70,7 @@ public sealed class TableClassPolicyTests
     {
         var row = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(Assignment));
         Assert.Equal(TableClass.Assignments, row.TableClass);
-        Assert.Contains("Story", row.IdentityFields);
+        Assert.DoesNotContain("Story", row.IdentityFields);
         Assert.Contains("Story", row.ReadOnlyFields);
         var run = Run(Assignment, "frameObject", AssignmentFields, AssignedRow, [.. AssignedRow[..^1], "7"], 1);
         AssertApplied(run);
@@ -151,7 +151,7 @@ public sealed class TableClassPolicyTests
         var springs = flags.Select(flag => flag + "Spring").ToArray();
         var policy = Assert.IsType<TablePolicyRow>(TablePolicy.Committed.Find(Releases));
         Assert.Equal(flags, policy.Fields);
-        Assert.Equal(["Story", "Label", "UniqueName", .. springs], policy.IdentityFields);
+        Assert.Equal(["UniqueName", .. springs], policy.IdentityFields);
         string[] fields = ["Story", "Label", "UniqueName", .. flags, .. springs];
         string[] before = ["LEVEL1", "B1", "42", .. flags.Select(_ => "No"), .. springs.Select(_ => "0")];
         string[] after = [.. before];
@@ -258,12 +258,15 @@ public sealed class TableClassPolicyTests
         Assert.Single(run.Trace.Calls, call => call == TrustedRead);
     }
 
+    // Mutation: require display-only Story, Label, or GenPanelZone in the live editing headers.
     [Fact]
-    public void trusted_read_missing_read_only_identity_story_also_refuses_stage_and_apply()
+    public void live_panel_zone_headers_admit_an_edit_without_display_columns()
     {
-        var run = Run(Assignment, "frameObject", AssignmentFields[1..], AssignedRow[1..], [.. AssignedRow[1..^1], "7"], 1);
-        AssertRefused(run, TableGuardReason.TrustedReadFailed, "Story");
-        Assert.Single(run.Trace.Calls, call => call == TrustedRead);
+        const string key = "Joint Assignments - Panel Zone";
+        string[] fields = ["UniqueName", "PanelZone"];
+        AssertApplied(Run(key, "pointObject", fields, ["42", "PZ1"], ["42", "PZ2"], 1));
+        AssertRefused(Run(key, "pointObject", fields, ["42", "PZ1"], ["43", "PZ1"], 1),
+            TableGuardReason.RowIdentityChanged, "UniqueName (UniqueName=42)");
     }
 
     private static void AssertAssignmentFieldLocked(string key, string family, string[] fields, string[] before,

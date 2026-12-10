@@ -103,14 +103,14 @@ public class FakeModel : DispatchProxy
         a[2 + offset] = 0;
         if ((string?)a[0] == "Shell Uniform Load Sets" && trace.LoadSetDefinitions is { } definitions)
         {
-            a[3 + offset] = definitions.Fields.ToArray();
+            a[3 + offset] = definitions.Fields?.ToArray();
             a[4 + offset] = definitions.Records;
-            a[5 + offset] = definitions.Data.ToArray();
+            a[5 + offset] = definitions.Data?.ToArray();
             return definitions.Status;
         }
-        a[3 + offset] = trace.TableFields.ToArray();
+        a[3 + offset] = trace.TableFields?.ToArray();
         a[4 + offset] = trace.TableRecords;
-        a[5 + offset] = trace.TableData.ToArray();
+        a[5 + offset] = trace.TableData?.ToArray();
         return trace.TableReadStatus;
     }
 
@@ -162,15 +162,15 @@ public sealed class Trace(ScriptLog log)
 {
     private readonly object gate = new();
 
-    public string[] TableFields { get; set; } = ["Name", "Ordinate", "LineType", "ID", "Angle", "X1", "Y1", "X2", "Y2"];
-    public string[] TableData { get; set; } = ["A", "X", "X (Cartesian)", "1", "", "", "", "", ""];
+    public string[]? TableFields { get; set; } = ["Name", "Ordinate", "LineType", "ID", "Angle", "X1", "Y1", "X2", "Y2"];
+    public string[]? TableData { get; set; } = ["A", "X", "X (Cartesian)", "1", "", "", "", "", ""];
     public int TableRecords { get; set; } = 1;
     public int TableReadStatus { get; set; }
     public string[] GridSystemNames { get; set; } = [];
     public int GridSystemReadStatus { get; set; }
     public string[] AreaNames { get; set; } = [];
     public int AreaNameReadStatus { get; set; }
-    public (string[] Fields, int Records, string[] Data, int Status)? LoadSetDefinitions { get; set; }
+    public (string[]? Fields, int Records, string[]? Data, int Status)? LoadSetDefinitions { get; set; }
     public int CaseTypeStatus { get; set; }
     public int LoadsReadStatus { get; set; }
     public bool ThrowOnLoadsRead { get; set; }

@@ -43,31 +43,34 @@ internal static class EditScopeGuard
         var uniformLoadSets = policy.TableClass == TableClass.UniformLoadSetAssignments;
         var gridLines = policy.TableClass == TableClass.GridLines;
         var blankFields = uniformLoadSets ? policy.ReadOnlyFields : null;
-        object?[] before = [edit[0], "", 0, null, -1, null];
-        if (ComSession.GuardRead(receiver, "cDatabaseTables.GetTableForEditingArray", before, run) is not 0)
+        if (ReadEditingTable(receiver, policy.TableKey, run) is not { } baseline)
             return (TableGuardReason.TrustedReadFailed, null);
-        var oldData = before[5] as string[] ?? (uniformLoadSets && before[5] is null && before[4] is 0 ? [] : null);
-        if (before[3] is not string[] oldFields || before[4] is not int oldCount || oldData is null
-            || !HasTableShape(oldFields, oldCount, oldData) || FindNullCell(oldFields, oldData, blankFields) >= 0)
+        var (oldFields, oldCount, oldData) = baseline;
+        if (FindNullCell(oldFields, oldData, blankFields) >= 0)
             return (TableGuardReason.TrustedReadFailed, null);
+
+        var required = policy.IdentityFields;
         var baselineFields = oldFields.ToHashSet(StringComparer.Ordinal);
-        foreach (var field in policy.IdentityFields)
-            if (!baselineFields.Contains(field)) return (TableGuardReason.TrustedReadFailed, field);
+        if (oldFields.Length != 0)
+            foreach (var field in required)
+                if (!baselineFields.Contains(field)) return (TableGuardReason.TrustedReadFailed, field);
         if (edit[2] is not string[] fields || fields.Length == 0)
             return (TableGuardReason.RowIdentityChanged, "FieldsKeysIncluded");
-        var known = policy.Fields.Concat(policy.IdentityFields).Concat(policy.ReadOnlyFields).ToHashSet(StringComparer.Ordinal);
+        var importable = policy.Fields.Concat(required).ToHashSet(StringComparer.Ordinal);
+        var readOnly = policy.ReadOnlyFields.ToHashSet(StringComparer.Ordinal);
+        // Without headers on a zero-row read, only the pinned importable schema can be proposed.
+        var allowed = oldFields.Length == 0 ? importable : baselineFields;
         foreach (var field in fields)
-            if (!known.Contains(field) || !baselineFields.Contains(field)) return (TableGuardReason.UnknownField, field);
+            if (!allowed.Contains(field) || (!importable.Contains(field) && !readOnly.Contains(field)))
+                return (TableGuardReason.UnknownField, field);
         foreach (var field in oldFields)
-            if (!known.Contains(field)) return (TableGuardReason.TrustedReadFailed, field);
+            if (!importable.Contains(field) && !readOnly.Contains(field)) return (TableGuardReason.TrustedReadFailed, field);
         if (edit[3] is not int count || count < 0)
             return (TableGuardReason.RowIdentityChanged, "NumberRecords");
         if (edit[4] is not string[] data || (long)count * fields.Length != data.Length)
             return (TableGuardReason.RowIdentityChanged, "TableData");
         var duplicate = fields.GroupBy(f => f, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null) return (TableGuardReason.RowIdentityChanged, duplicate.Key);
-        var readOnly = policy.ReadOnlyFields.ToHashSet(StringComparer.Ordinal);
-        var required = policy.IdentityFields.Where(f => !readOnly.Contains(f)).ToArray();
         foreach (var field in required)
             if (!fields.Contains(field, StringComparer.Ordinal))
                 return (TableGuardReason.RowIdentityChanged, oldCount == 0 ? field : $"{field} (row 1)");
@@ -207,13 +210,11 @@ internal static class EditScopeGuard
             return (TableGuardReason.TrustedReadFailed, uniqueName);
         var existingAreas = areaNames.ToHashSet(StringComparer.Ordinal);
 
-        object?[] definitions = [TablePolicy.ShellUniformLoadSets, "", 0, null, -1, null];
-        if (ComSession.GuardRead(receiver, "cDatabaseTables.GetTableForEditingArray", definitions, run) is not 0
-            || definitions[3] is not string[] definitionFields || definitions[4] is not int definitionCount
-            || definitions[5] is not string[] definitionData || !HasTableShape(definitionFields, definitionCount, definitionData))
+        if (ReadEditingTable(receiver, TablePolicy.ShellUniformLoadSets, run) is not { } definitions)
             return (TableGuardReason.TrustedReadFailed, loadSet);
+        var (definitionFields, _, definitionData) = definitions;
         var setNameColumn = Array.IndexOf(definitionFields, "Name");
-        if (setNameColumn < 0) return (TableGuardReason.TrustedReadFailed, loadSet);
+        if (setNameColumn < 0 && definitionFields.Length != 0) return (TableGuardReason.TrustedReadFailed, loadSet);
         var existingSets = new HashSet<string>(StringComparer.Ordinal);
         for (var offset = 0; offset < definitionData.Length; offset += definitionFields.Length)
         {
@@ -250,8 +251,6 @@ internal static class EditScopeGuard
     {
         var nameColumn = Array.IndexOf(oldFields, "Name");
         var idColumn = Array.IndexOf(oldFields, "ID");
-        if (nameColumn < 0) return (TableGuardReason.TrustedReadFailed, "Name");
-        if (idColumn < 0) return (TableGuardReason.TrustedReadFailed, "ID");
 
         var usedIds = new HashSet<(string Name, string Id)>();
         for (var offset = 0; offset < oldData.Length; offset += oldFields.Length)
@@ -301,10 +300,22 @@ internal static class EditScopeGuard
     private static bool TryFinite(string? value, out double number) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number) && double.IsFinite(number);
 
-    private static bool HasTableShape(string[] fields, int count, string[] data) =>
-        count >= 0 && fields.Length > 0 && fields.All(f => !string.IsNullOrEmpty(f))
-        && fields.Distinct(StringComparer.Ordinal).Count() == fields.Length
-        && (long)count * fields.Length == data.Length;
+    private static (string[] Fields, int Count, string[] Data)? ReadEditingTable(object receiver, string key, RunGate run)
+    {
+        object?[] args = [key, "", 0, null, -1, null];
+        if (ComSession.GuardRead(receiver, "cDatabaseTables.GetTableForEditingArray", args, run) is not 0
+            || args[4] is not int count || count < 0)
+            return null;
+
+        // ETABS may leave either array unset when the editing table has no rows.
+        var fields = args[3] as string[] ?? (count == 0 && args[3] is null ? [] : null);
+        var data = args[5] as string[] ?? (count == 0 && args[5] is null ? [] : null);
+        if (fields is null || data is null || (count > 0 && fields.Length == 0)
+            || fields.Any(string.IsNullOrEmpty) || fields.Distinct(StringComparer.Ordinal).Count() != fields.Length
+            || (long)count * fields.Length != data.Length)
+            return null;
+        return (fields, count, data);
+    }
 
     private static int FindNullCell(string[] fields, string[] data, IReadOnlyList<string>? blankFields)
     {

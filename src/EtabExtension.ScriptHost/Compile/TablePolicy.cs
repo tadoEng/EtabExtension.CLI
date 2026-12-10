@@ -61,6 +61,8 @@ public sealed class TablePolicy
             if (t.Fields.Intersect(t.IdentityFields.Concat(t.ReadOnlyFields), StringComparer.Ordinal).Any()
                 || t.Fields.Any(f => f.EndsWith("GUID", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException($"table policy: {t.TableKey} has an editable identity or read-only field");
+            if (t.IdentityFields.Intersect(t.ReadOnlyFields, StringComparer.Ordinal).Any())
+                throw new InvalidDataException($"table policy: {t.TableKey} has a read-only identity field");
             if (SymbolPolicy.NeverWritable.Contains(t.Family)) throw new InvalidDataException($"table policy: {t.TableKey} maps to a never-writable family");
             if ((t.TableClass == TableClass.GridLines) != (t.TableKey == "Grid Definitions - Grid Lines")
                 || (t.TableClass == TableClass.GridLines && t.Family != ApiFamily.Grid))
@@ -69,7 +71,7 @@ public sealed class TablePolicy
                 throw new InvalidDataException($"table policy: {t.TableKey} has an invalid grid system source");
             if ((t.TableClass == TableClass.UniformLoadSetAssignments) != (t.TableKey == UniformLoadSetAssignments)
                 || (t.TableClass == TableClass.UniformLoadSetAssignments && (t.Family != ApiFamily.AreaObject
-                    || !t.IdentityFields.SequenceEqual(["Story", "Label", "UniqueName", "LoadSet"], StringComparer.Ordinal)
+                    || !t.IdentityFields.SequenceEqual(["UniqueName", "LoadSet"], StringComparer.Ordinal)
                     || !t.ReadOnlyFields.SequenceEqual(["Story", "Label"], StringComparer.Ordinal) || t.Fields.Count != 0)))
                 throw new InvalidDataException($"table policy: {t.TableKey} has an invalid uniform load set assignment policy");
             if (!map.TryAdd(t.TableKey, t)) throw new InvalidDataException($"table policy: duplicate key {t.TableKey}");

@@ -189,9 +189,10 @@ Use the table for `Seismic (Drift)` patterns to preserve their load pattern type
 `tables` in `writeFamilies`. Preserve every existing row, including its `LoadSet`. Each new row
 requires a `UniqueName` from a fresh host `cAreaObj.GetNameList` call and a `LoadSet` from the
 `Name` column of a fresh host `Shell Uniform Load Sets` editing read. An area can receive one set.
-Include `Story` and `Label` unchanged for existing rows, leave them blank for new rows, or omit
-both display columns. The host strips these columns before staging. After applying, read back
-`Area Load Assignments - Uniform Load Sets` through the normal table API.
+ETABS 23.3.2 returns `UniqueName` and `LoadSet` in the editing array. If an ETABS version also
+returns `Story` or `Label`, those display columns may be supplied unchanged for existing rows and
+blank for new rows. The host strips supplied display columns before staging. After applying, read
+back `Area Load Assignments - Uniform Load Sets` through the normal table API.
 
 `Shell Uniform Load Sets` permits `LoadValue` edits on existing template rows in `areaObject`.
 Set names and load patterns remain row identity.
@@ -210,8 +211,9 @@ editing the template's existing function rows as described below.
 
 `Functions - Response Spectrum - ASCE7-16` (no space before `7-16`) uses the existing `function` family.
 Its editable fields are exactly `Ss`, `S1`, `TL`, `SiteClass`, `Fa`, `Fv`, and `DampRatio`.
-In ASCE 7-16, ETABS computes SDS and SD1 from Ss, S1 and the site class. `Period`, `Value`, `SDS`,
-and `SD1` are read-only; they and `Name` / `GUID` remain row identity under the multiset guard.
+In ASCE 7-16, ETABS computes SDS and SD1 from Ss, S1 and the site class. `Name` and `GUID` form
+the importable row identity. If ETABS returns `Period`, `Value`, `SDS`, or `SD1` in the editing
+array, the guard verifies any supplied values against the trusted read and strips them before staging.
 Function creation, deletion and renaming are refused. This adds one key and seven editable fields
 (8 -> 9 keys, 45 -> 52 fields). The schema source is the live ETABS 23 `GetAllFieldsInTable` probe,
 `table-keys-wind-rs.json` (table version 1, 13 fields), recorded in
@@ -276,12 +278,15 @@ Refusals, all before attach:
   and dispatch. `Receipts` checks the table key, family intent and nonempty field list first; then
   `EditScopeGuard` makes a fresh host `GetTableForEditingArray` read of that same key (empty GroupName).
   Failed reads, fields outside the trusted schema, duplicate columns and malformed row-major data refuse.
-  The trusted read must contain every configured identity field, including read-only identity fields.
-  The proposal must supply every importable identity field. Definitions and
-  assignments preserve the row count and identity multiset. Row and column reordering is allowed.
-  Read-only fields may be omitted. If supplied, their cells must match the trusted rows and the host
-  removes those columns from the setter payload. The Grid Lines and Uniform Load Set Assignments
-  policies validate extra rows against the rules above. This check finishes **before SetTableForEditingArray stages anything**,
+  When the trusted read returns headers, it must contain every configured identity field. The policy
+  derives required identity from importable fields. A successful zero-row read may have null or empty
+  headers and data. If headers are absent, the host uses the policy's importable fields to check the
+  proposal. The proposal must supply every required identity field. Definitions and assignments
+  preserve the row count and identity multiset. Row and column reordering is allowed.
+  A proposal may include read-only columns that the host read returned. Their existing cells must
+  match the trusted rows, and the host strips these columns from the setter payload. The Grid Lines
+  and Uniform Load Set Assignments policies validate extra rows against the rules above. This check
+  finishes **before SetTableForEditingArray stages anything**,
   hence before a later ApplyEditedTables. The baseline read may enter ETABS' interactive editing flow
   without staging an edit. Host validation reads are excluded from script receipts and read-back evidence.
   A table trip records `observed.tableGuard` and latches later ETABS calls except table cancel for cleanup.

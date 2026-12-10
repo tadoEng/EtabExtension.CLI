@@ -36,9 +36,12 @@ public sealed class GridLineRowPolicyTests
         Admitted(Stage([.. Existing, Axis("2", "X (Cartesian)", "-3.5"),
             Change(Axis("1", "Y (Cartesian)", "2.5e2"), "Name", "SECOND")]));
 
-    // Mutation: derive system membership from the empty Grid Lines baseline.
-    [Fact]
-    public void add_nine_xy_lines_to_an_empty_grid_lines_table_for_an_existing_system()
+    // Mutations: derive system membership from the empty baseline, or require populated COM arrays for zero rows.
+    [Theory]
+    [InlineData("live headers")]
+    [InlineData("null arrays")]
+    [InlineData("empty arrays")]
+    public void add_nine_xy_lines_to_an_empty_grid_lines_table_for_an_existing_system(string response)
     {
         string[][] rows =
         [
@@ -48,7 +51,12 @@ public sealed class GridLineRowPolicyTests
             Axis("C", "Y (Cartesian)", "39.5"), Axis("D", "Y (Cartesian)", "58.5"),
         ];
         var run = Stage(rows.Select(row => Change(row, "Name", "G1")).ToArray(), before: [],
-            configure: t => t.GridSystemNames = ["G1"]);
+            configure: t =>
+            {
+                t.GridSystemNames = ["G1"];
+                if (response == "null arrays") (t.TableFields, t.TableData) = (null, null);
+                if (response == "empty arrays") t.TableFields = [];
+            });
 
         Admitted(run);
         Assert.Equal(["cSapModel.get_DatabaseTables", "cDatabaseTables.GetTableForEditingArray",

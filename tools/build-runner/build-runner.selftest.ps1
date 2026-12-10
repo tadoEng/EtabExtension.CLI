@@ -26,7 +26,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     if ($Verb -ceq 'version') {
         $pins=Get-BuildPins $HostPath
         if ($script:FakeMode -ceq 'stale-table-policy') {
-            $pins.tablePolicy='dfc2de9f5f3f081b65bb8945a8bde565386230e0fd8c3c318ae09d941f16848a'
+            $pins.tablePolicy='a9b12e7db1e69693b5bc56a8d2dcf362aef0fe7c6fe2d68c00477ad91ed94a29'
         }
         if ($script:FakeMode -ceq 'stale-member-policy') {
             $pins.memberPolicy='314d23955096fba5a725b0f77abfb0aba44adf3806a6ce57957e56e38567c75e'
@@ -511,7 +511,7 @@ try {
     Expect-Failure { New-TestSession } 'host-policy'
     $script:FakeMode='auto-seismic-edit'
     $session=New-TestSession
-    Check ($session.pins.tablePolicy -ceq 'a9b12e7db1e69693b5bc56a8d2dcf362aef0fe7c6fe2d68c00477ad91ed94a29') 'T16 table policy hash'
+    Check ($session.pins.tablePolicy -ceq 'c5992eac7ceb6ec6d982b6962c7b5f0f740a2ab22d13e02acdcb6b20ccf8cdbb') 'T16 table policy hash'
     $code='// Synthetic ASCE 7-16 seismic drift row edit and read-back'
     [IO.File]::WriteAllText($scriptFile,$code)
     $answer=@(Invoke-BuildArguments @('-Write','-Label','auto seismic edit','-Script',$scriptFile))

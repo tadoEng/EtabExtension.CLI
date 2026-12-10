@@ -41,7 +41,7 @@
       "tableKey": "Area Assignments - Additional Mass",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["AddedMass"]
     },
@@ -49,7 +49,7 @@
       "tableKey": "Area Assignments - Auto Edge Constraints",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Constraint"]
     },
@@ -57,7 +57,7 @@
       "tableKey": "Area Assignments - Diaphragms",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Diaphragm"]
     },
@@ -65,7 +65,7 @@
       "tableKey": "Area Assignments - Edge Releases",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "EdgeNumber", "PointLabels", "SInShear", "SDirForce", "SOutShear", "SBending", "STwisting"],
+      "identityFields": ["UniqueName", "EdgeNumber", "SInShear", "SDirForce", "SOutShear", "SBending", "STwisting"],
       "readOnlyFields": ["Story", "Label", "PointLabels"],
       "fields": ["RInShear", "RDirForce", "ROutShear", "RBending", "RTwisting"]
     },
@@ -73,7 +73,7 @@
       "tableKey": "Area Assignments - Floor Auto Mesh Options",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "SubmeshSize"],
+      "identityFields": ["UniqueName", "SubmeshSize"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["MeshOption", "N1", "N2", "AtBeams", "AtWalls", "AtGrids", "Submesh", "Restraints"]
     },
@@ -81,7 +81,7 @@
       "tableKey": "Area Assignments - Floor Cracking",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Consider"]
     },
@@ -89,7 +89,7 @@
       "tableKey": "Area Assignments - Insertion Point",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "CoordSys", "PointNumber", "PointLabel", "PointName", "Offset1", "Offset2", "Offset3"],
+      "identityFields": ["UniqueName", "CoordSys", "PointNumber", "Offset1", "Offset2", "Offset3"],
       "readOnlyFields": ["Story", "Label", "PointLabel", "PointName"],
       "fields": ["CardinalPt", "Transform"]
     },
@@ -97,7 +97,7 @@
       "tableKey": "Area Assignments - Local Axes",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Angle"]
     },
@@ -105,7 +105,7 @@
       "tableKey": "Area Assignments - Material Overwrites",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Material"]
     },
@@ -113,7 +113,7 @@
       "tableKey": "Area Assignments - Pier Labels",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["PierName"]
     },
@@ -121,7 +121,7 @@
       "tableKey": "Area Assignments - Section Properties",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "PropType"],
+      "identityFields": ["UniqueName", "PropType"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["SectProp"]
     },
@@ -129,7 +129,7 @@
       "tableKey": "Area Assignments - Slab Line Releases",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["ShearL", "MomentL", "ShearR", "MomentR"]
     },
@@ -137,7 +137,7 @@
       "tableKey": "Area Assignments - Spandrel Labels",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["SpandName"]
     },
@@ -145,7 +145,7 @@
       "tableKey": "Area Assignments - Stiffness Modifiers",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod"],
+      "identityFields": ["UniqueName", "f11Mod", "f22Mod", "f12Mod", "m11Mod", "m22Mod", "m12Mod", "v13Mod", "v23Mod"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["MMod", "WMod"]
     },
@@ -153,7 +153,7 @@
       "tableKey": "Area Assignments - Wall Auto Mesh Options",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["MeshOption", "Nv", "Nh", "Restraints"]
     },
@@ -161,7 +161,7 @@
       "tableKey": "Area Assignments - Wall Rebar Ratio for Creep Analysis",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["RebarOption", "UserRatio"]
     },
@@ -169,7 +169,7 @@
       "tableKey": "Area Load Assignments - Non-uniform",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "Dir", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "Dir", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["A", "B", "C", "D", "Restriction"]
     },
@@ -177,7 +177,7 @@
       "tableKey": "Area Load Assignments - Temperature",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "TempType", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "TempType", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["TempChange", "TempGrad3", "IncludeJts"]
     },
@@ -185,7 +185,7 @@
       "tableKey": "Area Load Assignments - Uniform",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "Dir", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "Dir", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Load"]
     },
@@ -193,7 +193,7 @@
       "tableKey": "Area Load Assignments - Uniform Load Sets",
       "tableClass": "uniformLoadSetAssignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadSet"],
+      "identityFields": ["UniqueName", "LoadSet"],
       "readOnlyFields": ["Story", "Label"],
       "fields": []
     },
@@ -201,7 +201,7 @@
       "tableKey": "Area Load Assignments - Wind Pressure Coefficients",
       "tableClass": "assignments",
       "family": "areaObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "Dir", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "Dir", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Cp"]
     },
@@ -217,7 +217,7 @@
       "tableKey": "Frame Assignments - Additional Mass",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["AddedMass"]
     },
@@ -225,7 +225,7 @@
       "tableKey": "Frame Assignments - End Length Offsets",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "OffsetOpt", "OffsetI", "OffsetJ", "RigidFact"],
+      "identityFields": ["UniqueName", "OffsetOpt", "OffsetI", "OffsetJ", "RigidFact"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["SelfWtOpt"]
     },
@@ -233,7 +233,7 @@
       "tableKey": "Frame Assignments - Floor Cracking",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Consider"]
     },
@@ -241,7 +241,7 @@
       "tableKey": "Frame Assignments - Frame Auto Mesh Options",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "MaxLength", "SegLength"],
+      "identityFields": ["UniqueName", "MaxLength", "SegLength"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["AutoMesh", "AtIntJoints", "AtIntersect", "MinNumber", "NumSegments"]
     },
@@ -249,7 +249,7 @@
       "tableKey": "Frame Assignments - Frame Floor Meshing Option",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["MeshOption"]
     },
@@ -257,7 +257,7 @@
       "tableKey": "Frame Assignments - Insertion Point",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "OffsetCSys", "XI", "YI", "ZI", "XJ", "YJ", "ZJ"],
+      "identityFields": ["UniqueName", "OffsetCSys", "XI", "YI", "ZI", "XJ", "YJ", "ZJ"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["CardinalPt", "Mirror2", "Mirror3", "NoTransform"]
     },
@@ -265,7 +265,7 @@
       "tableKey": "Frame Assignments - Local Axes",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Angle"]
     },
@@ -273,7 +273,7 @@
       "tableKey": "Frame Assignments - Material Overwrites",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Material"]
     },
@@ -281,7 +281,7 @@
       "tableKey": "Frame Assignments - Moment Frame Beam Connection Type",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "Type", "ConnLoc", "x1", "x2", "x3", "a", "b", "c"],
+      "identityFields": ["UniqueName", "Type", "ConnLoc", "x1", "x2", "x3", "a", "b", "c"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["SidePlOpt", "RBSOption"]
     },
@@ -289,7 +289,7 @@
       "tableKey": "Frame Assignments - Output Stations",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "MaxSpacing"],
+      "identityFields": ["UniqueName", "MaxSpacing"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["StationOpt", "MinStations"]
     },
@@ -297,7 +297,7 @@
       "tableKey": "Frame Assignments - Pier Labels",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["PierLabel"]
     },
@@ -305,7 +305,7 @@
       "tableKey": "Frame Assignments - Property Modifiers",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod"],
+      "identityFields": ["UniqueName", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["MMod", "WMod"]
     },
@@ -313,7 +313,7 @@
       "tableKey": "Frame Assignments - Rebar Ratio For Creep Analysis",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["RebarOpt", "UserRatio"]
     },
@@ -321,7 +321,7 @@
       "tableKey": "Frame Assignments - Releases and Partial Fixity",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "PISpring", "PJSpring", "V2ISpring", "V2JSpring", "V3ISpring", "V3JSpring", "TISpring", "TJSpring", "M2ISpring", "M2JSpring", "M3ISpring", "M3JSpring"],
+      "identityFields": ["UniqueName", "PISpring", "PJSpring", "V2ISpring", "V2JSpring", "V3ISpring", "V3JSpring", "TISpring", "TJSpring", "M2ISpring", "M2JSpring", "M3ISpring", "M3JSpring"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["PI", "PJ", "V2I", "V2J", "V3I", "V3J", "TI", "TJ", "M2I", "M2J", "M3I", "M3J"]
     },
@@ -329,7 +329,7 @@
       "tableKey": "Frame Assignments - Section Properties",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label", "Shape"],
       "fields": ["AutoSelect", "SectProp"]
     },
@@ -337,7 +337,7 @@
       "tableKey": "Frame Assignments - Spandrel Labels",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["SpandLabel"]
     },
@@ -345,7 +345,7 @@
       "tableKey": "Frame Assignments - Tension and Compression Limits",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["IncludeTens", "TensLimit", "IncludeComp", "CompLimit"]
     },
@@ -353,7 +353,7 @@
       "tableKey": "Frame Loads Assignments - Distributed",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "LoadType", "Dir", "DistType", "RelDistA", "RelDistB", "AbsDistA", "AbsDistB", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "LoadType", "Dir", "DistType", "RelDistA", "RelDistB", "AbsDistA", "AbsDistB", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["ForceA", "ForceB", "MomentA", "MomentB"]
     },
@@ -361,7 +361,7 @@
       "tableKey": "Frame Loads Assignments - Open Structure Wind Parameters",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "IceThick", "CoeffType"],
+      "identityFields": ["UniqueName", "IceThick", "CoeffType"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["IsLoaded", "UserCoeff"]
     },
@@ -369,7 +369,7 @@
       "tableKey": "Frame Loads Assignments - Point",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "LoadType", "Dir", "DistType", "RelDist", "AbsDist", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "LoadType", "Dir", "DistType", "RelDist", "AbsDist", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Force", "Moment"]
     },
@@ -377,7 +377,7 @@
       "tableKey": "Frame Loads Assignments - Temperature",
       "tableClass": "assignments",
       "family": "frameObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "TempType", "JointTemp", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "TempType", "JointTemp", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Temp", "TempGrad2", "TempGrad3"]
     },
@@ -425,7 +425,7 @@
       "tableKey": "Frame Section Property Definitions - Conc Encasement Rectangle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "FileName", "SectInFile", "EmbedISect", "EncaseMat", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "EmbedISect", "EncaseMat", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["FromFile", "t3", "t2", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -441,7 +441,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Box",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["t3", "t2", "tf", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -449,7 +449,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["FromFile", "t3", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -465,7 +465,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Cross",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["t3", "t2", "tf", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -473,7 +473,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Encasement Circle",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "FileName", "SectInFile", "EmbedISect", "EncaseMat", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "EmbedISect", "EncaseMat", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["FromFile", "t3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -481,7 +481,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete L",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "ColumnDropPanelSlabProperty", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "ColumnDropPanelSlabProperty", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["t3", "t2", "tf", "tw", "twb", "IgnoreFlangeArea", "MirrorAbt2", "MirrorAbt3", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -489,7 +489,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Pipe",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["t3", "tw", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -505,7 +505,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Rectangular",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "FileName", "SectInFile", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["FromFile", "t3", "t2", "RigidZone", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -513,7 +513,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Tee",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "ColumnDropPanelSlabProperty", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "ColumnDropPanelSlabProperty", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["t3", "t2", "tf", "tw", "twb", "IgnoreFlangeArea", "MirrorAbt3", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -521,7 +521,7 @@
       "tableKey": "Frame Section Property Definitions - Concrete Trapezoid",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "FileName", "SectInFile", "ColumnDropPanelSlabProperty", "NotSizeType", "DesignType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "ColumnDropPanelSlabProperty", "NotSizeType", "GUID"],
       "readOnlyFields": ["DesignType"],
       "fields": ["FromFile", "t3", "t2", "t2b", "RigidZone", "ColumnDropPanel", "ColumnDropPanelAxis2", "ColumnDropPanelAxis3", "NotAutoFact", "NotUserSize", "AMod", "A2Mod", "A3Mod", "JMod", "I2Mod", "I3Mod", "MMod", "WMod", "Color", "Notes"]
     },
@@ -529,7 +529,7 @@
       "tableKey": "Frame Section Property Definitions - CoreBrace BRB",
       "tableClass": "definitions",
       "family": "frameSection",
-      "identityFields": ["Name", "Material", "FileName", "SectInFile", "ConnType", "RigidType", "FDType", "GUID"],
+      "identityFields": ["Name", "Material", "FileName", "SectInFile", "RigidType", "FDType", "GUID"],
       "readOnlyFields": ["t3", "t2", "Asc", "ConnType"],
       "fields": ["FromFile", "IsKF", "IsRigidity", "IsClearance", "IsWeight", "IsBraceEnd", "IsLElastic", "IsAElastic", "IsLysc", "IsInelastic", "KF", "AcOverAe", "ClrBotBm", "ClrBotCol", "ClrTopBm", "ClrTopCol", "UnitWeight", "BraceEnd", "LElastic", "AElastic", "Lysc", "Symmetric", "InitStiff", "FinalStiff", "TensFy", "TensFu0", "CompFy", "CompFu0", "TensDu", "TensDx", "CompDu", "CompDx", "TensIO", "TensLS", "TensCP", "CompIO", "CompLS", "CompCP", "TensHF", "TensMaxDef", "TensAccDef", "TensProDef", "CompHF", "CompMaxDef", "CompAccDef", "CompProDef", "Color", "Notes"]
     },
@@ -689,7 +689,7 @@
       "tableKey": "Functions - Power Spectral Density - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Frequency", "Filename", "ValueType", "FormatType", "GUID"],
+      "identityFields": ["Name", "Filename", "ValueType", "FormatType", "GUID"],
       "readOnlyFields": ["Frequency", "Value"],
       "fields": ["FreqUnits", "HeaderSkip", "PrefixSkip", "NumPoints", "EqualInt", "CharPerItem"]
     },
@@ -705,7 +705,7 @@
       "tableKey": "Functions - Response Spectrum - AS1170-2007",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["SoilClass", "kp", "Z", "Sp", "u", "DampRatio"]
     },
@@ -713,7 +713,7 @@
       "tableKey": "Functions - Response Spectrum - AS1170-2024",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["SoilClass", "kp", "Z", "Sp", "u", "DampRatio"]
     },
@@ -721,7 +721,7 @@
       "tableKey": "Functions - Response Spectrum - ASCE7-02",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Sds", "Sd1", "DampRatio"]
     },
@@ -729,7 +729,7 @@
       "tableKey": "Functions - Response Spectrum - ASCE7-05",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "SDS", "SD1"],
       "fields": ["SsAndS1From", "Latitude", "Longitude", "ZipCode", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "DampRatio"]
     },
@@ -737,7 +737,7 @@
       "tableKey": "Functions - Response Spectrum - ASCE7-10",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "SDS", "SD1"],
       "fields": ["SsAndS1From", "Latitude", "Longitude", "ZipCode", "Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "DampRatio"]
     },
@@ -745,7 +745,7 @@
       "tableKey": "Functions - Response Spectrum - ASCE7-16",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "SDS", "SD1"],
       "fields": ["Ss", "S1", "TL", "SiteClass", "Fa", "Fv", "DampRatio"]
     },
@@ -753,7 +753,7 @@
       "tableKey": "Functions - Response Spectrum - ASCE7-22",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Direction", "Type", "GUID"],
+      "identityFields": ["Name", "Direction", "Type", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["SDS", "SD1", "SMS", "SM1", "TL", "SiteClass", "DampRatio"]
     },
@@ -761,7 +761,7 @@
       "tableKey": "Functions - Response Spectrum - Argentina INPRES-CIRSOC 103",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "OccCat", "R", "DampRatio"]
     },
@@ -769,7 +769,7 @@
       "tableKey": "Functions - Response Spectrum - Chile Norma NCh2369-2003",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["R", "DampParam", "BuildCat", "Zone", "DampRatio"]
     },
@@ -777,7 +777,7 @@
       "tableKey": "Functions - Response Spectrum - Chile Norma NCh433 DS61",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "OccCat", "DampRatio"]
     },
@@ -785,7 +785,7 @@
       "tableKey": "Functions - Response Spectrum - Chinese GB50011-2010",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["AlphaMax", "SI", "Tg", "PTDF", "DampRatio"]
     },
@@ -793,7 +793,7 @@
       "tableKey": "Functions - Response Spectrum - Columbia NSR-10",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Aa", "Av", "Ae", "Ad", "GroupOfUse", "Fa", "Fv", "DampRatio"]
     },
@@ -801,7 +801,7 @@
       "tableKey": "Functions - Response Spectrum - Costa Rica Seismic Code 2010",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "Occupancy", "DuctOver", "OverFactor", "DampRatio"]
     },
@@ -809,7 +809,7 @@
       "tableKey": "Functions - Response Spectrum - Dominican Republic R-001",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Ss", "S1", "Fa", "Fv", "NearField", "Class", "R", "DampRatio"]
     },
@@ -817,7 +817,7 @@
       "tableKey": "Functions - Response Spectrum - Ecuador NEC-11 Capitulo 2",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Z", "Eta", "Fa", "Fd", "Fs", "I", "R", "DampRatio"]
     },
@@ -825,7 +825,7 @@
       "tableKey": "Functions - Response Spectrum - Ecuador Norma NEC-SE-DS 2015",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Z", "Eta", "Fa", "Fd", "Fs", "I", "R", "DampRatio"]
     },
@@ -833,7 +833,7 @@
       "tableKey": "Functions - Response Spectrum - Eurocode8",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Ag", "SoilClass", "n", "DampRatio"]
     },
@@ -841,7 +841,7 @@
       "tableKey": "Functions - Response Spectrum - Eurocode8-2004",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Direction", "SpecType", "MSpecType", "GroundType", "SGroundType", "GUID"],
+      "identityFields": ["Name", "Direction", "SpecType", "MSpecType", "GroundType", "SGroundType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Country", "Ag", "S", "AvgOverAg", "Tb", "Tc", "Td", "Beta", "q", "DampRatio"]
     },
@@ -849,7 +849,7 @@
       "tableKey": "Functions - Response Spectrum - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Filename", "ValueType", "GUID"],
+      "identityFields": ["Name", "Filename", "ValueType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["HeaderSkip", "DampRatio"]
     },
@@ -857,7 +857,7 @@
       "tableKey": "Functions - Response Spectrum - Guatemala AGIES NSE 2-10",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["IO", "Scr", "S1r", "Fs", "Dh", "TS", "Fa", "Fv", "R", "DampRatio"]
     },
@@ -865,7 +865,7 @@
       "tableKey": "Functions - Response Spectrum - IS1893 2002",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Z", "DampRatio"]
     },
@@ -873,7 +873,7 @@
       "tableKey": "Functions - Response Spectrum - IS1893 2016",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "I", "R", "DampRatio"]
     },
@@ -881,7 +881,7 @@
       "tableKey": "Functions - Response Spectrum - Italian 3274",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["PGA", "StructFact", "LevDirStr", "DampRatio"]
     },
@@ -889,7 +889,7 @@
       "tableKey": "Functions - Response Spectrum - Italian NTC2008",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "IslandName", "SpecType", "SoilType", "GUID"],
+      "identityFields": ["Name", "IslandName", "SpecType", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value", "Tb", "Tc", "Td"],
       "fields": ["Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "Topography", "hOverH", "Xi", "q", "DampRatio"]
     },
@@ -897,7 +897,7 @@
       "tableKey": "Functions - Response Spectrum - Italian NTC2018",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "IslandName", "SpecType", "SoilType", "GUID"],
+      "identityFields": ["Name", "IslandName", "SpecType", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value", "Tb", "Tc", "Td"],
       "fields": ["Source", "Latitude", "Longitude", "LimitState", "UsageClass", "NominalLife", "PGA", "F0", "TcStar", "Topography", "hOverH", "Xi", "q", "DampRatio"]
     },
@@ -905,7 +905,7 @@
       "tableKey": "Functions - Response Spectrum - KDS 41 17 00-2019",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "TL", "Fa", "Fv", "SDS", "SD1"],
       "fields": ["Zone", "S", "S-Wave", "SiteClass", "DampRatio"]
     },
@@ -913,7 +913,7 @@
       "tableKey": "Functions - Response Spectrum - KDS 41 17 00-2022",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "TL", "Fa", "Fv", "SDS", "SD1"],
       "fields": ["Zone", "S", "S-Wave", "SiteClass", "DampRatio"]
     },
@@ -921,7 +921,7 @@
       "tableKey": "Functions - Response Spectrum - Korean KBC 2009",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "Fa", "Fv", "SDS", "SD1"],
       "fields": ["Ss", "S1", "SiteClass", "DampRatio"]
     },
@@ -929,7 +929,7 @@
       "tableKey": "Functions - Response Spectrum - Korean KBC 2016",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "Fa", "Fv", "SDS", "SD1"],
       "fields": ["Ss", "S1", "Depth", "SiteClass", "DampRatio"]
     },
@@ -937,7 +937,7 @@
       "tableKey": "Functions - Response Spectrum - Mexico CFE-2008",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Z", "Class", "S", "Q", "I", "DampRatio"]
     },
@@ -945,7 +945,7 @@
       "tableKey": "Functions - Response Spectrum - Mexico CFE-93",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Z", "Class", "S", "Q", "I", "DampRatio"]
     },
@@ -953,7 +953,7 @@
       "tableKey": "Functions - Response Spectrum - Mexico NTC-2004",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Group", "GUID"],
+      "identityFields": ["Name", "Group", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "Behavior", "Correction", "DampRatio"]
     },
@@ -961,7 +961,7 @@
       "tableKey": "Functions - Response Spectrum - NBCC2005",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["PGA", "Sa02", "Sa05", "Sa1", "Sa2", "SiteClass", "Fa", "Fv", "DampRatio"]
     },
@@ -969,7 +969,7 @@
       "tableKey": "Functions - Response Spectrum - NBCC2010",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["PGA", "Sa02", "Sa05", "Sa1", "Sa2", "SiteClass", "Fa", "Fv", "DampRatio"]
     },
@@ -977,7 +977,7 @@
       "tableKey": "Functions - Response Spectrum - NBCC2015",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["PGA", "Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "SiteClass", "F02", "F05", "F1", "F2", "F5", "F10", "DampRatio"]
     },
@@ -985,7 +985,7 @@
       "tableKey": "Functions - Response Spectrum - NBCC2020",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "DampRatio"]
     },
@@ -993,7 +993,7 @@
       "tableKey": "Functions - Response Spectrum - NBCC2025",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Sa02", "Sa05", "Sa1", "Sa2", "Sa5", "Sa10", "DampRatio"]
     },
@@ -1001,7 +1001,7 @@
       "tableKey": "Functions - Response Spectrum - NBCC95",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["V", "Za", "Zv", "DampRatio"]
     },
@@ -1009,7 +1009,7 @@
       "tableKey": "Functions - Response Spectrum - NEHRP97",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Sds", "Sd1", "DampRatio"]
     },
@@ -1017,7 +1017,7 @@
       "tableKey": "Functions - Response Spectrum - NZS1170-2004",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["SoilClass", "Z", "R", "D", "ConsTSite", "SitePeriod", "DampRatio"]
     },
@@ -1025,7 +1025,7 @@
       "tableKey": "Functions - Response Spectrum - NZS4203",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["SF", "SoilCat", "DampRatio"]
     },
@@ -1033,7 +1033,7 @@
       "tableKey": "Functions - Response Spectrum - Peru NTE E030 2014",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "OccCat", "Ia", "Ip", "R0", "DampRatio"]
     },
@@ -1041,7 +1041,7 @@
       "tableKey": "Functions - Response Spectrum - Peru Norma E030",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "OccCat", "Config", "R", "DampRatio"]
     },
@@ -1049,7 +1049,7 @@
       "tableKey": "Functions - Response Spectrum - SI 413",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "SoilType", "GUID"],
+      "identityFields": ["Name", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Z", "I", "K", "DampRatio"]
     },
@@ -1057,7 +1057,7 @@
       "tableKey": "Functions - Response Spectrum - SNIP KR 20-02:2018",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Direction", "SoilType", "GUID"],
+      "identityFields": ["Name", "Direction", "SoilType", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["AgOverg", "AgvOverg", "k", "Tc", "Beta", "q", "DampRatio"]
     },
@@ -1065,7 +1065,7 @@
       "tableKey": "Functions - Response Spectrum - SP 14 13330 2014",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Direction", "GUID"],
+      "identityFields": ["Name", "Direction", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Seismicity", "SoilCat", "K0", "K1", "Kpsi", "NonlinSoil", "Asoil", "DampRatio"]
     },
@@ -1073,7 +1073,7 @@
       "tableKey": "Functions - Response Spectrum - TCVN 9386 2012",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Direction", "GroundType", "GUID"],
+      "identityFields": ["Name", "Direction", "GroundType", "GUID"],
       "readOnlyFields": ["Period", "Value", "S", "AvgOverAg", "Tb", "Tc", "Td", "Beta"],
       "fields": ["Ag", "q", "DampRatio"]
     },
@@ -1081,7 +1081,7 @@
       "tableKey": "Functions - Response Spectrum - TSC-2007",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value", "Ao"],
       "fields": ["Zone", "I", "SiteClass", "R", "DampRatio"]
     },
@@ -1089,7 +1089,7 @@
       "tableKey": "Functions - Response Spectrum - TSC-2018",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "Direction", "GUID"],
+      "identityFields": ["Name", "Direction", "GUID"],
       "readOnlyFields": ["Period", "Value", "Fs", "F1", "SDS", "SD1"],
       "fields": ["Ss", "S1", "TL", "R", "D", "I", "SiteClass", "DampRatio"]
     },
@@ -1097,7 +1097,7 @@
       "tableKey": "Functions - Response Spectrum - UBC 97",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Ca", "Cv", "DampRatio"]
     },
@@ -1113,7 +1113,7 @@
       "tableKey": "Functions - Response Spectrum - Venezuela COVENIN 1756-2 2001",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Period", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Period", "Value"],
       "fields": ["Zone", "SpecForm", "CorrFactor", "Class", "R", "DampRatio"]
     },
@@ -1121,7 +1121,7 @@
       "tableKey": "Functions - Steady State - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Frequency", "Filename", "ValueType", "FormatType", "GUID"],
+      "identityFields": ["Name", "Filename", "ValueType", "FormatType", "GUID"],
       "readOnlyFields": ["Frequency", "Value"],
       "fields": ["FreqUnits", "HeaderSkip", "PrefixSkip", "NumPoints", "EqualInt", "CharPerItem"]
     },
@@ -1137,7 +1137,7 @@
       "tableKey": "Functions - Time History - Cosine",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "Period", "GUID"],
+      "identityFields": ["Name", "Period", "GUID"],
       "readOnlyFields": ["Time", "Value"],
       "fields": ["StepsPerCyc", "NumCycles", "Amplitude"]
     },
@@ -1145,7 +1145,7 @@
       "tableKey": "Functions - Time History - From File",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "Filename", "ValueType", "FormatType", "GUID"],
+      "identityFields": ["Name", "Filename", "ValueType", "FormatType", "GUID"],
       "readOnlyFields": ["Time", "Value"],
       "fields": ["HeaderSkip", "PrefixSkip", "NumPoints", "EqualInt", "CharPerItem"]
     },
@@ -1153,7 +1153,7 @@
       "tableKey": "Functions - Time History - Matched to Response Spectrum",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "TgtRS", "RefTH", "GUID"],
+      "identityFields": ["Name", "TgtRS", "RefTH", "GUID"],
       "readOnlyFields": ["Time", "Value"],
       "fields": ["SpecMatchMethod", "TgtRSUnits", "RefTHUnits", "FreqRangeOpt", "f1", "f2", "nRecursions", "RecurFactor"]
     },
@@ -1161,7 +1161,7 @@
       "tableKey": "Functions - Time History - Ramp",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "GUID"],
+      "identityFields": ["Name", "GUID"],
       "readOnlyFields": ["Time", "Value"],
       "fields": ["RampTime", "Amplitude", "MaxTime"]
     },
@@ -1169,7 +1169,7 @@
       "tableKey": "Functions - Time History - Sawtooth",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "Period", "GUID"],
+      "identityFields": ["Name", "Period", "GUID"],
       "readOnlyFields": ["Time", "Value"],
       "fields": ["RampTime", "NumCycles", "Amplitude"]
     },
@@ -1177,7 +1177,7 @@
       "tableKey": "Functions - Time History - Sine",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "Period", "GUID"],
+      "identityFields": ["Name", "Period", "GUID"],
       "readOnlyFields": ["Time", "Value"],
       "fields": ["StepsPerCyc", "NumCycles", "Amplitude"]
     },
@@ -1185,7 +1185,7 @@
       "tableKey": "Functions - Time History - Triangular",
       "tableClass": "definitions",
       "family": "function",
-      "identityFields": ["Name", "Time", "Period", "GUID"],
+      "identityFields": ["Name", "Period", "GUID"],
       "readOnlyFields": ["Time", "Value"],
       "fields": ["NumCycles", "Amplitude"]
     },
@@ -1226,7 +1226,7 @@
       "tableKey": "Joint Assignments - Additional Mass",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["MassXY", "MassZ", "MMIX", "MMIY", "MMIZ"]
     },
@@ -1234,7 +1234,7 @@
       "tableKey": "Joint Assignments - Diaphragms",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["Diaphragm"]
     },
@@ -1242,7 +1242,7 @@
       "tableKey": "Joint Assignments - Floor Meshing Option",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["IncludeInMesh"]
     },
@@ -1250,7 +1250,7 @@
       "tableKey": "Joint Assignments - Panel Zone",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName", "GenPanelZone"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label", "GenPanelZone"],
       "fields": ["PanelZone"]
     },
@@ -1258,7 +1258,7 @@
       "tableKey": "Joint Assignments - Restraints",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName"],
+      "identityFields": ["UniqueName"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["UX", "UY", "UZ", "RX", "RY", "RZ"]
     },
@@ -1266,7 +1266,7 @@
       "tableKey": "Joint Loads Assignments - Force",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "XDim", "YDim", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "XDim", "YDim", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["FX", "FY", "FZ", "MX", "MY", "MZ"]
     },
@@ -1274,7 +1274,7 @@
       "tableKey": "Joint Loads Assignments - Temperature",
       "tableClass": "assignments",
       "family": "pointObject",
-      "identityFields": ["Story", "Label", "UniqueName", "LoadPattern", "GUID"],
+      "identityFields": ["UniqueName", "LoadPattern", "GUID"],
       "readOnlyFields": ["Story", "Label"],
       "fields": ["T"]
     },
@@ -1282,7 +1282,7 @@
       "tableKey": "Load Case Definitions - Buckling",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "NumModes", "EigenTol", "Notes"]
     },
@@ -1306,7 +1306,7 @@
       "tableKey": "Load Case Definitions - Hyperstatic",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "BaseCase", "SupportType", "RestType", "UserPoint1", "UserPoint2", "UserPoint3", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "BaseCase", "SupportType", "RestType", "UserPoint1", "UserPoint2", "UserPoint3", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["RelativeSF", "Notes"]
     },
@@ -1314,7 +1314,7 @@
       "tableKey": "Load Case Definitions - Linear Static",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Group", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "Notes"]
     },
@@ -1338,7 +1338,7 @@
       "tableKey": "Load Case Definitions - Power Spectral Density",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "GridSys", "ModalCase", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource", "GridSys"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "Angle", "FirstFreq", "LastFreq", "NumFreqInc", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "SpecFreq", "Notes"]
     },
@@ -1346,7 +1346,7 @@
       "tableKey": "Load Case Definitions - Response Spectrum",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "LoadName", "Function", "CoordSys", "ModalCase", "OverStory", "OverDiaph", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "LoadName", "Function", "ModalCase", "OverStory", "OverDiaph", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource", "CoordSys"],
       "fields": ["TransAccSF", "RotAccSF", "Angle", "ModalCombo", "RigidResp", "f1", "f2", "RigidCombo", "td", "DirCombo", "AbsSF", "EccenRatio", "OverEccen", "Notes"]
     },
@@ -1354,7 +1354,7 @@
       "tableKey": "Load Case Definitions - Steady State",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "GridSys", "ModalCase", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource", "GridSys"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "PhaseAngle", "Angle", "FirstFreq", "LastFreq", "NumFreqInc", "AddMFreq", "AddMDev", "Deviation", "AddSpFreq", "SpecFreq", "Notes"]
     },
@@ -1362,7 +1362,7 @@
       "tableKey": "Load Case Definitions - Time History - Linear Direct Integration",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "StiffType", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "Notes"]
     },
@@ -1370,7 +1370,7 @@
       "tableKey": "Load Case Definitions - Time History - Linear Modal",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "NumSteps", "StepSize", "Notes"]
     },
@@ -1378,7 +1378,7 @@
       "tableKey": "Load Case Definitions - Time History - Nonlin Direct Integration",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "IntType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["InitialCond", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "GeoNonlin", "NumSteps", "StepSize", "ProBy", "MassCoeff", "StiffCoeff", "ProTimeVal1", "ProDamping1", "ProTimeVal2", "ProDamping2", "Mode4Ratio", "Gamma", "Beta", "Theta", "Alpha", "Alpham", "SolScheme", "MaxSize", "MinSize", "EventTol", "MaxEvents", "MaxCSIters", "MaxNRIters", "IterTol", "LineSearch", "MaxSearches", "SearchTol", "SearchFact", "StopAnalysis", "MinEvStepSz", "MaxNullEvStp", "UseCorrStep", "Notes"]
     },
@@ -1386,7 +1386,7 @@
       "tableKey": "Load Case Definitions - Time History - Nonlinear Modal",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "MassSource", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "NonlinCase", "LoadType", "LoadName", "Function", "ModalCase", "MotionType", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["InitialCond", "LoadSF", "TransAccSF", "RotAccSF", "TimeFactor", "ArrivalTime", "Angle", "NumSteps", "StepSize", "StatPeriod", "MaxSubstep", "MinSubstep", "ForceTol", "EnergyTol", "MaxIter", "MinIter", "ConvFactor", "Notes"]
     },
@@ -2146,7 +2146,7 @@
       "tableKey": "Modal Case Definitions - Eigen",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Group", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["TargetRatio", "StatCorr", "MaxModes", "MinModes", "FreqShift", "CutoffFreq", "ConvTol", "AutoShift", "Notes"]
     },
@@ -2154,7 +2154,7 @@
       "tableKey": "Modal Case Definitions - Ritz",
       "tableClass": "definitions",
       "family": "loadCase",
-      "identityFields": ["Name", "Group", "MassSource", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
+      "identityFields": ["Name", "Group", "StiffType", "NonlinCase", "LoadType", "LoadName", "DesignType", "UserDesType", "GUID"],
       "readOnlyFields": ["MassSource"],
       "fields": ["MaxCycles", "TargetRatio", "MaxModes", "MinModes", "Notes"]
     },
