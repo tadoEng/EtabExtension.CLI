@@ -128,6 +128,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
 }
 function Set-TestRefusalReceipt($Result, $Request, [bool]$IsMember) {
     $mode=$script:FakeMode
+    $Result.limits.maxReceipts=$Request.limits.maxReceipts
     $withUnits=$mode -cin @('refusal-table-r9','refusal-table-restored-units')
     $Result.class='uncertain'; $Result.uncertainReason='hostFailure'; $Result.stdout=''
     $Result.thrown=@{
@@ -192,7 +193,14 @@ function Set-TestRefusalReceipt($Result, $Request, [bool]$IsMember) {
         'refusal-table-completed-count' { $o.calls.completed=3 }
         'refusal-table-trace-count' { $o.trace.receipts=3 }
         'refusal-table-access-count' { $o.calls.read=3 }
-        'refusal-table-over-receipt-cap' { $Result.limits.maxReceipts=3 }
+        { $_ -cin @('refusal-table-over-receipt-cap','refusal-table-raised-receipt-cap-and-counts') } {
+            $overCap=$Request.limits.maxReceipts+1
+            $o.calls.entered=$overCap; $o.calls.completed=$overCap; $o.calls.read=$overCap
+            $o.trace.receipts=$overCap
+            $o.tableGuard.sequence=$overCap+1; $o.guardRefusal.sequence=$overCap+1
+            if ($mode -ceq 'refusal-table-raised-receipt-cap-and-counts') { $Result.limits.maxReceipts=$overCap }
+        }
+        'refusal-table-mismatched-receipt-cap' { $Result.limits.maxReceipts=$Request.limits.maxReceipts+1 }
         'refusal-member-sequence' { $o.guardRefusal.sequence=4 }
         'refusal-table-unrestored' { $o.unitsRestored.length='ft' }
         'refusal-table-changed-file' { [IO.File]::AppendAllText($Request.expectedModelPath,'changed') }
@@ -682,7 +690,9 @@ try {
         @{mode='completed-count';code='// Fewer completions than entries'},
         @{mode='trace-count';code='// Fewer trace receipts than entries'},
         @{mode='access-count';code='// Read plus write counts differ from entries'},
-        @{mode='over-receipt-cap';code='// More entries than the trace cap'},
+        @{mode='over-receipt-cap';code='// More entries than the requested trace cap'},
+        @{mode='raised-receipt-cap-and-counts';code='// Raised receipt cap masks too many entries'},
+        @{mode='mismatched-receipt-cap';code='// Receipt cap differs even though counts fit'},
         @{mode='member-sequence';receipt='refusal-member-sequence';code='// Claimed dispatch after a latched SetLoads refusal'},
         @{mode='changed-file';code='// File'},@{mode='no-attestation';code='// Legacy receipt'},
         @{mode='unaccounted-write';code='// Unknown write'},

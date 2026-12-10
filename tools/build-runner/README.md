@@ -89,6 +89,7 @@ even if it says passed.
 Before completion, a write can return `REFUSED-NO-CHANGE` (exit 1) when ScriptHost attests to a
 pre-dispatch table or member guard refusal. The runner requires exactly one refusal and a complete,
 consistent trace with no apply, table edit, model-family write, or later exception, even if caught.
+The receipt must echo the request's `limits.maxReceipts` and the entered count must fit that cap.
 Read status counts cannot exceed entered reads. Any script writes must be successful
 `cSapModel.SetPresentUnits` calls, accounted for individually, with the original units restored.
 Both model paths must match the bound working copy. The runner also compares the bound .edb's

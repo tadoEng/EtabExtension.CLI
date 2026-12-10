@@ -260,13 +260,14 @@ function Get-BuildNoChangeRefusal($Result, $Session, $Context, $Check, $ModelHas
         Assert-Build ($Context.fresh -and $Result.schema -ceq $Session.schema -and $Result.runId -ceq $Context.runId -and
             $Result.scriptDigest -ceq $Context.digest -and $Result.class -ceq 'uncertain' -and
             $Result.uncertainReason -ceq 'hostFailure' -and $Result.denied.Count -eq 0) 'refusal-binding'
+        Assert-Build ($Result.limits.maxReceipts -eq $Context.maxReceipts) 'refusal-receipt-cap'
         Assert-Build ($null -eq $Result.thrown -or $Result.thrown.type -ceq 'EtabExtension.ScriptHost.Api.EtabsCallRefusedException') 'refusal-thrown'
         $observed=$Result.observed
         $guard=$observed.guardRefusal
         $calls=$observed.calls
         Assert-Build ($observed.trace.complete -and -not $observed.trace.truncated -and
             $observed.trace.receipts -eq $calls.entered -and $calls.completed -eq $calls.entered -and
-            $calls.entered -le $Result.limits.maxReceipts -and
+            $calls.entered -le $Context.maxReceipts -and
             $calls.read -eq ($calls.entered - $calls.write) -and $calls.refused -eq 1) 'refusal-trace'
         foreach ($name in @('nonZeroStatus','threw','incomplete')) { Assert-BuildZero $calls $name "refusal-calls-$name" }
         Assert-Build ($guard.line -gt 0 -and $guard.sequence -gt 0 -and $guard.sequence -le ($calls.entered + 1) -and
@@ -412,7 +413,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         $request=@{
             schema='scripthost.request.v1'; runId=$runId; etabsApiDll=(Join-Path ([IO.Path]::GetDirectoryName($Session.target.exePath)) 'ETABSv1.dll')
             units=$Session.units; writeFamilies=@()
-            code=$code; limits=@{wallClockSec=$Session.clock}; resultPath=(Join-Path $folder 'check.result.json')
+            code=$code; limits=@{wallClockSec=$Session.clock;maxReceipts=200000}; resultPath=(Join-Path $folder 'check.result.json')
         }
         if (-not $compareRun) { $request.writeFamilies=@($Session.families) }
         $verbs=if ($Kind -ceq 'check') { @('check') } else { @('check','run') }
@@ -435,11 +436,11 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
             Assert-Build $fresh 'receipt-fresh'
             $requestPath=Join-Path $folder "$verb.request.json"
             Save-BuildJson $requestPath $request
+            $context=@{fresh=$fresh;runId=$runId;digest=$digest;maxReceipts=$request.limits.maxReceipts}
             $exitCode=Invoke-BuildHost $Session.hostPath $verb $requestPath (Join-Path $folder $verb)
             Assert-Build ($exitCode -eq 0) "host-$verb-exit"
             Assert-Build (Test-Path -LiteralPath $request.resultPath -PathType Leaf) 'receipt-missing'
             $result=Read-BuildJson $request.resultPath
-            $context=@{fresh=$fresh;runId=$runId;digest=$digest}
             if ($verb -ceq 'check') {
                 Assert-Build ($result.schema -ceq 'scripthost.check.v1' -and $result.runId -ceq $runId -and $result.scriptDigest -ceq $digest -and $result.passed -ceq $true -and $result.denied -is [array] -and $result.denied.Count -eq 0 -and $result.members -is [array]) 'check-receipt'
                 Assert-BuildShape $result @{
