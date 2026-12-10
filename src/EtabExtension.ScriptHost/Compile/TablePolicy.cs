@@ -14,6 +14,7 @@ public sealed class TablePolicy
 {
     public const string SchemaId = "scripthost.table-policy.v2";
     public const string ResourceName = "table-policy.v23.json";
+    internal const string GridSystemNameList = "cGridSys.GetNameList";
 
     private readonly FrozenDictionary<string, TablePolicyRow> rows;
 
@@ -61,6 +62,8 @@ public sealed class TablePolicy
             if ((t.TableClass == TableClass.GridLines) != (t.TableKey == "Grid Definitions - Grid Lines")
                 || (t.TableClass == TableClass.GridLines && t.Family != ApiFamily.Grid))
                 throw new InvalidDataException($"table policy: {t.TableKey} has an invalid grid policy");
+            if (t.GridSystemSource != (t.RowPolicy == TableRowPolicy.AddOnly ? GridSystemNameList : null))
+                throw new InvalidDataException($"table policy: {t.TableKey} has an invalid grid system source");
             if (!map.TryAdd(t.TableKey, t)) throw new InvalidDataException($"table policy: duplicate key {t.TableKey}");
         }
         var closed = new HashSet<string>(StringComparer.Ordinal);
@@ -85,7 +88,8 @@ public enum TableClass
 }
 
 public sealed record TablePolicyRow(string TableKey, TableClass TableClass, ApiFamily Family,
-    IReadOnlyList<string> IdentityFields, IReadOnlyList<string> ReadOnlyFields, IReadOnlyList<string> Fields)
+    IReadOnlyList<string> IdentityFields, IReadOnlyList<string> ReadOnlyFields, IReadOnlyList<string> Fields,
+    string? GridSystemSource = null)
 {
     public TableRowPolicy RowPolicy => TableClass == TableClass.GridLines ? TableRowPolicy.AddOnly : TableRowPolicy.ExistingRowsOnly;
 }

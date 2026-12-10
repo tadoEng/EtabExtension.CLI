@@ -215,7 +215,7 @@ public sealed class Receipts : IObserveSink
             try
             {
                 if (s.Kind == CallSiteKind.TableEdit)
-                    trip = EditScopeGuard.CheckTable(tables.Find((string)arguments[0]!)!, receiver, arguments, run);
+                    trip = EditScopeGuard.CheckTable(tables.Find((string)arguments[0]!)!, model, receiver, arguments, run);
                 else if (s.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
                     EditScopeGuard.CheckLoads(s.Member, model ?? throw new InvalidOperationException("no trusted model"), receiver, arguments, run);
                 else throw new InvalidOperationException("unreviewed checked setter");

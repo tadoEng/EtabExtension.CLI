@@ -18,7 +18,9 @@ public sealed class GridLineRowPolicyTests
     public void only_the_grid_lines_table_admits_row_additions()
     {
         var tables = TablePolicy.Committed;
-        Assert.Equal(GridLines, Assert.Single(tables.Rows, r => r.RowPolicy == TableRowPolicy.AddOnly).TableKey);
+        var grid = Assert.Single(tables.Rows, r => r.RowPolicy == TableRowPolicy.AddOnly);
+        Assert.Equal(GridLines, grid.TableKey);
+        Assert.Equal("cGridSys.GetNameList", grid.GridSystemSource);
         Assert.Null(tables.Find("Grid Definitions - General"));
     }
 
@@ -31,6 +33,27 @@ public sealed class GridLineRowPolicyTests
     public void admit_x_and_y_ordinate_lines_and_scope_id_uniqueness_to_each_system() =>
         Admitted(Stage([.. Existing, Axis("2", "X (Cartesian)", "-3.5"),
             Change(Axis("1", "Y (Cartesian)", "2.5e2"), "Name", "SECOND")]));
+
+    // Mutation: derive system membership from the empty Grid Lines baseline.
+    [Fact]
+    public void add_nine_xy_lines_to_an_empty_grid_lines_table_for_an_existing_system()
+    {
+        string[][] rows =
+        [
+            Axis("1", "X (Cartesian)", "0"), Axis("2", "X (Cartesian)", "22"), Axis("3", "X (Cartesian)", "44"),
+            Axis("4", "X (Cartesian)", "66"), Axis("5", "X (Cartesian)", "88"),
+            Axis("A", "Y (Cartesian)", "0"), Axis("B", "Y (Cartesian)", "19"),
+            Axis("C", "Y (Cartesian)", "39.5"), Axis("D", "Y (Cartesian)", "58.5"),
+        ];
+        var run = Stage(rows.Select(row => Change(row, "Name", "G1")).ToArray(), before: [],
+            configure: t => t.GridSystemNames = ["G1"]);
+
+        Admitted(run);
+        Assert.Equal(["cSapModel.get_DatabaseTables", "cDatabaseTables.GetTableForEditingArray",
+            "cSapModel.get_GridSys", "cGridSys.GetNameList", "cDatabaseTables.SetTableForEditingArray",
+            "cDatabaseTables.ApplyEditedTables"], run.Trace.Calls);
+        Assert.DoesNotContain(run.Receipts!.ReturnCodes, r => r.Member == "cGridSys.GetNameList");
+    }
 
     [Fact]
     public void refuse_removing_an_existing_grid_line() =>
@@ -83,9 +106,35 @@ public sealed class GridLineRowPolicyTests
     public void refuse_duplicate_ids_among_new_rows_in_the_same_system() =>
         Refused(Stage([.. Existing, General("D"), Axis("D", "Y (Cartesian)")]), TableGuardReason.DuplicateGridLineId, "ID (Name=GRID)");
 
+    // Mutation: add names from existing Grid Lines to the host's system list.
     [Fact]
-    public void refuse_adding_a_line_to_an_unknown_grid_system() =>
-        Refused(Stage([.. Existing, Change(General("D"), "Name", "UNKNOWN")]), TableGuardReason.UnknownGridSystem, "Name (Name=UNKNOWN)");
+    public void refuse_adding_a_line_to_an_unknown_grid_system_even_if_the_baseline_has_lines_for_it() =>
+        Refused(Stage([ExistingX, General("D")], before: [ExistingX], configure: t => t.GridSystemNames = ["SECOND"]),
+            TableGuardReason.UnknownGridSystem, "Name (Name=GRID)");
+
+    // Mutation: use a prior script read or add names from the script's proposal to the trusted set.
+    [Fact]
+    public void refuse_a_name_added_by_the_script_to_its_own_grid_system_list()
+    {
+        var run = Stage([Change(General("D"), "Name", "UNKNOWN")], before: [], setup: """
+            int n = 0; string[] names = [];
+            SapModel.GridSys.GetNameList(ref n, ref names);
+            names[0] = "UNKNOWN";
+            """);
+
+        Refused(run, TableGuardReason.UnknownGridSystem, "Name (Name=UNKNOWN)");
+        Assert.Equal(2, run.Trace.Calls.Count(call => call == "cGridSys.GetNameList"));
+    }
+
+    [Theory]
+    [InlineData(1, "GRID")]
+    [InlineData(0, "")]
+    public void refuse_grid_line_additions_when_the_trusted_system_read_fails(int status, string name) =>
+        Refused(Stage([General("D")], before: [], configure: t =>
+        {
+            t.GridSystemReadStatus = status;
+            t.GridSystemNames = [name];
+        }), TableGuardReason.TrustedReadFailed);
 
     [Fact]
     public void refuse_a_zero_length_line_with_differently_formatted_endpoints() =>
@@ -143,13 +192,14 @@ public sealed class GridLineRowPolicyTests
     }
 
     private static FakeRun Stage(string[][] after, string[][]? before = null, string[]? fields = null,
-        string key = GridLines, string family = "grid", bool reverseColumns = false)
+        string key = GridLines, string family = "grid", bool reverseColumns = false, string setup = "", Action<Trace>? configure = null)
     {
         before ??= Existing;
         fields ??= Fields;
         var editFields = reverseColumns ? fields.Reverse().ToArray() : fields;
         var editData = after.SelectMany(row => reverseColumns ? row.Reverse() : row).ToArray();
         return Instrumented.Run($$"""
+            {{setup}}
             var db = SapModel.DatabaseTables;
             int v = 1; string[] f = [{{StringLiterals(editFields)}}], d = [{{StringLiterals(editData)}}];
             try { db.SetTableForEditingArray("{{key}}", ref v, ref f, {{after.Length}}, ref d); } catch { }
@@ -159,6 +209,8 @@ public sealed class GridLineRowPolicyTests
                 t.TableFields = fields;
                 t.TableData = before.SelectMany(row => row).ToArray();
                 t.TableRecords = before.Length;
+                t.GridSystemNames = ["GRID", "SECOND"];
+                configure?.Invoke(t);
             });
     }
 

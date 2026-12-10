@@ -163,7 +163,9 @@ for (const { table, importType, ret, fields } of inventory) {
         counts.closed[0]++;
         continue;
     }
-    tables.push({ tableKey: table, tableClass, family, identityFields, readOnlyFields, fields: editable });
+    const row = { tableKey: table, tableClass, family, identityFields, readOnlyFields, fields: editable };
+    if (tableClass === 'gridLines') row.gridSystemSource = 'cGridSys.GetNameList';
+    tables.push(row);
     counts[tableClass][0]++;
     counts[tableClass][1] += editable.length;
 }

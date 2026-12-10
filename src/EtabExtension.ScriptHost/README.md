@@ -158,8 +158,9 @@ Review the generated exact keys and the field lists before updating the runner p
 `Grid Definitions - Grid Lines` uses `addOnly` and requires `grid` alongside `tables` in
 `writeFamilies`. Existing rows keep their full identity multiset and may
 change only `Ordinate`, `BubbleLoc`, and `Visible`. A single edit may add up to 200 rows. Each new row
-must name a grid system present in the trusted pre-edit rows and use a nonempty ID unique within that
-system across existing and new rows. `X (Cartesian)` and `Y (Cartesian)` require a finite `Ordinate`.
+must name a grid system returned by a fresh host `cGridSys.GetNameList` call and use a nonempty ID
+unique within that system across existing and new rows. The host can add the first lines to a system
+whose Grid Lines table is empty. `X (Cartesian)` and `Y (Cartesian)` require a finite `Ordinate`.
 `General (Cartesian)` requires an empty `Ordinate` and finite `X1`, `Y1`, `X2`, `Y2` with distinct endpoints.
 New rows require `BubbleLoc` of `Start`, `End`, `Both`, or `None` and `Visible` of `Yes` or `No`.
 `Grid Definitions - General` remains outside the editable-table map.
@@ -261,9 +262,8 @@ Refusals, all before attach:
   Read-only fields may be omitted. If supplied, their cells must match the trusted rows and the host
   removes those columns from the setter payload. The Grid Lines policy validates extra rows against
   the rules above. This check finishes **before SetTableForEditingArray stages anything**,
-  hence before a later ApplyEditedTables; only the trusted read reaches ETABS first. The read may enter
-  ETABS' interactive editing flow; it stages no supplied edit. Host validation reads are excluded from
-  script receipts and read-back evidence.
+  hence before a later ApplyEditedTables. The baseline read may enter ETABS' interactive editing flow
+  without staging an edit. Host validation reads are excluded from script receipts and read-back evidence.
   A table trip records `observed.tableGuard` and latches later ETABS calls except table cancel for cleanup.
   Missing or renamed existing rows and changes to protected fields report `rowIdentityChanged`.
   The `field` value identifies the offending field or malformed argument. Row-level refusals include
@@ -343,8 +343,9 @@ of applied or read-back values; the existing table-edit facts retain those meani
   - Building the result calls nothing on the exception.
 - **COM surface.** `Etabs/ComSession.cs` is the only file that touches COM. The lifecycle pipeline retains
   the 9 entries in `SymbolPolicy.HostComMembers` (the original seven plus database navigation and startup cancel). Edit validation has a separate, closed, read-only list of
-  5 members: cSapModel.LoadCases, cLoadCases.GetTypeOAPI, both case GetLoads, and
-  cDatabaseTables.GetTableForEditingArray. Each read checks the terminal gate outside its lock, so a
+  7 members: `cSapModel.LoadCases`, `cLoadCases.GetTypeOAPI`, both case `GetLoads` calls,
+  `cDatabaseTables.GetTableForEditingArray`, `cSapModel.GridSys`, and `cGridSys.GetNameList`.
+  Each read checks the terminal gate outside its lock, so a
   blocked read cannot block timeout closure. A late read cannot admit a setter or update the frozen result.
   Names outside these lists are refused; validation cannot dispatch a write.
 - **Dialog probe.** The probe reads visible top-level `#32770` windows of the pid, with

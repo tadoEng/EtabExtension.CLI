@@ -26,7 +26,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     if ($Verb -ceq 'version') {
         $pins=Get-BuildPins $HostPath
         if ($script:FakeMode -ceq 'stale-table-policy') {
-            $pins.tablePolicy='70baa679201517bf58e3e5b6191ad911163a02ae3f24a8fa8d0d082c8bfcbe3a'
+            $pins.tablePolicy='7c03327feeb21f26d947cfc689a4ee9895b114edf53cbb4a267a31f70f2f4ad0'
         }
         return @{hostBuildId='fixture-build';contract='scripthost.v2';memberPolicySha256=$pins.memberPolicy;tablePolicySha256=$pins.tablePolicy}
     }
@@ -412,12 +412,12 @@ try {
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T15 Grid Lines write: $($answer[0])"
     'T15 Grid Lines write: examined=1; check and run carry grid intent, applied/read-back receipt accepted'
-    # T16 mutations: accept the previous table policy at Start, or omit a table's family from write intent.
+    # T16 mutations: accept the pre-fix Grid Lines policy at Start, or omit a table's family from write intent.
     $script:FakeMode='stale-table-policy'
     Expect-Failure { New-TestSession } 'host-policy'
     $script:FakeMode='auto-seismic-edit'
     $session=New-TestSession
-    Check ($session.pins.tablePolicy -ceq '7c03327feeb21f26d947cfc689a4ee9895b114edf53cbb4a267a31f70f2f4ad0') 'T16 table policy hash'
+    Check ($session.pins.tablePolicy -ceq 'dfc2de9f5f3f081b65bb8945a8bde565386230e0fd8c3c318ae09d941f16848a') 'T16 table policy hash'
     $code='// Synthetic ASCE 7-16 seismic drift row edit and read-back'
     [IO.File]::WriteAllText($scriptFile,$code)
     $answer=@(Invoke-BuildArguments @('-Write','-Label','auto seismic edit','-Script',$scriptFile))

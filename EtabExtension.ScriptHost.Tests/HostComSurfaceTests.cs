@@ -91,10 +91,11 @@ public sealed class HostComSurfaceTests
         Assert.Throws<HostComRefusedException>(() => ComSession.DispatchByName(etabs, "cFile.Save", null, []));
         Assert.IsType<ETABSv1.Helper>(ComSession.DispatchByName(etabs, "Helper..ctor", null, []));
 
-        // Five trusted edit reads, plus one refused write name; neither list admits a host save.
-        Assert.Equal(["cCaseResponseSpectrum.GetLoads", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray", "cLoadCases.GetTypeOAPI", "cSapModel.LoadCases"],
+        // Seven trusted edit reads, plus one refused write name; neither list admits a host save.
+        Assert.Equal(["cCaseResponseSpectrum.GetLoads", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray",
+            "cGridSys.GetNameList", "cLoadCases.GetTypeOAPI", "cSapModel.GridSys", "cSapModel.LoadCases"],
             ComSession.GuardReadMembers.Order(StringComparer.Ordinal));
-        Assert.Equal(5, ComSession.GuardReadMembers.Count);
+        Assert.Equal(7, ComSession.GuardReadMembers.Count);
         Assert.Throws<HostComRefusedException>(() => ComSession.GuardRead(new object(), "cFile.Save", [], new Compile.RunGate()));
 
         // (b)

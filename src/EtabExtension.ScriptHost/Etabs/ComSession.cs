@@ -95,7 +95,7 @@ public sealed class HostComDispatchException : Exception
 /// <summary>
 /// The ONLY file of the host that touches COM (§4, CM1-L8). Lifecycle dispatch goes through
 /// <see cref="Dispatch"/> and the ONE <see cref="Table"/> of 9 reviewed entries; a name outside the table is
-/// refused (<see cref="DispatchByName"/>). Edit validation uses the separate five-member read-only GuardRead list.
+/// refused (<see cref="DispatchByName"/>). Edit validation uses the separate seven-member read-only GuardRead list.
 /// The API DLL is loaded at run time from the request's path into the
 /// default load context, so the script's <c>ETABSv1</c> reference and the host's are ONE assembly (STOP 3).
 /// </summary>
@@ -248,6 +248,7 @@ public sealed class ComSession : IEtabsSession
     {
         "cSapModel.LoadCases", "cLoadCases.GetTypeOAPI", "cCaseStaticLinear.GetLoads",
         "cCaseResponseSpectrum.GetLoads", "cDatabaseTables.GetTableForEditingArray",
+        "cSapModel.GridSys", TablePolicy.GridSystemNameList,
     };
 
     internal static object? GuardRead(object target, string qualified, object?[] args, RunGate run)

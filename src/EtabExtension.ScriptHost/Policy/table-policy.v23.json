@@ -1211,7 +1211,8 @@
       "family": "grid",
       "identityFields": ["Name", "LineType", "ID", "Angle", "X1", "Y1", "X2", "Y2"],
       "readOnlyFields": [],
-      "fields": ["Ordinate", "BubbleLoc", "Visible"]
+      "fields": ["Ordinate", "BubbleLoc", "Visible"],
+      "gridSystemSource": "cGridSys.GetNameList"
     },
     {
       "tableKey": "Group Definitions",

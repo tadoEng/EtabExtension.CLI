@@ -68,6 +68,7 @@ public class FakeModel : DispatchProxy
             "cFrameObj.SetSection" when (string?)a[0] == "BOOM" => Boom(),
             "cStory.GetNameList" => Fill(a, 0, 1, 1, StoryNames, 3), // a NON-ZERO status
             "cPropFrame.GetNameList" => Fill(a, 0, 0, 1, Array.Empty<string>(), 5), // a NON-ZERO status
+            "cGridSys.GetNameList" => Fill(a, 0, trace.GridSystemNames.Length, 1, trace.GridSystemNames.ToArray(), trace.GridSystemReadStatus),
             "cLoadCases.GetTypeOAPI" => ReadCaseType(a),
             "cCaseStaticLinear.GetLoads" => ReadLoads(a, false),
             "cCaseResponseSpectrum.GetLoads" => ReadLoads(a, true),
@@ -156,6 +157,8 @@ public sealed class Trace(ScriptLog log)
     public string[] TableData { get; set; } = ["A", "X", "X (Cartesian)", "1", "", "", "", "", ""];
     public int TableRecords { get; set; } = 1;
     public int TableReadStatus { get; set; }
+    public string[] GridSystemNames { get; set; } = [];
+    public int GridSystemReadStatus { get; set; }
     public int CaseTypeStatus { get; set; }
     public int LoadsReadStatus { get; set; }
     public bool ThrowOnLoadsRead { get; set; }

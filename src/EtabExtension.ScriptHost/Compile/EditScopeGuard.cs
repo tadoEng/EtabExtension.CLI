@@ -38,7 +38,7 @@ internal static class EditScopeGuard
         }
     }
 
-    internal static (TableGuardReason Reason, string? Field)? CheckTable(TablePolicyRow policy, object receiver, object?[] edit, RunGate run)
+    internal static (TableGuardReason Reason, string? Field)? CheckTable(TablePolicyRow policy, object? model, object receiver, object?[] edit, RunGate run)
     {
         object?[] before = [edit[0], "", 0, null, -1, null];
         if (ComSession.GuardRead(receiver, "cDatabaseTables.GetTableForEditingArray", before, run) is not 0)
@@ -119,8 +119,18 @@ internal static class EditScopeGuard
             return (TableGuardReason.RowIdentityChanged, DescribeIdentityChange(identity, nameColumn, missing, unmatched,
                 Math.Min(oldCount, count) + 1));
         if (addedCount > MaxNewGridLines) return (TableGuardReason.NewRowLimitExceeded, null);
-        if (addedOffsets is not null && CheckNewGridLines(oldFields, oldData, fields, data, addedOffsets) is { } invalidGrid)
-            return invalidGrid;
+        if (addedOffsets is not null)
+        {
+            var grid = model is null ? null : ComSession.GuardRead(model, "cSapModel.GridSys", [], run);
+            object?[] names = [-1, null];
+            if (grid is null || ComSession.GuardRead(grid, TablePolicy.GridSystemNameList, names, run) is not 0)
+                return (TableGuardReason.TrustedReadFailed, null);
+            var systems = names[1] as string[] ?? [];
+            if (!Equals(names[0], systems.Length) || systems.Any(string.IsNullOrEmpty))
+                return (TableGuardReason.TrustedReadFailed, null);
+            if (CheckNewGridLines(systems.ToHashSet(StringComparer.Ordinal), oldFields, oldData, fields, data, addedOffsets) is { } invalidGrid)
+                return invalidGrid;
+        }
         if (readOnly.Count > 0)
         {
             var columns = Enumerable.Range(0, fields.Length).Where(i => !readOnly.Contains(fields[i])).ToArray();
@@ -173,21 +183,16 @@ internal static class EditScopeGuard
         string.IsNullOrEmpty(name) ? field : $"{field} (Name={name})";
 
     private static (TableGuardReason Reason, string? Field)? CheckNewGridLines(
-        string[] oldFields, string[] oldData, string[] fields, string[] data, List<int> addedOffsets)
+        HashSet<string> systems, string[] oldFields, string[] oldData, string[] fields, string[] data, List<int> addedOffsets)
     {
         var nameColumn = Array.IndexOf(oldFields, "Name");
         var idColumn = Array.IndexOf(oldFields, "ID");
         if (nameColumn < 0) return (TableGuardReason.TrustedReadFailed, "Name");
         if (idColumn < 0) return (TableGuardReason.TrustedReadFailed, "ID");
 
-        var systems = new HashSet<string>(StringComparer.Ordinal);
         var usedIds = new HashSet<(string Name, string Id)>();
         for (var offset = 0; offset < oldData.Length; offset += oldFields.Length)
-        {
-            var name = oldData[offset + nameColumn];
-            systems.Add(name);
-            usedIds.Add((name, oldData[offset + idColumn]));
-        }
+            usedIds.Add((oldData[offset + nameColumn], oldData[offset + idColumn]));
 
         foreach (var offset in addedOffsets)
         {
