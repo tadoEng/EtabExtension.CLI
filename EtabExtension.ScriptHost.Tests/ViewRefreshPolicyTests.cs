@@ -60,6 +60,22 @@ public sealed class ViewRefreshPolicyTests
     }
 
     [Fact]
+    public void check_reports_a_units_write_even_when_the_script_also_reads_and_refreshes()
+    {
+        using var h = new Harness();
+        var check = h.Check("""
+            SapModel.GetModelIsLocked();
+            SapModel.SetPresentUnits(eUnits.kip_ft_F);
+            SapModel.View.RefreshView(0, false);
+            """, "application");
+        Assert.True(check.Result!.Passed, check.Describe());
+        Assert.Contains(check.Result.Members, m => m.Member == "cSapModel.GetModelIsLocked" && m.Access == MemberAccess.Read);
+        Assert.Collection(check.Result.Members.Where(m => m.Access == MemberAccess.Write),
+            m => Assert.Equal("cSapModel.SetPresentUnits", m.Member),
+            m => Assert.Equal("cView.RefreshView", m.Member));
+    }
+
+    [Fact]
     public void refresh_forwards_arguments_and_counts_nonzero_returns_as_failed_application_calls()
     {
         using var h = new RunHarness();

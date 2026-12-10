@@ -6,6 +6,7 @@ $script:ComparisonPath = Join-Path $PSScriptRoot 'required-comparisons.v1.json'
 $script:PolicyRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../src/EtabExtension.ScriptHost/Policy'))
 $script:HomePath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'EtabExtension/build-sessions'
 $script:FixedFamilies = @('story','grid','material','frameSection','areaProperty','pointObject','frameObject','areaObject','label','diaphragm','group','loadPattern','loadCase','function','combo','tables','options','analysis','application')
+$script:ViewRefreshMembers = @('cView.RefreshView','cView.RefreshWindow')
 
 function Assert-Build($Condition, [string]$Predicate) {
     if (-not $Condition) { throw $Predicate }
@@ -122,7 +123,7 @@ function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock =
         modelPath=[IO.Path]::GetFullPath($Model); hostPath=$hostFull; hostBuildId=$version.hostBuildId
         schema='scripthost.result.v2'; families=$script:FixedFamilies; pins=$pins
         units=@{force='kip';length='ft';temperature='F'}; clock=$(if ($TestClock) { $TestClock } else { 600 })
-        testSession=($TestClock -gt 0); latched=$false; pending=$false; sequence=0
+        testSession=($TestClock -gt 0); latched=$false; pending=$false; sequence=0; completedAtSequence=$null
     }
     Save-BuildJson (Join-Path $folder 'session.json') $session
     [IO.File]::WriteAllText((Join-Path $folder 'runs.jsonl'),'')
@@ -132,7 +133,10 @@ function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock =
 function Get-BuildSession {
     $pointer = Read-BuildJson (Join-Path $script:HomePath 'current.json')
     Assert-Build ($pointer.id -cmatch '^[a-f0-9]{32}$') 'session-id'
-    Read-BuildJson (Join-Path $script:HomePath "$($pointer.id)/session.json")
+    $session=Read-BuildJson (Join-Path $script:HomePath "$($pointer.id)/session.json")
+    $completedAt=$session['completedAtSequence']
+    Assert-Build ($null -eq $completedAt -or ((Test-BuildInteger $completedAt) -and $completedAt -gt 0 -and $completedAt -le $session.sequence)) 'session-completion'
+    return $session
 }
 function Save-BuildSession($Session) { Save-BuildJson (Join-Path $script:HomePath "$($Session.id)/session.json") $Session }
 function Read-BuildLog($Session) {
@@ -243,8 +247,6 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
     Assert-Build ($Session.testSession -is [bool] -and -not $Session.testSession) 'test-session'
     Assert-BuildPins $Session
-    $memberPolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'member-policy.v23.json')
-    $viewMembers=@($memberPolicy.rows | Where-Object effect -CEQ 'viewOnly' | ForEach-Object member)
     $lastWrite=0; $lastOtherWrite=0; $trailingUnlocks=0
     for ($i=0; $i -lt $Rows.Count; $i++) {
         $row=$Rows[$i]
@@ -254,7 +256,7 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
             Assert-Build ($row.gate -ceq 'OK') 'failed-write'
             $modelMembers=@()
             if ($row.Contains('writeMembers') -and $row.writeMembers -is [array]) {
-                $modelMembers=@($row.writeMembers | Where-Object { $_ -cnotin $viewMembers })
+                $modelMembers=@($row.writeMembers | Where-Object { $_ -cnotin $script:ViewRefreshMembers })
                 if ($row.writeMembers.Count -gt 0 -and $modelMembers.Count -eq 0) { continue }
             }
             $lastWrite=$row.sequence
@@ -279,6 +281,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
     $rows = @(Read-BuildLog $Session)
     $compareRun = $Kind -ceq 'compare'
+    $completed = $null -ne $Session['completedAtSequence']
     if ($compareRun) { Assert-Build ($Name -cin (Get-BuildRequired).name) "unknown-comparison:$Name" }
     $runId='-'; $runEntered=$false
     $gate='FAILED host'; $counts=@{examined=$null;different=$null}; $members=@(); $unlocked=$false
@@ -324,6 +327,11 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                     timing=@{compileMs='int';totalMs='int'}
                 }
                 Assert-Build ($result.hostBuildId -ceq $Session.hostBuildId) 'check-build'
+                if ($completed) {
+                    foreach ($member in $result.members) {
+                        Assert-Build ($member.access -ceq 'read' -or ($member.access -ceq 'write' -and $member.member -cin $script:ViewRefreshMembers)) "complete-write-before-attach:$($member.member)"
+                    }
+                }
                 if ($compareRun) { Assert-Build (@($result.members | Where-Object { $_.access -ceq 'write' }).Count -eq 0) 'compare-write-before-attach' }
                 Assert-BuildPins $Session
             } else {
@@ -345,8 +353,8 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         }
         $gate=if ($Kind -ceq 'check') { 'CHECKED' } else { 'OK' }
     } catch { $gate="FAILED $($_.Exception.Message)" }
-    # A pre-run write refusal has not attempted a model change or consumed a sequence.
-    if ($Kind -ceq 'check' -or (-not $compareRun -and -not $runEntered)) { return $gate }
+    # Before completion, a refused comparison is still recorded as the latest attempt.
+    if ($Kind -ceq 'check' -or (-not $runEntered -and ($completed -or -not $compareRun))) { return $gate }
     $Session.sequence++
     $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);unlocked=$unlocked}
     [IO.File]::AppendAllText((Join-Path $script:HomePath "$($Session.id)/runs.jsonl"), ($row | ConvertTo-Json -Compress -Depth 10)+[Environment]::NewLine)
@@ -361,8 +369,10 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
     catch {
         $lockError=$_
         # IDs are observational even when another command owns the writer lock.
-        try { $script:AnswerIds.session=(Get-BuildSession).id } catch { }
-        if ($lockError.Exception.Message -ceq 'one-writer' -and $Mode -cin @('Write','Compare')) { Write-BuildLockRefusal }
+        $session=$null
+        try { $session=Get-BuildSession; $script:AnswerIds.session=$session.id } catch { }
+        if ($lockError.Exception.Message -ceq 'one-writer' -and $Mode -cin @('Write','Compare') -and
+            ($null -eq $session -or $null -eq $session['completedAtSequence'])) { Write-BuildLockRefusal }
         throw $lockError
     }
     try {
@@ -377,7 +387,15 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
         $script:AnswerIds.session=$session.id
         Assert-Build (-not (Test-Path -LiteralPath $latchPath)) 'lock-refused.latch'
         if ($Mode -ceq 'Complete') {
-            return Test-BuildCompletion $session @(Read-BuildLog $session) @(Get-BuildRequired)
+            $rows=@(Read-BuildLog $session)
+            $completedAt=$session['completedAtSequence']
+            if ($null -ne $completedAt) { $rows=@($rows | Select-Object -First $completedAt) }
+            $verdict=Test-BuildCompletion $session $rows @(Get-BuildRequired)
+            if ($null -eq $completedAt) {
+                $session['completedAtSequence']=$session.sequence
+                Save-BuildSession $session
+            }
+            return $verdict
         }
         Invoke-BuildRun $session $Mode.ToLowerInvariant() $Name $ScriptPath
     } finally { $lock.Dispose() }

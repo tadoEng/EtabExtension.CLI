@@ -93,8 +93,9 @@ windows and restores the default zoom. `Zoom: true` preserves the current zoom.
 
 Both calls are recorded as `application` writes in the v2 receipt so the runner checks their
 return codes. Cardex documents zero as success for `RefreshView`. Its `RefreshWindow` page
-specifies `Int32`, so the policy conservatively checks for zero there as well. The runner uses the
-pinned member policy to exclude these view-only calls when determining comparison staleness.
+specifies `Int32`, so the policy conservatively checks for zero there as well. These calls preserve
+the build runner's comparisons. After the runner persists completion, it checks the script's named
+members before attaching to ETABS and allows reads and these two writes.
 
 ### Table classes
 

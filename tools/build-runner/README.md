@@ -29,11 +29,13 @@ list. The policies beside this source tree must match the embedded policies repo
 published host's version command. A policy change requires a matching published host and a new session.
 The member policy with viewport refresh has SHA-256
 `6104cfc28391034795e3e6f7aab8625f11524b7a1a1a729b0d04affb30b5d063`.
-The table class policy has SHA-256
+The table policy has SHA-256
 `dfc2de9f5f3f081b65bb8945a8bde565386230e0fd8c3c318ae09d941f16848a`.
-This pin includes the Grid Lines policy that reads existing grid system names through
-`cGridSys.GetNameList`, so the host can add the first lines to an existing grid system.
-Scripts may set their needed units; ScriptHost must restore the original units.
+The required comparison list has SHA-256
+`0814caf8724c4e64b21908829056a7948a3dd0f6f034e268b9a14a714d3478ab`.
+The member policy includes `cGridSys.GetNameList` so scripts can read an existing grid system's
+name before adding its first grid lines. Before completion, scripts may set their needed units.
+ScriptHost must restore the original units.
 
 Write requests include `tables` for the table API and the family assigned to each editable table
 by the table policy. For example, use `grid` for Grid Lines additions, `material` for material
@@ -55,10 +57,10 @@ write/compare parameter sets expose no process, model, families, clock, receipt 
 An exclusive file handle covers Start, Check, Write, Compare and Complete.
 Check compiles with the session pins and write families in its own run folder, writing
 check.request.json and check.result.json. It returns CHECKED or FAILED followed by a predicate,
-without attaching, adding a log row, or arming a latch. A Check lock refusal creates no latch marker. A Write or Compare
+without attaching, adding a log row, or arming a latch. Before completion, a Write or Compare
 refused because that lock is held creates a separate lock-refused.latch marker using CreateNew,
 without taking the lock. Repeated refusals retain the marker. Write, Compare and Complete
-refuse while it exists; only a successful new Start clears it, after the engineer starts over.
+refuse while it exists. A successful new Start clears it.
 Every run receives a new UUID, request file and previously absent result path beneath the session directory. The code is read once
 and its UTF-8 digest is bound to the request and both receipts. A successful compile check precedes
 run; a failed check never reaches run. Host output is captured in separate stdout/stderr files.
@@ -115,13 +117,17 @@ zero examined items or any difference refuse completion. Non-results comparisons
 last model write. Results comparisons may precede one final successful unlock, provided its
 only observed model write member is `cSapModel.SetModelIsLocked` and the model was observed unlocked.
 They must follow every earlier model write. The log must have consecutive sequence numbers and match the
-session's persisted count. A test or latched session cannot print COMPLETE.
+session's persisted count. A test or latched session cannot print COMPLETE. A successful Complete
+saves the verified log sequence in the session. Call `-Complete` again to save the sequence for a
+session completed with an older runner.
 
 After `COMPLETE`, run a `-Write` script containing `SapModel.View.RefreshView(0, false);` to show
 the finished model at the default zoom. The runner serializes this call with other ETABS work and
-checks its receipt. A successful refresh-only write preserves all `C-*` comparisons, including when
-the script uses `RefreshWindow` instead. A write that also changes the model follows the usual
-comparison ordering rules.
+checks its receipt. After completion, scripts may read any members allowed by ScriptHost and call
+`cView.RefreshView` or `cView.RefreshWindow`. `-Compare` still requires read-only scripts. The runner
+rejects `cSapModel.SetPresentUnits` and every other script write during the compile check, before
+ScriptHost attaches to ETABS. Refusals leave the verified completion sequence, run log and latch
+state intact. Later reads and refreshes preserve the `C-*` evidence used to establish completion.
 
 The agent authors the comparison code and reports its counts. The runner establishes read-only
 execution, ordering and coverage of the required names; it does not independently establish that
@@ -152,6 +158,7 @@ runner requests and acceptance of an applied and read-back table edit receipt.
 T16 checks that Start rejects a host with the previous table policy hash and accepts the ASCE 7-16
 edit receipt with `loadPattern` intent in both runner requests.
 T17 checks material definition and frame load assignment receipts and their write families in both requests.
-T18 checks the member policy pin, successful refreshes after COMPLETE, and comparison staleness
-for refresh-only and mixed writes.
+T18 checks the member policy pin, persisted completion, and post-completion reads and refreshes.
+It catches removal of the compile-check gate that refuses `SetPresentUnits` alongside `RefreshView`
+and verifies that refused attempts leave completion intact.
 Do not store working scripts, model information or live receipts in this repository.

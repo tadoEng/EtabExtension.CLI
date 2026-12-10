@@ -60,6 +60,9 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $members=@($tableWrites | ForEach-Object { @{member=$_;family='tables';access='write';returns='csiStatus';callable=$true} })
         }
         $members+=@($applicationWrites | ForEach-Object { @{member=$_;family='application';access='write';returns='csiStatus';callable=$true} })
+        if ($req.code.Contains('.GetModelIsLocked(')) {
+            $members+=@{member='cSapModel.GetModelIsLocked';family='analysis';access='read';returns='data';callable=$true}
+        }
         $denied=@(); $passed=$true
         if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
         if ($req.code -ceq 'compile error') { $passed=$false }
@@ -84,7 +87,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $result.observed.calls.write=$applicationWrites.Count
             $result.observed.familiesWritten=@(@{family='application';successful=$applicationWrites.Count;failed=0;uncertain=0})
             $result.observed.returnCodes=@($applicationWrites | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
-        } elseif ($req.writeFamilies.Count -gt 0 -or $script:FakeMode -ceq 'mutated') {
+        } elseif ($req.code.Contains('SetModelIsLocked') -or $script:FakeMode -cin @('mutated','failed-write')) {
             $result.class='mutated'
             $result.observed.calls.write=1
             $result.observed.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
@@ -163,6 +166,7 @@ try {
     Check ($answer.Count -eq 2 -and $answer[0] -ceq 'COMPLETE' -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-") 'A-7 compile failure retry must reach COMPLETE'
     Check ($state.sequence -eq 22 -and $rows.Count -eq 22 -and $script:RunCalls -eq 22 -and ($rows | Where-Object kind -CEQ 'compare' | Measure-Object examined -Sum).Sum -eq 231) 'A-7 completed sequence and comparison examined counts'
     $examined++
+    $code='SapModel.View.RefreshView(0, false);'
     [IO.File]::WriteAllText($scriptFile,$code)
     $script:FakeMode='failed-write'
     $answer=@(Invoke-BuildArguments @('-Write','-Label','run failure','-Script',$scriptFile))
@@ -311,7 +315,8 @@ try {
         [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=0")
         Check ((Invoke-BuildCommand 'Compare' $item.name $scriptFile) -ceq 'OK') "lock sequence compare $($item.name)"
     }
-    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'lock sequence initial completion'
+    $state=Get-BuildSession
+    Check ((Test-BuildCompletion $state @(Read-BuildLog $state) $required) -ceq 'COMPLETE') 'lock sequence is ready for completion'
     [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
     $handle=Enter-BuildLock
     try {
@@ -404,11 +409,15 @@ try {
     [IO.File]::WriteAllLines($logPath,@((Read-LogFixture 'good') | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
     Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'persisted completion'
     'T10 unlock and persistence: examined=2; locked model refused, persisted good log COMPLETE'
-    # T18 mutations: refresh must not stale C-*; mixing a refresh with a model write must not preserve stale C-*.
+    # T18 mutation: drop the post-COMPLETE write-member gate and let SetPresentUnits run alongside RefreshView.
     $script:FakeMode='stale-member-policy'
     Expect-Failure { New-TestSession } 'host-policy'
     $script:FakeMode='good'
     Check ($session.pins.memberPolicy -ceq '6104cfc28391034795e3e6f7aab8625f11524b7a1a1a729b0d04affb30b5d063') 'T18 member policy hash'
+    Check ($session.pins.comparisons -ceq '0814caf8724c4e64b21908829056a7948a3dd0f6f034e268b9a14a714d3478ab') 'T18 required comparisons hash'
+    $state=Get-BuildSession
+    $completedAt=$state.completedAtSequence
+    Check ($completedAt -eq $state.sequence -and $completedAt -eq $locked.Count) 'T18 COMPLETE must persist its verified sequence'
     $refreshScript=Join-Path $script:TestRoot 'refresh.cs'
     foreach ($method in @('RefreshView','RefreshWindow')) {
         $code=if ($method -ceq 'RefreshView') { 'SapModel.View.RefreshView(0, false);' } else { 'SapModel.View.RefreshWindow(0);' }
@@ -420,12 +429,35 @@ try {
     }
     $rows[22].writeMembers+= 'cView.RefreshView'
     Check ((Test-BuildCompletion $state $rows $required) -ceq 'COMPLETE') 'T18 refresh alongside unlock preserves the results exception'
-    [IO.File]::WriteAllText($refreshScript,'SapModel.SetPresentUnits(eUnits.kip_ft_F); SapModel.View.RefreshView(0, false);')
-    Check ((Invoke-BuildCommand 'Write' 'units and refresh' $refreshScript) -ceq 'OK') 'T18 mixed application write'
-    $rows=@(Read-BuildLog (Get-BuildSession))
-    Check ($rows[-1].writeMembers.Count -eq 2) 'T18 mixed application receipt'
-    Expect-Failure { Invoke-BuildCommand 'Complete' } 'comparison-stale:C-MATERIAL'
-    'T18 refresh staleness: examined=5; old host refused, each refresh preserves C-*, mixed unlock exempt, mixed model write stales C-*'
+    [IO.File]::WriteAllText($refreshScript,'SapModel.GetModelIsLocked(); SapModel.View.RefreshView(0, false); SapModel.View.RefreshWindow(0);')
+    Check ((Invoke-BuildCommand 'Write' 'both refreshes and a read' $refreshScript) -ceq 'OK') 'T18 both refreshes and reads are allowed together'
+    [IO.File]::WriteAllText($refreshScript,'SapModel.GetModelIsLocked();')
+    Check ((Invoke-BuildCommand 'Write' 'read only' $refreshScript) -ceq 'OK') 'T18 an empty write-member set is allowed'
+    $state=Get-BuildSession
+    $logBefore=[IO.File]::ReadAllText($logPath)
+    $runsBefore=$script:RunCalls
+    $refusals=@(
+        @{mode='Write';name='mixed';code='SapModel.SetPresentUnits(eUnits.kip_ft_F); SapModel.View.RefreshView(0, false);';verdict='FAILED complete-write-before-attach:cSapModel.SetPresentUnits'}
+        @{mode='Write';name='other family';code='SapModel.SetModelIsLocked(false);';verdict='FAILED complete-write-before-attach:cSapModel.SetModelIsLocked'}
+        @{mode='Check';name='';code='SapModel.SetPresentUnits(eUnits.kip_ft_F);';verdict='FAILED complete-write-before-attach:cSapModel.SetPresentUnits'}
+        @{mode='Compare';name='C-STORY';code='compile error';verdict='FAILED host-check-exit'}
+    )
+    foreach ($attempt in $refusals) {
+        [IO.File]::WriteAllText($refreshScript,$attempt.code)
+        $answer=@(Invoke-BuildAnswer $attempt.mode $attempt.name $refreshScript)
+        $ids=Assert-AnswerIds $answer $session $attempt.code
+        Check ($answer[0] -ceq $attempt.verdict) "T18 expected $($attempt.verdict), got $($answer[0])"
+        Check (-not (Test-Path (Join-Path $script:HomePath "$($ids.session)/$($ids.run)/run.request.json"))) 'T18 refusal must precede the run request'
+    }
+    $handle=Enter-BuildLock
+    try { Expect-Failure { Invoke-BuildCommand 'Write' 'contended' $refreshScript } 'one-writer' } finally { $handle.Dispose() }
+    $after=Get-BuildSession
+    Check ($script:RunCalls -eq $runsBefore -and $after.sequence -eq $state.sequence -and
+        $after.completedAtSequence -eq $completedAt -and -not $after.pending -and -not $after.latched -and
+        [IO.File]::ReadAllText($logPath) -ceq $logBefore -and
+        -not (Test-Path -LiteralPath (Join-Path $script:HomePath 'lock-refused.latch'))) 'T18 refusals must leave COMPLETE and its log intact'
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T18 session is still COMPLETE after refusals'
+    'T18 persisted completion: examined=11; old host refused, four read/refresh runs accepted, mixed unlock exempt, five post-COMPLETE attempts refused without run or latch'
     # Mutation: accept a string as the check's Boolean success flag, then attach.
     $session=New-TestSession; $script:FakeMode='malformed-check'; $script:RunCalls=0
     $result=Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile
