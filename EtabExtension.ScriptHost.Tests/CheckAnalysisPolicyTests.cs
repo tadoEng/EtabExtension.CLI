@@ -22,8 +22,6 @@ public sealed class CheckAnalysisPolicyTests
         {
             ("cAnalyze.RunAnalysis", ApiFamily.Analysis, MemberAccess.Write, ReturnClass.CsiStatus,
                 "SapModel.Analyze.RunAnalysis();"),
-            ("cSapModel.SetModelIsLocked", ApiFamily.Analysis, MemberAccess.Write, ReturnClass.CsiStatus,
-                "SapModel.SetModelIsLocked(false);"),
             ("cSapModel.GetModelIsLocked", ApiFamily.Application, MemberAccess.Read, ReturnClass.Data,
                 "SapModel.GetModelIsLocked();"),
             ("cAnalysisResults.BaseReact", ApiFamily.Results, MemberAccess.Read, ReturnClass.CsiStatus,
@@ -99,9 +97,9 @@ public sealed class CheckAnalysisPolicyTests
             }
             examined++;
         }
-        Assert.Equal(12, examined);
-        Assert.Equal(12, cases.Select(c => c.Member).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(4, writes);
+        Assert.Equal(11, examined);
+        Assert.Equal(11, cases.Select(c => c.Member).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(3, writes);
         Assert.Equal(8, cases.Count(c => c.Access == MemberAccess.Read));
     }
 
@@ -111,8 +109,8 @@ public sealed class CheckAnalysisPolicyTests
     {
         var cases = new[]
         {
-            ("SapModel.LoadCases.ResponseSpectrum.SetCase(\"NEW\");", "loadCase", DenyFamily.EtabsUnclassified),
-            ("bool[] dof = new bool[6]; SapModel.Analyze.SetActiveDOF(ref dof);", "analysis", DenyFamily.EtabsUnclassified),
+            ("SapModel.SetModelIsLocked(false);", "analysis", DenyFamily.EtabsModelLock),
+            ("bool[] dof = new bool[6]; SapModel.Analyze.SetActiveDOF(ref dof);", "analysis", DenyFamily.EtabsAnalysisRun),
             ("SapModel.Analyze.CreateAnalysisModel();", "analysis", DenyFamily.EtabsAnalysisRun),
             ("SapModel.Analyze.DeleteResults(\"EXISTING\");", "analysis", DenyFamily.EtabsAnalysisRun),
             ("SapModel.File.Save(\"model.edb\");", "application", DenyFamily.EtabsFile),
@@ -133,20 +131,16 @@ public sealed class CheckAnalysisPolicyTests
         Assert.Equal(5, examined);
     }
 
-    /// <summary>Examines 1 altered row. Mutation: admit every analysis effect.</summary>
     [Fact]
-    public void only_the_exact_reviewed_analysis_effect_is_callable()
+    public void two_analysis_runs_are_admitted_and_the_third_is_refused_before_dispatch()
     {
-        const string member = "cAnalyze.GetActiveDOF";
-        var row = MemberPolicy.Committed.Find(member)! with { Effect = EffectClass.Analysis };
-        var policy = MemberPolicy.FromRows(MemberPolicy.Committed.Rows.Where(r => r.Member != member).Append(row));
-        using var h = new Harness();
-        var run = h.CheckWith(policy, "bool[] dof = null; SapModel.Analyze.GetActiveDOF(ref dof);", "analysis");
-        Assert.NotNull(run.Result);
-        Assert.False(run.Result.Passed, run.Describe());
-        Assert.DoesNotContain(run.Result.Diagnostics, d => d.Severity == "error");
-        Assert.Single(run.Result.Denied, d => d.Family == DenyFamily.EtabsAnalysisRun);
-        Assert.Equal(1, run.Result.Members.Count(m => m.Member == member));
+        var run = Instrumented.Run("""
+            SapModel.Analyze.RunAnalysis();
+            SapModel.Analyze.RunAnalysis();
+            SapModel.Analyze.RunAnalysis();
+            """, ["analysis"]);
+        Assert.Equal(2, run.Trace.Calls.Count(call => call == "cAnalyze.RunAnalysis"));
+        Assert.Equal("analysisRunLimit", run.Receipts!.Snapshot().GuardRefusal!.Reason);
     }
 
     /// <summary>
@@ -159,8 +153,8 @@ public sealed class CheckAnalysisPolicyTests
         using var h = new RunHarness();
         var run = h.Run("""
             SapModel.Analyze.RunAnalysis();
-            SapModel.SetModelIsLocked(false);
-            SapModel.SetModelIsLocked(true); // fake returns status 7
+            SapModel.Analyze.SetRunCaseFlag("EXISTING", true);
+            SapModel.Analyze.SetRunCaseFlag("FAIL", true); // fake returns status 7
             string[] t = { "Load" }, l = { "EXISTING_PATTERN" }; double[] s = { 4.5 };
             SapModel.LoadCases.StaticLinear.SetLoads("EXISTING", 1, ref t, ref l, ref s);
             SapModel.Results.Setup.DeselectAllCasesAndCombosForOutput();
@@ -177,6 +171,22 @@ public sealed class CheckAnalysisPolicyTests
         Assert.Equal(4, families.Sum(f => f.Successful + f.Failed + f.Uncertain));
         Assert.Equal(4, run.Result.Observed.Calls.Write);
         Assert.Equal(2, JsonNode.Parse(run.ResultText!)!["observed"]!["familiesWritten"]!.AsArray().Count);
+    }
+
+    [Theory]
+    [InlineData(false, 4, false)]
+    [InlineData(true, 1, false)]
+    [InlineData(true, 4, true)]
+    public void design_reads_require_a_locked_model_with_finished_analysis(bool locked, int caseStatus, bool allowed)
+    {
+        using var h = new RunHarness();
+        h.World.Locked = locked;
+        h.World.Trace.AnalysisCaseStatus = caseStatus;
+        var run = h.Run("""string code = ""; SapModel.DesignConcrete.GetCode(ref code);""");
+        Assert.Equal(allowed, run.Result!.Thrown is null);
+        Assert.Equal(allowed, run.ScriptCalls.Contains("cDesignConcrete.GetCode", StringComparer.Ordinal));
+        if (!allowed)
+            Assert.Equal("designReadRequiresAnalysis", run.Result.Observed.GuardRefusal!.Reason);
     }
 
     private static string JsonName(ApiFamily family) => char.ToLowerInvariant(family.ToString()[0]) + family.ToString()[1..];

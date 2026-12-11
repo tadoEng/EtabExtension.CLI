@@ -36,7 +36,7 @@ public sealed record PolicyCounts(
         SymbolPolicy.DeniedEtabsMembers.Select(x => x.Member).Distinct(StringComparer.Ordinal).Count(),
         Enum.GetValues<DenyFamily>().Length,
         Enum.GetValues<TableGuardReason>().Length,
-        Compile.ApiFamilies.Table.Select(r => r.Family).Distinct().Count(),
+        Enum.GetValues<ApiFamily>().Length,
         Compile.ApiFamilies.InterfaceCount,
         SymbolPolicy.HostComMembers.Distinct(StringComparer.Ordinal).Count(),
         Enum.GetValues<EffectClass>().Length,

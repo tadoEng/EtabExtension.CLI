@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using EtabExtension.ScriptHost.Api;
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
@@ -53,6 +54,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
     private bool? modelIsLocked;
     private DialogInfo? dialog;
     private ThrownInfo? thrown;
+    private ComFailureInfo? comFailure;
     private long attachMs;
     private long runMs;
     private Frozen? frozen;
@@ -147,9 +149,11 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         {
             // the watcher closed the run: nothing more is dispatched or recorded
         }
-        catch (HostComDispatchException)
+        catch (HostComDispatchException e)
         {
             TryCommit(() => reasons.Add(UncertainReason.ComFailure));
+            var detail = ComFailureInfo.Capture(e.InnerException ?? e);
+            TryCommit(() => comFailure = detail);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -238,7 +242,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             }
 
             // step 12: the script, with the host receipts installed on ITS flow
-            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate, session.SapModel);
+            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate, session.SapModel, request.Limits.MaxAnalysisRuns);
             gate.Commit(() =>
             {
                 receipts = book;
@@ -248,10 +252,27 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             var run = Stopwatch.StartNew();
             using (book.Install())
             {
-                var state = script.RunAsync(new HostGlobals(session.SapModel, log, checks), catchException: _ => true).GetAwaiter().GetResult();
-                if (state.Exception is { } e)
+                // Scripts cannot start threads or await. Scope the process-wide notification to this script's STA.
+                var scriptThread = Environment.CurrentManagedThreadId;
+                var scriptAssemblyName = script.GetCompilation().AssemblyName;
+                void ObserveException(object? sender, FirstChanceExceptionEventArgs args)
                 {
-                    CaptureThrown(e); // inside the watched phase, observation still installed (Sol r1 P1-3 on #50)
+                    if (Environment.CurrentManagedThreadId == scriptThread) book.ObserveScriptException(args.Exception, scriptAssemblyName);
+                }
+
+                AppDomain.CurrentDomain.FirstChanceException += ObserveException;
+                try
+                {
+                    var state = script.RunAsync(new HostGlobals(session.SapModel, log, checks, request.Input), catchException: _ => true)
+                        .GetAwaiter().GetResult();
+                    if (state.Exception is { } e)
+                    {
+                        CaptureThrown(e); // inside the watched phase, observation still installed (Sol r1 P1-3 on #50)
+                    }
+                }
+                finally
+                {
+                    AppDomain.CurrentDomain.FirstChanceException -= ObserveException;
                 }
             }
             gate.Commit(() => runMs = run.ElapsedMilliseconds);
@@ -335,8 +356,10 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         ModelIsLocked: abandoned ? null : modelIsLocked,
         Dialog: dialog,
         Thrown: thrown,
+        ComFailure: comFailure,
         Receipts: receipts?.Snapshot(),
         Log: log.Snapshot(),
+        LastLogLine: log.LastLine,
         Claims: [.. checks.Claims.Select(c => new ClaimItem(c.Key, c.Value))],
         AttachMs: attachMs,
         RunMs: runMs));
@@ -354,8 +377,10 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         bool? ModelIsLocked,
         DialogInfo? Dialog,
         ThrownInfo? Thrown,
+        ComFailureInfo? ComFailure,
         ReceiptSnapshot? Receipts,
         (string Text, bool Truncated) Log,
+        string? LastLogLine,
         IReadOnlyList<ClaimItem> Claims,
         long AttachMs,
         long RunMs);
@@ -391,6 +416,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         RunId = raw.RunId,
         HostBuildId = Cli.HostBuildId,
         ScriptDigest = outcome.ScriptDigest,
+        InputsSha256 = request.Raw.Inputs?.Sha256,
         Class = Classifier.Classify(new RunFacts { RejectedBeforeAttach = true }).Class,
         UncertainReason = null,
         Attached = false,
@@ -411,6 +437,12 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         var f = frozen ?? throw new InvalidOperationException("the result is built only from a closed run");
         var calls = f.Receipts?.Calls;
         var reasons = new HashSet<UncertainReason>([.. f.Reasons, .. watcher]);
+        // The table-guard classifier takes precedence even over independent failures.
+        // The receipt snapshot also withholds attestation after a later script exception, including a caught one.
+        var guardRefusal = reasons.Count == 0 &&
+            (f.Thrown is null || f.Thrown.Type == typeof(EtabsCallRefusedException).FullName)
+            ? f.Receipts?.GuardRefusal
+            : null;
         if (f.Receipts?.ScopeGuardFailed == true) reasons.Add(UncertainReason.HostFailure);
         var facts = new RunFacts { Attached = attached, Reasons = reasons, Calls = calls, TableGuard = f.Receipts?.TableGuard };
         var (cls, reason) = Classifier.Classify(facts);
@@ -420,14 +452,17 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             RunId = raw.RunId,
             HostBuildId = Cli.HostBuildId,
             ScriptDigest = outcome.ScriptDigest,
+            InputsSha256 = request.Raw.Inputs?.Sha256,
             Class = cls,
             UncertainReason = reason,
             Attached = attached,
             Diagnostics = outcome.Diagnostics,
             Denied = outcome.Denied,
             Stdout = f.Log.Text,
+            LastLogLine = f.LastLogLine,
             StdoutTruncated = f.Log.Truncated,
             Thrown = f.Thrown,
+            ComFailure = f.ComFailure ?? f.Receipts?.ComFailure,
             Observed = new Observed
             {
                 ModelFileBefore = f.ModelFileBefore,
@@ -440,8 +475,10 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
                 UnitStatuses = f.Statuses,
                 Calls = calls ?? new CallCounts(0, 0, 0, 0, 0, 0, 0, 0),
                 TableGuard = f.Receipts?.TableGuard,
+                GuardRefusal = guardRefusal,
                 Trace = f.Receipts?.Trace ?? new TraceInfo(0, true, false),
                 ReturnCodes = f.Receipts?.ReturnCodes ?? [],
+                NonZeroStatuses = f.Receipts?.NonZeroStatuses is { Count: > 0 } statuses ? statuses : null,
                 TableEdits = f.Receipts?.TableEdits ?? [],
                 FamiliesWritten = f.Receipts?.FamiliesWritten ?? [],
             },

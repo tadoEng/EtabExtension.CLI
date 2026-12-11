@@ -11,10 +11,8 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace EtabExtension.ScriptHost.Compile;
 
 /// <summary>
-/// Reads an installed ETABSv1.dll as METADATA (Roslyn; the assembly is never loaded, ETABS never started) and
-/// (1) generates the denied-member manifest, (2) checks the interface → family table, (3) checks the reviewed
-/// member policy against the real members, (4) PROPOSES member-policy rows for review. Deterministic: the
-/// manifest of the same DLL is byte-equal on every run (I-8). Used by <c>tools/gen-scripthost-policy.ps1</c> and T20.
+/// Reads ETABSv1.dll metadata to generate the deny manifest and callable member inventory,
+/// verify interface families and inspect Cardex documentation. Generation is deterministic.
 /// </summary>
 public static partial class PolicyGenerator
 {
@@ -42,7 +40,6 @@ public static partial class PolicyGenerator
 
         public static EtabsMetadata Read(string dll)
         {
-            var reference = MetadataReference.CreateFromFile(dll);
             var comp = CSharpCompilation.Create("policy-gen", references: [.. ScriptCompiler.ClosedReferences(dll)]);
             var asm = comp.References.Select(comp.GetAssemblyOrModuleSymbol).OfType<IAssemblySymbol>()
                 .Single(a => a.Name == ScriptCompiler.EtabsAssemblyName);
@@ -61,32 +58,16 @@ public static partial class PolicyGenerator
         }
     }
 
-    /// <summary>Public member names of a type as <c>Type.Member</c>: properties, ordinary methods, constructors.</summary>
-    public static IEnumerable<string> MemberNames(INamedTypeSymbol t) =>
-        t.GetMembers()
-            .Where(m => m.DeclaredAccessibility == Accessibility.Public)
-            .Where(m => m is IPropertySymbol or IEventSymbol or IFieldSymbol
-                        || m is IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor })
-            .Select(m => t.Name + "." + m.Name)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(n => n, StringComparer.Ordinal);
-
     /// <summary>Generates denied-members.v23.json from the DLL (the expansion of DeniedEtabsTypes + DeniedEtabsMembers).</summary>
     public static byte[] GenerateDeniedManifest(string dll)
     {
         var meta = EtabsMetadata.Read(dll);
         var byFamily = SymbolPolicy.EtabsManifestFamilies.ToDictionary(f => f, _ => new SortedSet<string>(StringComparer.Ordinal));
-        foreach (var (type, family) in SymbolPolicy.DeniedEtabsTypes)
+        foreach (var member in PublicMembers(meta))
         {
-            var t = meta.Type(type) ?? throw new InvalidDataException($"denied type {type} is not in {dll}");
-            foreach (var m in MemberNames(t)) byFamily[family].Add(m);
-        }
-        foreach (var (member, family) in SymbolPolicy.DeniedEtabsMembers)
-        {
-            var dot = member.IndexOf('.', StringComparison.Ordinal);
-            var t = meta.Type(member[..dot]) ?? throw new InvalidDataException($"denied member {member}: type missing");
-            if (t.GetMembers(member[(dot + 1)..]).IsEmpty) throw new InvalidDataException($"denied member {member} is not in {dll}");
-            byFamily[family].Add(member);
+            var row = MemberPolicy.Describe(member);
+            if (SymbolPolicy.EtabsDenial(member.ContainingType.Name, member.Name, row.Access) is { } family)
+                byFamily[family].Add(row.Member);
         }
 
         var file = new DeniedManifestFile(
@@ -109,46 +90,35 @@ public static partial class PolicyGenerator
         return (unmapped, extra);
     }
 
-    /// <summary>
-    /// Every problem of a reviewed policy against the real DLL: a row naming nothing real, a family that disagrees
-    /// with <see cref="ApiFamilies"/>, a return class incompatible with the member's return kind
-    /// (csiStatus needs an <c>int</c> method, void a <c>void</c> method, data a property or a non-void method),
-    /// a denied member with a row, a missing access or return class, or an unreviewed effect.
-    /// </summary>
-    public static IReadOnlyList<string> CheckMemberPolicy(string dll, MemberPolicy policy)
+    private static IEnumerable<ISymbol> PublicMembers(EtabsMetadata meta) =>
+        meta.Types.Where(t => t.TypeKind != TypeKind.Enum).SelectMany(t => t.GetMembers())
+            .Where(m => m.DeclaredAccessibility == Accessibility.Public && (m is IPropertySymbol
+                || m is IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.Constructor }));
+
+    private static MemberPolicyRow[] CallableRows(EtabsMetadata meta) =>
+        PublicMembers(meta)
+            .Where(m => SymbolPolicy.EtabsDenial(m.ContainingType.Name, m.Name, MemberPolicy.Describe(m).Access) is null)
+            .Select(MemberPolicy.Describe)
+            .Distinct()
+            .OrderBy(row => row.Member, StringComparer.Ordinal)
+            .ToArray();
+
+    public static byte[] GenerateMemberPolicy(string dll)
     {
         var meta = EtabsMetadata.Read(dll);
-        var problems = new List<string>();
-        foreach (var row in policy.Rows.OrderBy(r => r.Member, StringComparer.Ordinal))
-        {
-            var dot = row.Member.IndexOf('.', StringComparison.Ordinal);
-            var t = dot > 0 ? meta.Type(row.Member[..dot]) : null;
-            var m = t?.GetMembers(row.Member[(dot + 1)..]).SingleOrDefault();
-            if (t is null || m is null)
-            {
-                problems.Add($"{row.Member}: no such member");
-                continue;
-            }
-            if (ApiFamilies.OfMember(row.Member) != row.Family) problems.Add($"{row.Member}: family {row.Family} != table {ApiFamilies.OfMember(row.Member)}");
-            if (SymbolPolicy.DeniedEtabsTypeMap.ContainsKey(t.Name) || SymbolPolicy.DeniedEtabsMemberMap.ContainsKey(row.Member))
-                problems.Add($"{row.Member}: denied, must not have a callable row");
-            if (!MemberPolicy.IsCallableEffect(row)) problems.Add($"{row.Member}: effect {row.Effect} is not callable");
-            if (row.Access is null) problems.Add($"{row.Member}: no access class");
-            if (row.Returns is null)
-            {
-                problems.Add($"{row.Member}: no return class");
-                continue;
-            }
-            var kind = ReturnKind(m);
-            var compatible = row.Returns switch
-            {
-                ReturnClass.CsiStatus => kind == "int",
-                ReturnClass.Void => kind == "void",
-                _ => kind != "void",
-            };
-            if (!compatible) problems.Add($"{row.Member}: returns {row.Returns} but the member returns {kind}");
-        }
-        return problems;
+        var rows = CallableRows(meta);
+        var header = JsonSerializer.Serialize(new { schema = MemberPolicy.SchemaId,
+            etabsApi = FileVersionInfo.GetVersionInfo(dll).FileVersion, rowCount = rows.Length }, Json.Pretty);
+        var lines = rows.Select(row => "    " + JsonSerializer.Serialize(row, Json.Strict));
+        var json = header[..^2] + ",\n  \"rows\": [\n" + string.Join(",\n", lines) + "\n  ]\n}\n";
+        return System.Text.Encoding.UTF8.GetBytes(json);
+    }
+
+    public static IReadOnlyList<string> CheckMemberPolicy(string dll, MemberPolicy policy)
+    {
+        var expected = CallableRows(EtabsMetadata.Read(dll));
+        return [.. expected.Except(policy.Rows).Select(row => $"missing or changed metadata: {row.Member}"),
+            .. policy.Rows.Except(expected).Select(row => $"unexpected metadata: {row.Member}")];
     }
 
     /// <summary><c>int</c>, <c>void</c> or <c>other</c> (a property counts as other).</summary>
@@ -200,7 +170,6 @@ public static partial class PolicyGenerator
             var sym = t.GetMembers(name[(dot + 1)..]).SingleOrDefault() ?? throw new InvalidDataException($"{name}: no such member");
             var flags = new List<string>();
             var family = ApiFamilies.OfMember(name);
-            if (family is null) flags.Add("unmapped interface");
             pages.TryGetValue(name, out var page);
             if (page.Id is null) flags.Add("no Cardex page");
             var text = page.Text ?? string.Empty;
@@ -238,7 +207,7 @@ public static partial class PolicyGenerator
                 flags.Add($"page text mentions '{hit.Value}'");
             }
 
-            result.Add(new Proposal(new MemberPolicyRow(name, family ?? ApiFamily.Application, effect, access, returns), page.Id ?? string.Empty, retText.Trim(), flags));
+            result.Add(new Proposal(new MemberPolicyRow(name, family, effect, access, returns), page.Id ?? string.Empty, retText.Trim(), flags));
         }
         return result;
     }

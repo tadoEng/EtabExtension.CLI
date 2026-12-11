@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <EmbeddedResource Include="Fixtures\LiveTableShape\etabs-23.3.2-table-fields.jsonl"
+                      LogicalName="etabs-23.3.2-table-fields.jsonl" />
   </ItemGroup>
 
   <ItemGroup>

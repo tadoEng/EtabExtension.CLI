@@ -21,6 +21,12 @@ Any other command line is a usage error (exit 64).
 `passed` means only that steps 1-5 succeeded and step 6 may proceed. It establishes no execution or
 mutation outcome, and `members` is policy-walk information, never execution evidence.
 
+The host advertises `supportsInputRecord` in `version`. A check or run request can provide
+`inputs: {path, sha256}` to bind the session's `inputs.json`. The host hashes and parses
+the same bytes before attachment. On runs it exposes them as the read-only `Input`
+global, including typed geometry accessors and `Input.Raw` for the full JSON tree.
+The check and run receipts include `inputsSha256` when a record was supplied.
+
 Phase lines go to stdout, one JSON object per line: `started`, `compiled`, `done`, and `rejected`, which
 is the LAST line of a bad request.
 
@@ -30,104 +36,106 @@ Exit codes:
 - 3: host failure;
 - 64: usage.
 
-## Policy files (`Policy/`, embedded)
+## ETABS deny list
 
-| File | Contents | Made by |
-| --- | --- | --- |
-| `denied-members.v23.json` | 7 ETABS deny families, 251 members | GENERATED: `pwsh tools/gen-scripthost-policy.ps1` |
-| `member-policy.v23.json` | 168 reviewed rows (effect, access, return class), including one reviewed `analysis` effect | hand-reviewed against Cardex `etabs-api-23.3` |
-| `table-policy.v23.json` | 10 table keys, 53 editable fields, each key mapped to one build family | hand-reviewed; neutral ETABS table keys only |
+ScriptHost admits ETABSv1 2.16.0.0 methods and property reads unless a rule below
+denies them. The pinned API has **1,158 admitted member names** (895 reads and
+263 writes) and **312 denied member names** across 143 interfaces. The member
+inventory records family, access and return behavior. It is generated alongside
+the deny manifest. The table inventory records known row identities and
+6,087 editable value fields across 443 table keys. The inventory closes 569 keys,
+including 62 additional tables covered by the design, tendon and spring rules.
 
-The additional 12 read-only rows were reviewed by exact Cardex page title. Four pages
-(`cAreaObj.GetDesignOrientation`, `cAreaObj.GetProperty`, `cFrameObj.GetDesignOrientation`,
-`cPropMaterial.GetTypeOAPI`) document only an `Int32` return, without zero-is-success semantics.
-Their return class is `data`; the other eight explicitly document a CSI status.
+- Scripts cannot open, save, initialize, import or export models, use CSV files
+  or Excel, start, attach to, hide, or exit ETABS, or invoke plugins. Use
+  `ext` for version saves, version analysis and calculations.
+- Scripts cannot create the analysis model, delete or merge results, modify
+  undeformed geometry, or change active degrees of freedom, solver options, or
+  design response options. Before COMPLETE, the runner allows `RunAnalysis`
+  and `SetRunCaseFlag` for spectrum scaling, with at most two analysis runs
+  in the build session for that version. Analysis leaves the model locked.
+- Scripts cannot change the model lock, merge tolerance, project information,
+  tree update state or default function folder. `SetPresentUnits` is allowed
+  with application write intent. The host restores the attached session’s
+  units. `SetPresentUnits_2` is reserved for the host.
+- Scripts cannot run or configure design or detailing, including nested
+  code-specific design interfaces, default design combinations, load-case
+  design types and frame design procedures. Design queries are available
+  after analysis. Analysis result and table output selection and option
+  setters remain available for reads that need them. Read the original
+  settings first and restore them in a `finally` block.
+- Scripts cannot use general move, merge areas into a user mesh, mutate towers,
+  mutate object selection, or use selected objects as implicit mutation
+  targets. Named object deletes and frame-section deletes are allowed.
+  Load-case and grid-system deletes are denied.
+- Writes to spring, link, tendon, constraint, generalized-displacement and
+  section-cut interfaces listed in the manifest are denied. GUIDs are
+  read-only. Frame releases, insertion points, offsets, area openings and
+  frame connectivity edits are allowed with their write-family intent.
+- Table writes cannot change **Design and Response Recovery Options**,
+  **SAPFire Options**, active degrees of freedom, nonlinear-hinge analysis
+  model options, cracking analysis options, tolerance preferences, keys
+  starting with **Program** or **Project Information**, design preferences,
+  overwrites, load-combination data, design optimization or strip connectivity.
+  Equivalent tables for the restricted spring, link, tendon, constraint,
+  generalized-displacement and section-cut interfaces are also denied.
+- Stage table edits with `SetTableForEditingArray`. The host rereads the
+  table, checks the complete multiset of row identities and refuses missing
+  rows or extra copies of an identity. Supply all existing rows and add
+  distinct rows or edit importable values. Group assignments are keyed by group,
+  object type and unique name. Load cases, combinations and functions include
+  their component selectors, such as load type and name, mode or series coordinate.
+  When a live table repeats a key without a distinct selector, carry forward the
+  complete importable rows for that key. Use a named typed delete to remove
+  an object. GUID and display-only columns are projected out of the staged
+  payload. CSV-string staging is denied. Apply must return zero with zero
+  fatal errors and error messages. Read each applied table back before the
+  runner will accept the write.
 
-The additional 26 build and read-back rows were reviewed by exact Cardex page title. They add
-9 writes and 17 reads: areaObject (5), frameObject (3), frameSection (4), pointObject (2), grid (3),
-label (3), loadPattern (3), and application (3). Counts return data; the other new methods explicitly
-document zero-success status returns. New navigation properties return data.
+### Editable reference exceptions
 
-Those 26 build-member additions use their interfaces' existing families. The application family accepts
-write intent for the reviewed SetPresentUnits row. SetPresentUnits_2 remains host-only, as do model file,
-lifecycle and unreviewed analysis operations. Existing load-code reads are reused. No table policy changed.
+```json
+{
+  "Area Assignments - Pier Labels": ["PierName"],
+  "Area Assignments - Spandrel Labels": ["SpandName"],
+  "Frame Assignments - Pier Labels": ["PierLabel"],
+  "Frame Assignments - Spandrel Labels": ["SpandLabel"]
+}
+```
 
-Six creation/deletion rows are excluded: `cLoadPatterns.Add`, `cLoadPatterns.Delete`,
-`cCaseModalEigen.SetCase`, `cCaseStaticLinear.SetCase`, `cCombo.Add`, and `cLoadCases.Delete`.
-Matching write intent does not admit them. That exclusion reduced the policy to 154 rows before check-analysis support.
+Each reference above can be reassigned on the row identified by `UniqueName`.
+The table-policy generator reads this list by exact table and field key.
+For every editable table, it adds importable columns ending in `Name`, `Label`
+or the `ID` acronym, as well as known component and ordinal fields such as
+`LoadPat`, `Component`, `Point`, `Step` and `Ordinal`, to the existing row key.
+An exception keeps a reference editable only when the table's existing identity
+rules allow it. GUIDs and other read-only columns still use the read-only projection.
 
-Every count is pinned by `PolicyCountsTests`. The installed-API test (`InstalledApiTests`) regenerates the
-manifest and checks every row against the real DLL. That test is SKIPPED (which is not passed) when the
-DLL is absent; set `SCRIPTHOST_ETABS_API_DLL` to point at another copy.
+### Write families
 
-Check-analysis support adds 10 rows and removes the previously unwritable `cAnalyze.SetActiveDOF`
-row, giving **154 -> 163 rows**. The existing linear-static `GetLoads` / `SetLoads` rows are reused.
-`analysis` is now a writable family for `cAnalyze.RunAnalysis` and `cSapModel.SetModelIsLocked`.
-The latter has an exact member-family override; all other `cSapModel` members keep `application`.
-The walker, instrumentation, metadata validation and write receipts share that ownership rule.
-`RunAnalysis` keeps effect `analysis`, with one exact reviewed callable exception to the normal
-`modelData` rule. Other analysis effects remain refused. The historical `etabsModelLock` deny-family
-name remains in the contract and generated manifest (now empty); it has no active offender.
+| Family | Interfaces |
+| --- | --- |
+| `story`, `grid` | Story/tower, grid/reference line |
+| `material`, `frameSection`, `areaProperty`, `otherProperty` | Material and time dependence, frame and Section Designer, area section, other properties |
+| `pointObject`, `frameObject`, `areaObject`, `linkTendonObject` | Corresponding object interfaces |
+| `label`, `diaphragm`, `group` | Pier/spandrel labels, diaphragm/constraint, groups |
+| `loadPattern`, `loadCase`, `combo`, `function` | Patterns and auto loads, cases, combinations, functions |
+| `tables`, `edit`, `options`, `results`, `analysis` | Database tables, edit interfaces, options, results/setup, analysis and elements |
+| `application`, `view`, `select`, `design` | Model/application, view and named display/set, selection, design/detailing |
+| `model` | Fallback for an unmapped interface or table. A write stales all comparisons. |
 
-The new `results` reads are `BaseReact`, `Setup` and the two output-selection methods
-`DeselectAllCasesAndCombosForOutput` / `SetCaseSelectedForOutput`; `cSapModel.Results` is application
-navigation. Output selection changes the result query's selection, rather than model definitions,
-so these methods are reviewed as `modelData` / `read`, with documented CSI status returns.
-They require no write intent and do not enter `familiesWritten`; `results` remains never writable.
-`GetModelIsLocked` is an application `modelData` / `read` with return class `data` (Boolean).
+[ApiFamilies.cs](Compile/ApiFamilies.cs) contains the interface map. Viewport
+refreshes use `application` and do not stale model comparisons. The runner
+maps the affected families to comparisons and rechecks the full log at
+COMPLETE. Grid Lines retain their grid-line identity fields. New Grid Lines
+and uniform load set assignments are checked against live target names.
 
-Five additional model-data members bring the policy to 168 rows (57 writes, 111 reads).
-Area group assignment uses `cAreaObj.SetGroupAssign` in `areaObject`; spectrum eccentricity
-uses `cCaseResponseSpectrum.SetEccentricity` / `GetEccentricity` in `loadCase`;
-case run flags use `cAnalyze.SetRunCaseFlag` / `GetRunCaseFlag` in `analysis`.
-Only the run-flag documentation explicitly defines zero-success status, so those two rows use
-`csiStatus`. The other three document only Int32 and use `data`. No file, path or program
-parameter occurs in these five signatures. Unreviewed neighbouring members remain refused.
-
-Display reads do not consult the editable-table key map. Unlisted tables can be read with
-empty write intent; editing an unlisted table is still refused as `unknownKey`.
-
-`Shell Uniform Load Sets` permits only load-value edits in `areaObject`. Its expected `LoadValue`
-field is pinned by a test pending the 9 Dec probe. Set names and load patterns remain row identity;
-adding or deleting rows is refused. The probe must confirm the field key before live use.
-
-Response-spectrum `GetLoads` / `SetLoads` use the existing `loadCase` family. Their exact Cardex pages
-only document `Int32`, so return class is `data`; no zero-is-success meaning is inferred. The static-linear
-counterparts explicitly document zero-success status and remain `csiStatus`.
-Both setters pass a host guard before their entry receipt and dispatch. The host freshly reads
-`LoadCases.GetTypeOAPI` and the matching `GetLoads`, requires an existing LinearStatic or ResponseSpectrum
-case respectively, equal `NumberLoads`, well-formed arrays, and exact ordered equality of every non-`SF`
-entry (static: LoadType/LoadName; spectrum: LoadName/Func/CSys/Ang). Only SF values may differ.
-Any nonzero trusted-read return, exception, missing output or wrong case type refuses the setter and
-latches later calls. These conservative checks do not reclassify the script-visible RS return class.
-No case creation or deletion is admitted. The ASCE 7-16 response-spectrum function table permits
-editing the template's existing function rows as described below.
-
-`Functions - Response Spectrum - ASCE7-16` (no space before `7-16`) uses the existing `function` family.
-Its editable fields are exactly `Ss`, `S1`, `TL`, `SiteClass`, `Fa`, `Fv`, and `DampRatio`.
-In ASCE 7-16, ETABS computes SDS and SD1 from Ss, S1 and the site class. `Period`, `Value`, `SDS`,
-and `SD1` are read-only; they and `Name` / `GUID` remain row identity under the multiset guard.
-Function creation, deletion and renaming are refused. This adds one key and seven editable fields
-(8 -> 9 keys, 45 -> 52 fields). The schema source is the live ETABS 23 `GetAllFieldsInTable` probe,
-`table-keys-wind-rs.json` (table version 1, 13 fields), recorded in
-`docs/np-h3-rs-asce716-mutation-ledger.md`.
-
-`RunAnalysis` makes **ETABS save the model at its current path**. This is ETABS behaviour, not a
-ScriptHost file write. A model path must already exist; script file-save operations remain refused.
-The host does not create a scratch copy for this call.
-
-There is no separate per-call deadline. `limits.wallClockSec` defaults to **300 seconds**, accepts
-1 through 600 seconds and covers attach, script execution (including the entire synchronous
-`RunAnalysis`) and final host checks. An analysis of around one minute fits the default budget,
-provided the other work also completes within it. The watcher checks every 250 ms and on completion;
-a visible dialog can end the wait sooner. On expiry it closes the run and returns `uncertain / timeout`,
-leaving an entered incomplete write uncertain in `familiesWritten`. It abandons the STA without
-interrupting a dispatched COM call; ETABS may still finish and save. Late completions cannot change
-the frozen result and later script calls are refused. Deadline code is unchanged; this is code review
-and fake-API coverage, not a live duration or dialog certification.
-
-A member without a reviewed row is refused as `etabsUnclassified`. A row without an access or a return
-class is refused the same way.
+Regenerate the member policy and deny manifest with
+`pwsh tools/gen-scripthost-policy.ps1`. Regenerate the table policy with
+`node tools/gen-table-class-policy.cjs <tables.json>` using the pinned
+[ETABS 23.3.2 field inventory](../../EtabExtension.ScriptHost.Tests/Fixtures/LiveTableShape/README.md).
+The runner pins the executable, managed payload, both member manifests, table
+policy and comparison rules by SHA-256.
 
 ## Instrumentation (CM-1b, card §6.4 and amendment CM1-A1.2)
 
@@ -171,21 +179,30 @@ Refusals, all before attach:
   and dispatch. `Receipts` checks the table key, family intent and nonempty field list first; then
   `EditScopeGuard` makes a fresh host `GetTableForEditingArray` read of that same key (empty GroupName).
   Failed reads, fields outside the trusted schema, duplicate columns and malformed row-major data refuse.
-  Every trusted field outside that table's editable allowlist must be supplied as
-  part of the row identity. The identity tuples must match as a **multiset**, including multiplicity, so
-  additions, deletions, substitutions and duplicated rows refuse. Row and column reordering is allowed.
-  Allowed value fields may change. This check finishes **before SetTableForEditingArray stages anything**,
-  hence before a later ApplyEditedTables; only the trusted read reaches ETABS first. The read may enter
-  ETABS' interactive editing flow; it stages no supplied edit. Host validation reads are excluded from
-  script receipts and read-back evidence.
-  A table trip records `observed.tableGuard` (including `rowIdentityChanged` or `trustedReadFailed`) and
-  latches later ETABS calls except table cancel for cleanup. Load-scope trips latch identically. Both are host failures even if caught
+  When the trusted read returns headers, it must contain every configured identity field. The policy
+  derives required identity from importable fields. A successful zero-row read may have null or empty
+  headers and data. If headers are absent, the host uses the policy's importable fields to check the
+  proposal. The proposal must supply every required identity field. Definitions and assignments
+  preserve the row count and identity multiset. Row and column reordering is allowed.
+  A proposal may include read-only columns that the host read returned. Their existing cells must
+  match the trusted rows, and the host strips these columns from the setter payload. The Grid Lines
+  and Uniform Load Set Assignments policies validate extra rows against the rules above. This check
+  finishes **before SetTableForEditingArray stages anything**,
+  hence before a later ApplyEditedTables. The baseline read may enter ETABS' interactive editing flow
+  without staging an edit. Host validation reads are excluded from script receipts and read-back evidence.
+  A table trip records `observed.tableGuard` and latches later ETABS calls except table cancel for cleanup.
+  Missing or renamed existing rows and changes to protected fields report `rowIdentityChanged`.
+  The `field` value identifies the offending field or malformed argument. Row-level refusals include
+  the row key, such as `(Name=...)` or `(UniqueName=...)`, or a row number. New grid-line refusals report
+  `unknownGridSystem`, `duplicateGridLineId`, `newRowInvalid` with the offending field,
+  or `newRowLimitExceeded`. Equal General endpoints report `newRowInvalid` with `X2`.
+  New uniform load set assignment refusals report `unknownAreaObject` or `duplicateAreaAssignment`
+  with `UniqueName`, `unknownLoadSet` with `LoadSet`, or `newRowInvalid` with the populated display field.
+  Load-scope trips latch identically. Both are host failures even if caught
   by the script; refused setters contribute no write receipt or `familiesWritten` count.
-- **Existing row keys.** Nine former editable fields are now identity-only: grid Name/LineType/ID, area
-  UniqueName, spectrum-function Name/Period, seismic/wind Name, and P-Delta LoadPattern. This narrows
-  the original 54 fields to 45; NP-H3 adds seven ASCE7-16 inputs for 52 editable fields across 9 keys.
-  The current member policy contains 168 rows. Identity fields may be included in the setter for matching, but changing
-  them is refused.
+- **ASCE 7-16 wind pressure.** The editable wind fields include `UserCpw` and `UserCpl`.
+  ETABS can return both fields blank in the editing array with `UserCp=No`.
+  For diaphragm exposure, set `UserCp=Yes` to use the supplied coefficients.
 - **Applied and read back.** Every edit attempt is listed. Only an edit whose setter returned 0 (staged) and
   that no successful cancel discarded can become `applied`, through a later `ApplyEditedTables` returning 0;
   this does not prove the imported values. `readBackObserved` needs a later read of the same key that returns 0.
@@ -199,6 +216,13 @@ The original mutation runs are in `docs/cm1b-mutation-ledger.md`; restricted-edi
 ## Result contract v2
 
 The advertised contract is now `scripthost.v2` and run results use `scripthost.result.v2`.
+An optional `observed.guardRefusal` records a pre-dispatch table or member policy refusal when
+the host saw no independent run failure and no exception followed the original guard exception.
+Caught exceptions and attempts that trigger another cage refusal also invalidate this attestation.
+Its fields are `member`, `reason`, `field`, `row`, `line` and `sequence`. For table
+refusals, use the existing `observed.tableGuard` for the reason and field details. The receipt
+continues to report `uncertain` / `hostFailure`. The build runner checks the write counts,
+trace, restoration and model file before treating a refusal as safe to retry.
 Request and check schemas remain v1. The result change is additive; the version bump lets consumers with
 closed v1 deserializers reject the new shape explicitly.
 
@@ -252,20 +276,16 @@ of applied or read-back values; the existing table-edit facts retain those meani
   - A getter that throws gives a fallback text.
   - A getter that never returns leaves `(not read: …)`.
   - Building the result calls nothing on the exception.
-- **COM surface.** `Etabs/ComSession.cs` is the only file that touches COM. The lifecycle pipeline retains
-  the 9 entries in `SymbolPolicy.HostComMembers` (the original seven plus database navigation and startup cancel). Edit validation has a separate, closed, read-only list of
-  5 members: cSapModel.LoadCases, cLoadCases.GetTypeOAPI, both case GetLoads, and
-  cDatabaseTables.GetTableForEditingArray. Each read checks the terminal gate outside its lock, so a
-  blocked read cannot block timeout closure. A late read cannot admit a setter or update the frozen result.
-  Names outside these lists are refused; validation cannot dispatch a write.
-- **Dialog probe.** The probe reads visible top-level `#32770` windows of the pid, with
-  `InternalGetWindowText`, which sends the window no message. It has no input, focus or close call.
+- **COM surface.** `Etabs/ComSession.cs` owns attachment and host dispatch.
+  Table validation and the design-read gate use a separate read-only dispatch list.
+
 - **Class** (`Run/Classifier.cs`, first matching row wins): `compileFailed` (before attach only), `uncertain`,
   `mutated` (an entered call with `access: write`), then `readOnly`.
   - An entered call that threw or never completed is `incompleteCall`, also when the script caught the
     exception.
   - A table-guard trip is ALWAYS `hostFailure`, whatever else happened (CM1-M1, CM1-C1 ruling 1).
-  - Only a failed reviewed COM dispatch is `comFailure`. Any other host exception (a probe, the loader) is
+  - A failed reviewed COM dispatch retains its original exception type, HRESULT and the first 500
+    message characters in the optional `comFailure` detail. Any other host exception (a probe, the loader) is
     `hostFailure`.
   - A script's own exception stays in `thrown`.
   - Otherwise, when several uncertain causes hold, the first in `Classifier.ReasonPrecedence` is reported. This

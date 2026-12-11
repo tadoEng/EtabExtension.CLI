@@ -59,19 +59,22 @@ public static class CallRewriter
 
     public const string HookType = "global::EtabExtension.ScriptHost.Api.__Observe";
 
-    /// <summary>The table members with run-time behaviour (§6.3 CM1-L2): 5, counted. Any OTHER <c>tables</c>
-    /// write member is refused here, so a future policy row cannot bypass the guard.</summary>
+    /// <summary>The table members with run-time staging, apply, read-back, or key capture behavior.</summary>
     public static readonly IReadOnlyDictionary<string, (CallSiteKind Kind, string? KeyParameter, string? FieldsParameter)> TableMembers =
         new Dictionary<string, (CallSiteKind, string?, string?)>(StringComparer.Ordinal)
         {
             ["cDatabaseTables.SetTableForEditingArray"] = (CallSiteKind.TableEdit, "TableKey", "FieldsKeysIncluded"),
             ["cDatabaseTables.GetTableForEditingArray"] = (CallSiteKind.TableRead, "TableKey", null),
+            ["cDatabaseTables.GetTableForDisplayCSVString"] = (CallSiteKind.TableRead, "TableKey", null),
+            ["cDatabaseTables.GetTableForEditingCSVString"] = (CallSiteKind.TableRead, "TableKey", null),
             ["cDatabaseTables.GetTableForDisplayArray"] = (CallSiteKind.TableRead, "TableKey", null),
+            ["cDatabaseTables.GetAllFieldsInTable"] = (CallSiteKind.KeyedTableRead, "TableKey", null),
+            ["cDatabaseTables.GetTableForDisplayXMLString"] = (CallSiteKind.KeyedTableRead, "TableKey", null),
             ["cDatabaseTables.ApplyEditedTables"] = (CallSiteKind.TableApply, null, null),
             ["cDatabaseTables.CancelTableEditing"] = (CallSiteKind.TableCancel, null, null),
         };
 
-    public const int TableMembersCount = 5;
+    public const int TableMembersCount = 9;
 
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
 
@@ -108,19 +111,11 @@ public static class CallRewriter
         foreach (var (node, op, member) in found.OrderBy(f => f.Node.SpanStart).ThenBy(f => f.Node.Span.Length))
         {
             var key = Key(member);
-            var row = members.Find(key);
-            var family = ApiFamilies.OfMember(key);
-            if (row is not { Access: { } access, Returns: { } returns } || !MemberPolicy.IsCallableEffect(row) || family is null)
-            {
-                refusals.Add(Refusal(UnsupportedShapeId, node, $"the ETABS member {key} has no callable policy row"));
-                continue;
-            }
+            var row = members.Resolve(member);
+            var family = row.Family;
+            var access = row.Access!.Value;
+            var returns = row.Returns!.Value;
             var kind = TableMembers.TryGetValue(key, out var t) ? t.Kind : CallSiteKind.Plain;
-            if (family == ApiFamily.Tables && access == MemberAccess.Write && kind == CallSiteKind.Plain)
-            {
-                refusals.Add(Refusal(UnsupportedShapeId, node, $"the table write {key} has no run-time guard"));
-                continue;
-            }
             var returnType = member is IMethodSymbol ms ? ms.ReturnType : ((IPropertySymbol)member).Type;
             if (returns == ReturnClass.CsiStatus && returnType.SpecialType != SpecialType.System_Int32
                 || returns == ReturnClass.Void && returnType.SpecialType != SpecialType.System_Void)
@@ -132,7 +127,7 @@ public static class CallRewriter
             var id = sites.Count + 1;
             var nameToken = node is InvocationExpressionSyntax inv ? ((MemberAccessExpressionSyntax)inv.Expression).Name : ((MemberAccessExpressionSyntax)node).Name;
             var line = nameToken.GetLocation().GetMappedLineSpan().StartLinePosition;
-            var site = new CallSite(id, key, line.Line + 1, line.Character + 1, family.Value, access, returns, kind);
+            var site = new CallSite(id, key, line.Line + 1, line.Character + 1, family, access, returns, kind);
             if (!AppendWrapper(wrappers, site, op, member, t.KeyParameter, t.FieldsParameter, out var why))
             {
                 refusals.Add(Refusal(UnsupportedShapeId, node, $"the ETABS member {key}: {why}"));
@@ -290,8 +285,11 @@ public static class CallRewriter
         var ret = isVoid ? "void" : returnType.ToDisplayString(TypeFormat);
         var parameters = new List<string> { $"{receiverType} r" };
         var dispatchArgs = new List<string>();
+        var beforeEnter = string.Empty;
+        var afterEnter = string.Empty;
         string enter;
         string dispatch;
+        string? completion = null;
 
         if (op is IInvocationOperation inv)
         {
@@ -310,9 +308,9 @@ public static class CallRewriter
             {
                 CallSiteKind.TableEdit when keyParam is not null && fieldsParam is not null && byParameter.TryGetValue(keyParam, out var k) && byParameter.TryGetValue(fieldsParam, out var f)
                     => $"{HookType}.Enter({site.Id})",
-                CallSiteKind.TableRead when keyParam is not null && byParameter.TryGetValue(keyParam, out var k)
+                CallSiteKind.TableRead or CallSiteKind.KeyedTableRead when keyParam is not null && byParameter.TryGetValue(keyParam, out var k)
                     => $"{HookType}.EnterTableRead({site.Id}, {k})",
-                CallSiteKind.TableEdit or CallSiteKind.TableRead => string.Empty,
+                CallSiteKind.TableEdit or CallSiteKind.TableRead or CallSiteKind.KeyedTableRead => string.Empty,
                 _ => $"{HookType}.Enter({site.Id})",
             };
             if (enter.Length == 0)
@@ -320,11 +318,49 @@ public static class CallRewriter
                 why = "the table key or field list is not a supplied argument";
                 return false;
             }
-            if (site.Kind == CallSiteKind.TableEdit || site.Member is "cCaseStaticLinear.SetLoads" or "cCaseResponseSpectrum.SetLoads")
+            if (site.Kind == CallSiteKind.TableEdit)
             {
-                // Pack in declaration order even when the script writes named arguments in another order.
-                var inputs = inv.TargetMethod.Parameters.Select(p => byParameter[p.Name]);
-                enter = $"{HookType}.EnterChecked({site.Id}, r, new object[] {{ {string.Join(", ", inputs)} }})";
+                // The guard can project read-only columns out of the setter payload.
+                // Preserve the original ref arguments whenever no projection was needed.
+                var declared = inv.TargetMethod.Parameters;
+                var inputs = declared.Select(p => byParameter[p.Name]);
+                var keyArg = byParameter[declared[0].Name];
+                var fieldArg = byParameter[declared[2].Name];
+                var dataArg = byParameter[declared[4].Name];
+                beforeEnter = $"        var tableEdit = new object[] {{ {string.Join(", ", inputs)} }};\n";
+                enter = $"{HookType}.EnterChecked({site.Id}, r, tableEdit)";
+                dispatchArgs[dispatchArgs.IndexOf($"@{declared[0].Name}: {keyArg}")] = $"@{declared[0].Name}: (string)tableEdit[0]";
+                dispatchArgs[dispatchArgs.IndexOf($"@{declared[2].Name}: ref {fieldArg}")] = $"@{declared[2].Name}: ref guardedFields";
+                dispatchArgs[dispatchArgs.IndexOf($"@{declared[4].Name}: ref {dataArg}")] = $"@{declared[4].Name}: ref guardedData";
+                afterEnter = "        var projectedFields = (string[])tableEdit[2];\n" +
+                    "        var projectedData = (string[])tableEdit[4];\n" +
+                    $"        ref var guardedFields = ref (global::System.Object.ReferenceEquals({fieldArg}, projectedFields) ? ref {fieldArg} : ref projectedFields);\n" +
+                    $"        ref var guardedData = ref (global::System.Object.ReferenceEquals({dataArg}, projectedData) ? ref {dataArg} : ref projectedData);\n";
+            }
+            else if (site.Access == MemberAccess.Write)
+            {
+                var itemType = inv.TargetMethod.Parameters.FirstOrDefault(p => p.Name.Equals("ItemType", StringComparison.OrdinalIgnoreCase)
+                    && p.Type is INamedTypeSymbol { TypeKind: TypeKind.Enum } type
+                    && type.GetMembers("SelectedObjects").OfType<IFieldSymbol>().Any());
+                var proposedGuid = inv.TargetMethod.Parameters.FirstOrDefault(p => p.Name.Equals("GUID", StringComparison.OrdinalIgnoreCase)
+                    && p.Type.SpecialType == SpecialType.System_String);
+                var itemArg = itemType is not null && byParameter.TryGetValue(itemType.Name, out var item) ? item : null;
+                var guidArg = proposedGuid is not null && byParameter.TryGetValue(proposedGuid.Name, out var value) ? value : null;
+                if (itemArg is not null || guidArg is not null)
+                {
+                    var invalidItem = itemArg is null ? "false" : inv.TargetMethod.Name.StartsWith("Delete", StringComparison.Ordinal)
+                        ? $"{itemArg} != {itemType!.Type.ToDisplayString(TypeFormat)}.Objects"
+                        : $"{itemArg} == {itemType!.Type.ToDisplayString(TypeFormat)}.SelectedObjects";
+                    enter = $"{HookType}.EnterTargeted({site.Id}, {invalidItem}, {guidArg ?? "null"})";
+                }
+            }
+
+            if (site.Kind == CallSiteKind.TableApply)
+            {
+                var fatal = byParameter["NumFatalErrors"];
+                var errors = byParameter["NumErrorMsgs"];
+                afterEnter = $"        {fatal} = -1;\n        {errors} = -1;\n";
+                completion = $"{HookType}.TableApplyStatus(t, v, {fatal}, {errors})";
             }
             dispatch = $"r.@{member.Name}({string.Join(", ", dispatchArgs)})";
         }
@@ -336,14 +372,14 @@ public static class CallRewriter
 
         var prefix = op is IInvocationOperation ? "c" : "p";
         sb.Append(CultureInfo.InvariantCulture, $"    public static {ret} {prefix}{site.Id}({string.Join(", ", parameters)})\n    {{\n");
-        sb.Append(CultureInfo.InvariantCulture, $"        var t = {enter};\n        try\n        {{\n");
+        sb.Append(CultureInfo.InvariantCulture, $"{beforeEnter}        var t = {enter};\n{afterEnter}        try\n        {{\n");
         if (isVoid)
         {
             sb.Append(CultureInfo.InvariantCulture, $"            {dispatch};\n            {HookType}.Done(t);\n");
         }
         else
         {
-            var complete = site.Returns == ReturnClass.CsiStatus ? $"{HookType}.Status(t, v)" : $"{HookType}.Done(t)";
+            var complete = completion ?? (site.Returns == ReturnClass.CsiStatus ? $"{HookType}.Status(t, v)" : $"{HookType}.Done(t)");
             sb.Append(CultureInfo.InvariantCulture, $"            var v = {dispatch};\n            {complete};\n            return v;\n");
         }
         sb.Append(CultureInfo.InvariantCulture, $"        }}\n        catch (global::System.Exception e)\n        {{\n            {HookType}.Threw(t, e);\n            throw;\n        }}\n    }}\n");

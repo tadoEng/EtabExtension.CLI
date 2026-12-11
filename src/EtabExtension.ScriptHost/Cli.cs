@@ -54,6 +54,7 @@ public static class Cli
     {
         hostBuildId = HostBuildId,
         contract = Contract,
+        supportsInputRecord = true,
         policy = PolicyCounts.Current(members, TablePolicy.Committed),
         deniedManifestSha256 = Json.Sha256Hex(PolicyResources.Read(DeniedManifest.ResourceName)),
         memberPolicySha256 = members.Sha256,
@@ -125,6 +126,7 @@ public static class Cli
                 RunId = request.Raw.RunId,
                 HostBuildId = HostBuildId,
                 ScriptDigest = outcome.ScriptDigest,
+                InputsSha256 = request.Raw.Inputs?.Sha256,
                 Passed = outcome.Passed,
                 Diagnostics = outcome.Diagnostics,
                 Denied = outcome.Denied,

@@ -9,8 +9,8 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace EtabExtension.ScriptHost.Compile;
 
 /// <summary>
-/// Steps 1-5 of §6, shared by <c>check</c> and (from CM-1c) <c>run</c>: nothing here attaches, loads the API
-/// DLL into the process or runs any script code. Any compile error or denied item = compileFailed, 0 attach calls.
+/// Steps 1-5 of §6, shared by <c>check</c> and <c>run</c>: compilation loads the API DLL without attaching
+/// or running script code. Any compile error or denied item = compileFailed, 0 attach calls.
 /// </summary>
 public static class ScriptChecker
 {

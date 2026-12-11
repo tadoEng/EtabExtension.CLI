@@ -3,19 +3,28 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot/build-runner.ps1"
 $script:TestRoot=Join-Path ([IO.Path]::GetTempPath()) ('build-runner-test-'+[guid]::NewGuid().ToString('N'))
 $script:HomePath=Join-Path $script:TestRoot 'sessions'
-$script:PolicyRoot=Join-Path $script:TestRoot 'policy'
 $script:ComparisonPath=Join-Path $script:TestRoot 'required-comparisons.v1.json'
 $script:FakeHost=Join-Path $script:TestRoot 'ScriptHost.exe'
 $script:FakeModel=Join-Path $script:TestRoot 'model.edb'
 $script:ProcessCount=1; $script:BuildProcess=$false; $script:RunCalls=0; $script:CheckCalls=0
 $script:FreeMemoryGb=4; $script:HostProcess=$false
 $script:FakeMode='good'; $script:SeenFamilies=@()
-function Check($Condition,[string]$Message) { if (-not $Condition) { throw "selftest: $Message" } }
+$script:AutoSeismicKey='Load Pattern Definitions - Auto Seismic - ASCE 7-16'
+$script:Assertions=0
+function Check($Condition,[string]$Message) {
+    if (-not $Condition) { throw "selftest: $Message" }
+    $script:Assertions++
+}
 function Copy-Value($Value) { $Value | ConvertTo-Json -Depth 40 | ConvertFrom-Json -AsHashtable }
 function Expect-Failure([scriptblock]$Action,[string]$Predicate) {
     $caught=$null
     try { $null=& $Action } catch { $caught=$_.Exception.Message }
     Check ($caught -ceq $Predicate) "expected $Predicate, got $caught"
+}
+$script:RealModelHash=${function:Get-BuildModelHash}
+function Get-BuildModelHash([string]$Path) {
+    if ($script:FakeMode -ceq 'read-status-unchecked') { throw 'fixture: model hash unavailable' }
+    & $script:RealModelHash $Path
 }
 function Get-BuildProcesses {
     for ($i=0; $i -lt $script:ProcessCount; $i++) { @{name='ETABS';pid=100+$i;startTimeUtcTicks=123456;exePath=(Join-Path $script:TestRoot 'ETABS.exe');freeMemoryGb=$script:FreeMemoryGb} }
@@ -25,46 +34,301 @@ function Get-BuildProcesses {
 function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[string]$OutputPrefix) {
     if ($Verb -ceq 'version') {
         $pins=Get-BuildPins $HostPath
-        return @{hostBuildId='fixture-build';contract='scripthost.v2';memberPolicySha256=$pins.memberPolicy;tablePolicySha256=$pins.tablePolicy}
+        if ($script:FakeMode -ceq 'stale-table-policy') {
+            $pins.tablePolicy='a9b12e7db1e69693b5bc56a8d2dcf362aef0fe7c6fe2d68c00477ad91ed94a29'
+        }
+        if ($script:FakeMode -ceq 'stale-member-policy') {
+            $pins.memberPolicy='314d23955096fba5a725b0f77abfb0aba44adf3806a6ce57957e56e38567c75e'
+        }
+        return @{hostBuildId='fixture-build';contract='scripthost.v2';supportsInputRecord=($script:FakeMode -cne 'legacy-host');memberPolicySha256=$pins.memberPolicy;deniedManifestSha256=$pins.deniedMembers;tablePolicySha256=$pins.tablePolicy}
     }
     $req=Read-BuildJson $RequestPath
     $script:SeenFamilies=@($req.writeFamilies)
+    $applicationWrites=@(foreach ($member in @('cView.RefreshView','cView.RefreshWindow','cSapModel.SetPresentUnits')) {
+        if ($req.code.Contains('.'+$member.Split('.')[1]+'(')) { $member }
+    })
+    if ($applicationWrites.Count -gt 0) {
+        Check ('application' -cin $req.writeFamilies) "viewport $Verb requires application intent"
+    }
+    $tableEdit=switch -CaseSensitive ($script:FakeMode) {
+        'grid-add' { @{key='Grid Definitions - Grid Lines';fieldCount=11;family='grid'} }
+        'auto-seismic-edit' { @{key=$script:AutoSeismicKey;fieldCount=27;family='loadPattern'} }
+        'definition-edit' { @{key='Material Properties - General';fieldCount=5;family='material'} }
+        'assignment-edit' { @{key='Frame Loads Assignments - Distributed';fieldCount=11;family='frameObject'} }
+        { $_ -cin @('uniform-load-set-add','uniform-load-set-no-readback') } {
+            @{key='Area Load Assignments - Uniform Load Sets';fieldCount=2;family='areaObject'}
+        }
+    }
+    if ($null -ne $tableEdit) {
+        Check ('tables' -cin $req.writeFamilies -and $tableEdit.family -cin $req.writeFamilies) "$($tableEdit.key) $Verb requires tables and $($tableEdit.family)"
+        $tableWrites=@('cDatabaseTables.SetTableForEditingArray','cDatabaseTables.ApplyEditedTables')
+    }
+    $tableRefusal=$script:FakeMode -clike 'refusal-table-*'
+    $memberRefusal=$script:FakeMode -cin @('refusal-member','refusal-member-sequence')
+    $throws=$script:FakeMode -clike 'script-throw*'
+    $readStatus=$script:FakeMode -clike 'read-status*'
+    $typedWrite=switch -CaseSensitive ($script:FakeMode) {
+        'releases' { @{member='cFrameObj.SetReleases'; family='frameObject'} }
+        'unmapped' { @{member='cFuture.SetValue'; family='model'} }
+        'script-throw-after-write' { @{member='cFrameObj.SetReleases'; family='frameObject'} }
+    }
     if ($Verb -ceq 'check') {
         $script:CheckCalls++
         $writing=$req.code.Contains('SetModelIsLocked')
         $members=@()
         if ($writing) { $members=@(@{member='cSapModel.SetModelIsLocked';family='analysis';access='write';returns='csiStatus';callable=$true}) }
+        if ($null -ne $tableEdit) {
+            $members=@($tableWrites | ForEach-Object { @{member=$_;family='tables';access='write';returns='csiStatus';callable=$true} })
+        }
+        if ($tableRefusal) {
+            $members+=@(
+                @{member='cDatabaseTables.GetTableForEditingArray';family='tables';access='read';returns='csiStatus';callable=$true}
+                @{member='cDatabaseTables.SetTableForEditingArray';family='tables';access='write';returns='csiStatus';callable=$true}
+                @{member='cDatabaseTables.ApplyEditedTables';family='tables';access='write';returns='csiStatus';callable=$true}
+            )
+            if ($script:FakeMode -cne 'refusal-table-missing-read-statuses') {
+                $members+=@{member='cSapModel.DatabaseTables';family='application';access='read';returns='data';callable=$true}
+            }
+            if ($script:FakeMode -ceq 'refusal-table-aggregate-read-status-overflow') {
+                $members+=@{member='cDatabaseTables.GetTableForDisplayArray';family='tables';access='read';returns='csiStatus';callable=$true}
+            }
+        }
+        if ($memberRefusal) {
+            $members+=@(
+                @{member='cFrameObj.Delete';family='frameObject';access='write';returns='csiStatus';callable=$true}
+                @{member='cSapModel.FrameObj';family='application';access='read';returns='data';callable=$true}
+            )
+        }
+        if ($throws) {
+            $members+=@{member='cStory.GetNameList';family='story';access='read';returns='csiStatus';callable=$true}
+        }
+        if ($readStatus) {
+            $members+=@(
+                @{member='cDatabaseTables.GetTableForDisplayArray';family='tables';access='read';returns='csiStatus';callable=$true}
+                @{member='cDatabaseTables.GetTableForEditingArray';family='tables';access='read';returns='csiStatus';callable=$true}
+            )
+            if ($req.code.Contains('.RunAnalysis(')) {
+                $members+=@{member='cAnalyze.RunAnalysis';family='analysis';access='write';returns='csiStatus';callable=$true}
+            }
+            if ($script:FakeMode -ceq 'read-status-trace-write') {
+                # Simulate a contradictory receipt pair even if compilation listed Save as a write.
+                $members+=@{member='cFile.Save';family='application';access='write';returns='csiStatus';callable=$true}
+            }
+        }
+        if ($null -ne $typedWrite) {
+            $members+=@{member=$typedWrite.member;family=$typedWrite.family;access='write';returns='csiStatus';callable=$true}
+        }
+        $members+=@($applicationWrites | ForEach-Object { @{member=$_;family='application';access='write';returns='csiStatus';callable=$true} })
+        if ($req.code.Contains('.GetModelIsLocked(')) {
+            $members+=@{member='cSapModel.GetModelIsLocked';family='analysis';access='read';returns='data';callable=$true}
+        }
         $denied=@(); $passed=$true
         if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
         if ($req.code -ceq 'compile error') { $passed=$false }
         Check (-not $req.Contains('target') -and -not $req.Contains('expectedModelPath')) 'compile must not attach'
         if ($script:FakeMode -ceq 'malformed-check') { $passed='True' }
-        Save-BuildJson $req.resultPath @{diagnostics=@();timing=@{compileMs=1;totalMs=1};schema='scripthost.check.v1';runId=$req.runId;hostBuildId='fixture-build';scriptDigest=(Get-BuildDigest $req.code);passed=$passed;denied=$denied;members=$members}
+        $result=@{diagnostics=@();timing=@{compileMs=1;totalMs=1};schema='scripthost.check.v1';runId=$req.runId;hostBuildId='fixture-build';scriptDigest=(Get-BuildDigest $req.code);passed=$passed;denied=$denied;members=$members}
     } else {
         $script:RunCalls++
         $result=Read-BuildJson (Join-Path $PSScriptRoot 'fixtures/results/good-readOnly.json')
         $result.runId=$req.runId; $result.scriptDigest=Get-BuildDigest $req.code
+        $result.limits.maxAnalysisRuns=$req.limits.maxAnalysisRuns
         $result.observed.modelFileBefore=$req.expectedModelPath; $result.observed.modelFileAfter=$req.expectedModelPath
-        $result.stdout=$req.code
-        if ($req.writeFamilies.Count -gt 0 -or $script:FakeMode -ceq 'mutated') {
+        $result.stdout=if ($req.code -cmatch '^COMPARE ') { $req.code } elseif ($req.code.StartsWith('DIAG ')) { $req.code.Substring(5) } else { '' }
+        if ($null -ne $tableEdit) {
+            $result.class='mutated'
+            $result.observed.calls=@{entered=3;completed=3;threw=0;incomplete=0;refused=0;read=1;write=2;nonZeroStatus=0}
+            $result.observed.trace.receipts=3
+            $result.observed.familiesWritten=@(@{family='tables';successful=2;failed=0;uncertain=0})
+            $result.observed.returnCodes=@($tableWrites + 'cDatabaseTables.GetTableForDisplayArray' | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
+            $result.observed.tableEdits=@(@{key=$tableEdit.key;fieldCount=$tableEdit.fieldCount;applied=$true;readBackObserved=($script:FakeMode -cne 'uniform-load-set-no-readback')})
+        } elseif ($applicationWrites.Count -gt 0) {
+            $result.class='mutated'
+            $result.observed.calls.write=$applicationWrites.Count
+            $result.observed.familiesWritten=@(@{family='application';successful=$applicationWrites.Count;failed=0;uncertain=0})
+            $result.observed.returnCodes=@($applicationWrites | ForEach-Object { @{member=$_;code=0;count=1;firstLine=1} })
+        } elseif ($req.code.Contains('SetModelIsLocked') -or $script:FakeMode -cin @('mutated','failed-write')) {
             $result.class='mutated'
             $result.observed.calls.write=1
             $result.observed.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
             $result.observed.returnCodes=@(@{member='cSapModel.SetModelIsLocked';code=0;count=1;firstLine=1})
         }
+        if ($null -ne $typedWrite) {
+            $result.class='mutated'
+            $result.observed.calls.entered++; $result.observed.calls.completed++; $result.observed.calls.write++
+            $result.observed.trace.receipts++
+            $result.observed.familiesWritten=@(@{family=$typedWrite.family;successful=1;failed=0;uncertain=0})
+            $result.observed.returnCodes+=@{member=$typedWrite.member;code=0;count=1;firstLine=1}
+        }
+        if ($throws) {
+            $result.thrown=@{type='System.InvalidOperationException';message=('X'*500)+'TRUNCATE-ME';line=$null}
+            $result.stdout="earlier log`nread auto wind`n"
+            $result.lastLogLine='read auto wind'
+            $result.limits.maxReceipts=$req.limits.maxReceipts
+            if ($script:FakeMode -ceq 'script-throw-bad-restore') { $result.observed.unitsRestored.length='m' }
+            if ($script:FakeMode -ceq 'script-throw-truncated') { $result.observed.trace.truncated=$true }
+        }
+        if ($script:FakeMode -cin @('postflight-com-failure','script-throw-postflight-com-failure')) {
+            $result.class='uncertain'; $result.uncertainReason='comFailure'
+            $result.observed.modelFileAfter=$null
+            $result.lastLogLine='read auto wind'
+            $result.comFailure=@{type='System.Runtime.InteropServices.COMException';hResult=-2147417851;message=('R'*500)+'TRUNCATE-ME'}
+        }
         if ($script:FakeMode -ceq 'failed-write') { $result.observed.calls.nonZeroStatus=1 }
-        Save-BuildJson $req.resultPath $result
+        if ($readStatus) {
+            $o=$result.observed
+            $o.calls.read=2; $o.calls.entered=2+$o.calls.write; $o.calls.completed=$o.calls.entered
+            $o.calls.nonZeroStatus=2; $o.trace.receipts=$o.calls.entered
+            if ($o.calls.write -eq 0) { $o.returnCodes=@() }
+            $o.nonZeroStatuses=@(
+                @{member='cDatabaseTables.GetTableForDisplayArray';key='Story Definitions';code=7}
+                @{member='cDatabaseTables.GetTableForEditingArray';key='Grid Definitions - Grid Lines';code=-3}
+            )
+            $o.returnCodes+=@($o.nonZeroStatuses | ForEach-Object { @{member=$_.member;code=$_.code;count=1;firstLine=1} })
+            $result.lastLogLine='L'*64000
+            switch -CaseSensitive ($script:FakeMode) {
+                'read-status-write-counter' { $o.calls.write=1 }
+                'read-status-return-code-write' {
+                    $o.calls.read++; $o.calls.entered++; $o.calls.completed++; $o.trace.receipts++
+                    $o.returnCodes+=@{member='cAnalyze.RunAnalysis';code=0;count=1;firstLine=1}
+                }
+                'read-status-trace-write' { $o.nonZeroStatuses[1].member='cFile.Save' }
+                'read-status-unlisted' { $o.returnCodes[1].member='cFile.Save' }
+                'read-status-missing-return-code' { $o.returnCodes=@($o.returnCodes[0]) }
+                'read-status-missing-per-call-status' { $o.nonZeroStatuses=@($o.nonZeroStatuses[0]) }
+                'read-status-changed' { [IO.File]::AppendAllText($req.expectedModelPath,'changed') }
+                'read-status-truncated' { $o.trace.truncated=$true }
+                'read-status-trace-incomplete' { $o.trace.complete=$false }
+                'read-status-call-incomplete' { $o.calls.incomplete=1 }
+                'read-status-call-threw' { $o.calls.threw=1 }
+                'read-status-script-threw' { $result.thrown=@{type='System.Exception';message='script ended with an exception';line=5} }
+                'read-status-table-guard' { $o.tableGuard=@{key='Story Definitions';reason='unknownField';field='ID';line=5;sequence=3} }
+            }
+        }
+        if ($tableRefusal -or $memberRefusal) {
+            Set-TestRefusalReceipt $result $req $memberRefusal
+        }
     }
+    if ($req.Contains('inputs')) { $result.inputsSha256=Get-BuildHash $req.inputs.path }
+    Save-BuildJson $req.resultPath $result
     if ($Verb -ceq 'check' -and $req.code -ceq 'compile error') { return 1 }
     return 0
+}
+function Set-TestRefusalReceipt($Result, $Request, [bool]$IsMember) {
+    $mode=$script:FakeMode
+    $Result.limits.maxReceipts=$Request.limits.maxReceipts
+    $withUnits=$mode -cin @('refusal-table-r9','refusal-table-restored-units')
+    $Result.class='uncertain'; $Result.uncertainReason='hostFailure'; $Result.stdout=''
+    $Result.thrown=@{
+        type='EtabExtension.ScriptHost.Api.EtabsCallRefusedException'
+        message=$(switch -CaseSensitive ($mode) {
+            'refusal-table-r9' { 'an earlier refusal latched: no further ETABS call is admitted' }
+            'refusal-table-restored-units' { 'edit scope guard: TrustedReadFailed: Story' }
+            default { 'edit scope guard: UnknownGridSystem' }
+        })
+        line=$null
+    }
+    $o=$Result.observed
+    $o.modelFileBefore=[IO.Path]::ChangeExtension($Request.expectedModelPath,'.$et')
+    $o.modelFileAfter=$o.modelFileBefore
+    $o.unitsBefore.length='inch'; $o.unitsRestored.length='inch'
+    $o.calls=@{entered=4;completed=4;threw=0;incomplete=0;refused=1;read=4;write=0;nonZeroStatus=0}
+    $o.trace=@{receipts=4;complete=$true;truncated=$false}
+    $o.returnCodes=@(@{member='cDatabaseTables.GetTableForEditingArray';code=0;count=1;firstLine=5})
+    $o.familiesWritten=@()
+    $o.tableGuard=@{key='Grid Definitions - Grid Lines';reason='unknownGridSystem';field='Name (Name=G1)';line=16;sequence=5}
+    $o.guardRefusal=@{member='cDatabaseTables.SetTableForEditingArray';reason='tableGuard';field=$null;row=$null;line=16;sequence=5}
+    if ($withUnits) {
+        $o.calls.entered=5; $o.calls.completed=5; $o.calls.write=1
+        if ($mode -ceq 'refusal-table-r9') { $o.calls.refused=2 }
+        $o.trace.receipts=5
+        $o.returnCodes+=@{member='cSapModel.SetPresentUnits';code=0;count=1;firstLine=3}
+        $o.familiesWritten=@(@{family='application';successful=1;failed=0;uncertain=0})
+        $o.tableGuard=@{key='Area Load Assignments - Uniform Load Sets';reason='trustedReadFailed';field='Story';line=13;sequence=6}
+        $o.guardRefusal.line=13; $o.guardRefusal.sequence=6
+    }
+    if ($IsMember) {
+        $Result.thrown=$null
+        $o.returnCodes=@()
+        $o.tableGuard=$null
+        $o.guardRefusal=@{member='cFrameObj.Delete';reason='namedTargetsRequired';field='ItemType';row=$null;line=3;sequence=5}
+    }
+    switch -CaseSensitive ($mode) {
+        'refusal-table-com-failure' {
+            $o.tableGuard.reason='trustedReadFailed'; $o.tableGuard.field=$null
+            $Result.thrown.message='edit scope guard: trusted read failed'
+            $Result.comFailure=@{type='System.Runtime.InteropServices.COMException';hResult=-2147417851;message='trusted read failed'}
+        }
+        'refusal-table-applied' {
+            $o.tableEdits=@(@{key='Grid Definitions - Grid Lines';fieldCount=2;applied=$true;readBackObserved=$true})
+            $o.calls.entered=6; $o.calls.completed=6; $o.calls.write=2; $o.trace.receipts=6
+            $o.tableGuard.sequence=7; $o.guardRefusal.sequence=7
+            $o.familiesWritten=@(@{family='tables';successful=2;failed=0;uncertain=0})
+            $o.returnCodes+=@(
+                @{member='cDatabaseTables.SetTableForEditingArray';code=0;count=1;firstLine=6}
+                @{member='cDatabaseTables.ApplyEditedTables';code=0;count=1;firstLine=7}
+            )
+        }
+        'refusal-table-truncated' { $o.trace.truncated=$true }
+        'refusal-table-model-family' {
+            $o.calls.read=3; $o.calls.write=1
+            $o.familiesWritten=@(@{family='analysis';successful=1;failed=0;uncertain=0})
+            $o.returnCodes+=@{member='cSapModel.SetModelIsLocked';code=0;count=1;firstLine=3}
+        }
+        'refusal-table-exception' { $Result.thrown.type='System.InvalidOperationException' }
+        'refusal-table-caught-exception' { $Result.thrown=$null; [void]$o.Remove('guardRefusal') }
+        'refusal-table-read-status-overflow' { $o.returnCodes[0].count=5 }
+        'refusal-table-aggregate-read-status-overflow' {
+            $o.returnCodes+=@{member='cDatabaseTables.GetTableForDisplayArray';code=0;count=4;firstLine=4}
+        }
+        'refusal-table-duplicate-read-status' { $o.returnCodes+=Copy-Value $o.returnCodes[0] }
+        'refusal-table-missing-read-statuses' { $o.returnCodes=@() }
+        'refusal-table-completed-count' { $o.calls.completed=3 }
+        'refusal-table-trace-count' { $o.trace.receipts=3 }
+        'refusal-table-access-count' { $o.calls.read=3 }
+        { $_ -cin @('refusal-table-over-receipt-cap','refusal-table-raised-receipt-cap-and-counts') } {
+            $overCap=$Request.limits.maxReceipts+1
+            $o.calls.entered=$overCap; $o.calls.completed=$overCap; $o.calls.read=$overCap
+            $o.trace.receipts=$overCap
+            $o.tableGuard.sequence=$overCap+1; $o.guardRefusal.sequence=$overCap+1
+            if ($mode -ceq 'refusal-table-raised-receipt-cap-and-counts') { $Result.limits.maxReceipts=$overCap }
+        }
+        'refusal-table-mismatched-receipt-cap' { $Result.limits.maxReceipts=$Request.limits.maxReceipts+1 }
+        'refusal-member-sequence' { $o.guardRefusal.sequence=4 }
+        'refusal-table-unrestored' { $o.unitsRestored.length='ft' }
+        'refusal-table-changed-file' { [IO.File]::AppendAllText($Request.expectedModelPath,'changed') }
+        'refusal-table-no-attestation' { [void]$o.Remove('guardRefusal') }
+        'refusal-table-unaccounted-write' { $o.calls.read=3; $o.calls.write=1 }
+        'refusal-table-refresh' {
+            $o.calls.read=3; $o.calls.write=1
+            $o.familiesWritten=@(@{family='application';successful=1;failed=0;uncertain=0})
+            $o.returnCodes+=@{member='cView.RefreshView';code=0;count=1;firstLine=3}
+        }
+    }
 }
 function New-TestSession { Start-BuildSession $script:FakeModel $script:FakeHost }
 function Read-LogFixture([string]$Name) { @(Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/logs/$Name.jsonl") | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }) }
 try {
+    # Mutation T14: remove a writable policy family (for example grid or options) from FixedFamilies.
+    $memberPolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'member-policy.v23.json')
+    $tablePolicy=Read-BuildJson (Join-Path $script:PolicyRoot 'table-policy.v23.json')
+    $memberWrites=@($memberPolicy.rows | Where-Object access -CEQ 'write')
+    Check ($memberWrites.Count -gt 0 -and $tablePolicy.tables.Count -gt 0) 'T14 expected writable member and table policy rows'
+    $policyFamilies=@(@($memberWrites.family) + @($tablePolicy.tables.family) | Sort-Object -CaseSensitive -Unique)
+    $missingFamilies=@($policyFamilies | Where-Object { $_ -cnotin $script:FixedFamilies })
+    Check ($script:FixedFamilies.Count -eq $policyFamilies.Count) 'T14 fixed families must match the writable families and model fallback'
+    Check ($missingFamilies.Count -eq 0) "T14 writable policy families missing from FixedFamilies: $($missingFamilies -join ', ')"
+    "T14 policy write families: examined=$($policyFamilies.Count); all present in FixedFamilies"
+
+    $committedPolicyRoot=$script:PolicyRoot
+    $script:PolicyRoot=Join-Path $script:TestRoot 'policy'
     [void][IO.Directory]::CreateDirectory($script:PolicyRoot)
     [void][IO.Directory]::CreateDirectory($script:HomePath)
-    foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel)) { [IO.File]::WriteAllText($file,'fixture') }
-    foreach ($file in @('member-policy.v23.json','table-policy.v23.json')) { [IO.File]::WriteAllText((Join-Path $script:PolicyRoot $file),'{}') }
+    $fakeApi=Join-Path $script:TestRoot 'EtabExtension.ScriptHost.Api.dll'
+    foreach ($file in @($script:FakeHost,[IO.Path]::ChangeExtension($script:FakeHost,'.dll'),$script:FakeModel,$fakeApi)) { [IO.File]::WriteAllText($file,'fixture') }
+    foreach ($file in @('member-policy.v23.json','denied-members.v23.json','table-policy.v23.json')) {
+        Copy-Item -LiteralPath (Join-Path $committedPolicyRoot $file) -Destination $script:PolicyRoot
+    }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'required-comparisons.v1.json') -Destination $script:ComparisonPath
     # A-7 mutations: pre-run failure logged as failed write; latch armed before compile; ids missing on a failure.
     function Assert-AnswerIds($Answer, $Session, [string]$Code) {
@@ -84,7 +348,7 @@ try {
     $ids=Assert-AnswerIds $answer $session 'compile error'
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($state.sequence -eq 0 -and $rows.Count -eq 0) 'A-7 pre-run failure must not log or advance sequence'
-    Check ($answer[0] -ceq 'FAILED host-check-exit' -and -not $state.latched -and -not $state.pending -and $script:RunCalls -eq 0) 'A-7 compile failure must not latch or attach'
+    Check ($answer[0].StartsWith('FAILED host-check-exit ') -and -not $state.latched -and -not $state.pending -and $script:RunCalls -eq 0) 'A-7 compile failure must not latch or attach'
     $examined++
     $code='SapModel.SetModelIsLocked(false);'
     [IO.File]::WriteAllText($scriptFile,$code)
@@ -111,12 +375,13 @@ try {
     Check ($answer.Count -eq 2 -and $answer[0] -ceq 'COMPLETE' -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-") 'A-7 compile failure retry must reach COMPLETE'
     Check ($state.sequence -eq 22 -and $rows.Count -eq 22 -and $script:RunCalls -eq 22 -and ($rows | Where-Object kind -CEQ 'compare' | Measure-Object examined -Sum).Sum -eq 231) 'A-7 completed sequence and comparison examined counts'
     $examined++
+    $code='SapModel.View.RefreshView(0, false);'
     [IO.File]::WriteAllText($scriptFile,$code)
     $script:FakeMode='failed-write'
     $answer=@(Invoke-BuildArguments @('-Write','-Label','run failure','-Script',$scriptFile))
     $ids=Assert-AnswerIds $answer $session $code
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
-    Check ($answer[0] -ceq 'FAILED calls-nonZeroStatus' -and $state.latched -and -not $state.pending -and $state.sequence -eq 23 -and $rows.Count -eq 23 -and $rows[-1].gate -ceq $answer[0] -and $rows[-1].runId -ceq $ids.run) 'A-7 run failure must latch'
+    Check ($answer[0].StartsWith('FAILED calls-nonZeroStatus ') -and $state.latched -and -not $state.pending -and $state.sequence -eq 23 -and $rows.Count -eq 23 -and $answer[0].StartsWith($rows[-1].gate + ' ') -and $rows[-1].runId -ceq $ids.run) 'A-7 run failure must latch'
     $examined++
     $script:FakeMode='good'; $session=New-TestSession; $script:RunCalls=0
     $answer=@(Invoke-BuildArguments @('-Check','-Script',$scriptFile))
@@ -133,14 +398,14 @@ try {
     # Check refusals must not create the lock marker; early refusals have no run ids.
     $handle=Enter-BuildLock
     try { $answer=@(Invoke-BuildAnswer 'Check' '' $scriptFile) } finally { $handle.Dispose() }
-    Check ($answer.Count -eq 2 -and $answer[0] -ceq 'FAILED one-writer' -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-" -and -not (Test-Path (Join-Path $script:HomePath 'lock-refused.latch'))) 'check lock refusal must not latch'
+    Check ($answer.Count -eq 2 -and $answer[0].StartsWith('FAILED one-writer ') -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-" -and -not (Test-Path (Join-Path $script:HomePath 'lock-refused.latch'))) 'check lock refusal must not latch'
     [IO.File]::WriteAllText($scriptFile,'compile error')
     $answer=@(Invoke-BuildAnswer 'Check' '' $scriptFile)
     $ids=Assert-AnswerIds $answer $session 'compile error'
-    Check ($answer[0] -ceq 'FAILED host-check-exit' -and @(Read-BuildLog (Get-BuildSession)).Count -eq 0 -and -not (Get-BuildSession).latched) 'failed Check no log or latch'
+    Check ($answer[0].StartsWith('FAILED host-check-exit ') -and @(Read-BuildLog (Get-BuildSession)).Count -eq 0 -and -not (Get-BuildSession).latched) 'failed Check no log or latch'
     $session.pins.payload='changed'; Save-BuildSession $session
     $answer=@(Invoke-BuildAnswer 'Check' '' $scriptFile)
-    Check ($answer.Count -eq 2 -and $answer[0] -ceq 'FAILED pin-payload' -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-") 'Check must enforce session pins'
+    Check ($answer.Count -eq 2 -and $answer[0].StartsWith('FAILED pin-payload ') -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-") 'Check must enforce session pins'
     'T13 check refusals: examined=3; lock no marker, compile failure no log/latch, changed pin refused; IDS=3/3'
     # Mutation: re-read BUILD_RUNNER_HOME instead of using the single fixed home.
     $savedOverride=$env:BUILD_RUNNER_HOME
@@ -186,7 +451,7 @@ try {
     foreach ($arg in $arguments) {
         $params=@{Write=$true;Script='fixture.cs';Label='fixture'}; $params[$arg]='fixture'
         $answer=@(& $argumentRunner @params)
-        Check ($LASTEXITCODE -eq 1 -and $answer.Count -eq 2 -and $answer[0] -ceq 'FAILED arguments' -and $answer[1] -ceq 'IDS session=- run=- digest=-') "argument $arg admitted"
+        Check ($LASTEXITCODE -eq 1 -and $answer.Count -eq 2 -and $answer[0].StartsWith('FAILED arguments ') -and $answer[1] -ceq 'IDS session=- run=- digest=-') "argument $arg admitted"
     }
     Check ($arguments.Count -eq 6) 'argument count'
     'T3 arguments: examined=6; all refused by argument boundary'
@@ -197,7 +462,7 @@ try {
             $variants++
             $cliArgs=@($mode)+@($scriptArgs)
             $answer=@(& $argumentRunner @cliArgs)
-            Check ($LASTEXITCODE -eq 1 -and $answer.Count -eq 2 -and $answer[0] -ceq 'FAILED arguments' -and $answer[1] -ceq 'IDS session=- run=- digest=-') "A-8 missing/empty Script: $($cliArgs -join ' ')"
+            Check ($LASTEXITCODE -eq 1 -and $answer.Count -eq 2 -and $answer[0].StartsWith('FAILED arguments ') -and $answer[1] -ceq 'IDS session=- run=- digest=-') "A-8 missing/empty Script: $($cliArgs -join ' ')"
         }
     }
     Check ($variants -eq 9 -and -not (Test-Path -LiteralPath (Join-Path $script:TestRoot 'argument-sessions'))) 'A-8 nine variants must not touch session state'
@@ -259,7 +524,8 @@ try {
         [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=0")
         Check ((Invoke-BuildCommand 'Compare' $item.name $scriptFile) -ceq 'OK') "lock sequence compare $($item.name)"
     }
-    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'lock sequence initial completion'
+    $state=Get-BuildSession
+    Check ((Test-BuildCompletion $state @(Read-BuildLog $state) $required) -ceq 'COMPLETE') 'lock sequence is ready for completion'
     [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
     $handle=Enter-BuildLock
     try {
@@ -286,7 +552,7 @@ try {
     [IO.File]::WriteAllText($scriptFile,"COMPARE C-STORY examined=1 different=0`n")
     $script:FakeMode='mutated'
     $result=Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile
-    Check ($result -ceq 'FAILED compare-readOnly' -and $script:SeenFamilies.Count -eq 0) 'mutated comparison'
+    Check ($result.StartsWith('FAILED compare-readOnly') -and $script:SeenFamilies.Count -eq 0) 'mutated comparison'
     $script:FakeMode='good'
     'T7 comparator writes: examined=3; denied check + passed write check refused before attach + mutated receipt refusal'
     $sessionForShape=Copy-Value $session
@@ -298,7 +564,7 @@ try {
     $session=Get-BuildSession; $rows=@(Read-BuildLog $session)
     Check ($rows.Count -eq 1 -and $rows[0].examined -eq 1 -and $rows[0].different -eq 0) 'comparison counts logged'
     [IO.File]::WriteAllText($scriptFile,"COMPARE C-STORY examined=1 different=1`n")
-    Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile) -ceq 'FAILED compare-different') 'mismatch fails'
+    Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile).StartsWith('FAILED compare-different')) 'mismatch fails'
     $rows=@(Read-BuildLog (Get-BuildSession))
     Check ($rows[-1].different -eq 1 -and $rows[-1].examined -eq 1) 'failed counts retained'
     $script:BuildProcess=$true
@@ -352,6 +618,122 @@ try {
     [IO.File]::WriteAllLines($logPath,@((Read-LogFixture 'good') | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
     Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'persisted completion'
     'T10 unlock and persistence: examined=2; locked model refused, persisted good log COMPLETE'
+    # T18 mutation: drop the post-COMPLETE write-member gate and let SetPresentUnits run alongside RefreshView.
+    $script:FakeMode='stale-member-policy'
+    Expect-Failure { New-TestSession } 'host-policy'
+    $script:FakeMode='good'
+    Check ($session.pins.memberPolicy -ceq (Get-BuildHash (Join-Path $committedPolicyRoot 'member-policy.v23.json'))) 'T18 member policy hash'
+    Check ($session.pins.comparisons -ceq (Get-BuildHash (Join-Path $PSScriptRoot 'required-comparisons.v1.json'))) 'T18 required comparisons hash'
+    $state=Get-BuildSession
+    $completedAt=$state.completedAtSequence
+    Check ($completedAt -eq $state.sequence -and $completedAt -eq $locked.Count) 'T18 COMPLETE must persist its verified sequence'
+    $refreshScript=Join-Path $script:TestRoot 'refresh.cs'
+    foreach ($method in @('RefreshView','RefreshWindow')) {
+        $code=if ($method -ceq 'RefreshView') { 'SapModel.View.RefreshView(0, false);' } else { 'SapModel.View.RefreshWindow(0);' }
+        [IO.File]::WriteAllText($refreshScript,$code)
+        Check ((Invoke-BuildCommand 'Write' $method $refreshScript) -ceq 'OK') "T18 $method is allowed after COMPLETE"
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($rows[-1].writeMembers.Count -eq 1 -and $rows[-1].writeMembers[0] -ceq "cView.$method") "T18 $method receipt"
+        Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') "T18 $method must not stale C-*"
+    }
+    $rows[22].writeMembers+= 'cView.RefreshView'
+    Check ((Test-BuildCompletion $state $rows $required) -ceq 'COMPLETE') 'T18 refresh alongside unlock preserves the results exception'
+    [IO.File]::WriteAllText($refreshScript,'SapModel.GetModelIsLocked(); SapModel.View.RefreshView(0, false); SapModel.View.RefreshWindow(0);')
+    Check ((Invoke-BuildCommand 'Write' 'both refreshes and a read' $refreshScript) -ceq 'OK') 'T18 both refreshes and reads are allowed together'
+    [IO.File]::WriteAllText($refreshScript,'SapModel.GetModelIsLocked();')
+    Check ((Invoke-BuildCommand 'Write' 'read only' $refreshScript) -ceq 'OK') 'T18 an empty write-member set is allowed'
+    $state=Get-BuildSession
+    $logBefore=[IO.File]::ReadAllText($logPath)
+    $runsBefore=$script:RunCalls
+    $refusals=@(
+        @{mode='Write';name='mixed';code='SapModel.SetPresentUnits(eUnits.kip_ft_F); SapModel.View.RefreshView(0, false);';verdict='FAILED complete-write-before-attach:cSapModel.SetPresentUnits'}
+        @{mode='Write';name='other family';code='SapModel.SetModelIsLocked(false);';verdict='FAILED complete-write-before-attach:cSapModel.SetModelIsLocked'}
+        @{mode='Check';name='';code='SapModel.SetPresentUnits(eUnits.kip_ft_F);';verdict='FAILED complete-write-before-attach:cSapModel.SetPresentUnits'}
+        @{mode='Compare';name='C-STORY';code='compile error';verdict='FAILED host-check-exit'}
+    )
+    foreach ($attempt in $refusals) {
+        [IO.File]::WriteAllText($refreshScript,$attempt.code)
+        $answer=@(Invoke-BuildAnswer $attempt.mode $attempt.name $refreshScript)
+        $ids=Assert-AnswerIds $answer $session $attempt.code
+        Check ($answer[0].StartsWith($attempt.verdict + ' ')) "T18 expected $($attempt.verdict), got $($answer[0])"
+        Check (-not (Test-Path (Join-Path $script:HomePath "$($ids.session)/$($ids.run)/run.request.json"))) 'T18 refusal must precede the run request'
+    }
+    $handle=Enter-BuildLock
+    try { Expect-Failure { Invoke-BuildCommand 'Write' 'contended' $refreshScript } 'one-writer' } finally { $handle.Dispose() }
+    $after=Get-BuildSession
+    Check ($script:RunCalls -eq $runsBefore -and $after.sequence -eq $state.sequence -and
+        $after.completedAtSequence -eq $completedAt -and -not $after.pending -and -not $after.latched -and
+        [IO.File]::ReadAllText($logPath) -ceq $logBefore -and
+        -not (Test-Path -LiteralPath (Join-Path $script:HomePath 'lock-refused.latch'))) 'T18 refusals must leave COMPLETE and its log intact'
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T18 session is still COMPLETE after refusals'
+    'T18 persisted completion: examined=11; old host refused, four read/refresh runs accepted, mixed unlock exempt, five post-COMPLETE attempts refused without run or latch'
+    # T19 mutation: ignore failed comparisons logged after the saved COMPLETE sequence.
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=1')
+    $answer=@(Invoke-BuildArguments @('-Compare','C-STORY','-Script',$scriptFile))
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer[0].StartsWith('FAILED compare-different') -and $answer[0].StartsWith($rows[-1].gate + ' ') -and
+        $rows[-1].different -eq 1 -and $rows[-1].sequence -gt $completedAt) 'T19 post-COMPLETE failed comparison must be logged'
+    $afterFailedCompare=$state.completedAtSequence
+    # Recreate a session saved by the old runner, which kept the completion marker.
+    $state.completedAtSequence=$completedAt
+    Save-BuildSession $state
+    $answer=@(Invoke-BuildArguments @('-Complete'))
+    Check ($answer[0].StartsWith('FAILED comparison-failed:C-STORY ')) 'T19 post-COMPLETE failed compare must make -Complete refuse'
+    $state=Get-BuildSession
+    Check ($null -eq $state.completedAtSequence -and $null -eq $afterFailedCompare -and
+        $state.sequence -eq $rows.Count -and -not $state.pending -and -not $state.latched) 'T19 failed compare and -Complete must persist revocation without latching'
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'comparison-failed:C-STORY'
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
+    Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile) -ceq 'OK') 'T19 rerun failed comparison'
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T19 passing retry must restore COMPLETE'
+    $state=Get-BuildSession
+    Check ($state.completedAtSequence -eq $state.sequence -and $state.sequence -gt $rows.Count) 'T19 restored completion must persist the new verified sequence'
+    'T19 latest comparison: examined=1 post-COMPLETE mismatch; refusal and revocation persisted, passing retry restored COMPLETE'
+    # T24 mutations: a diag row credits, refreshes or revokes a comparison; diag arms write families;
+    # diag output is dropped from the receipt; a crash with pending=true does not block the next run.
+    $state=Get-BuildSession; $completedAt=$state.completedAtSequence; $seqBefore=$state.sequence; $examined=0
+    [IO.File]::WriteAllText($scriptFile,'DIAG {"keys":["A","B"]}')
+    $answer=@(Invoke-BuildArguments @('-Diag','-Script',$scriptFile))
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    $receipt=Read-BuildJson (Join-Path $script:HomePath "$($state.id)/$($rows[-1].runId)/run.result.json")
+    Check ($answer[0] -ceq 'OK' -and $receipt.stdout -ceq '{"keys":["A","B"]}' -and $rows[-1].kind -ceq 'diag' -and
+        $state.sequence -eq $seqBefore+1 -and $state.completedAtSequence -eq $completedAt -and
+        -not $state.latched -and -not $state.pending -and @($script:SeenFamilies).Count -eq 0) "T24 diag OK keeps completion: $($answer[0])"; $examined++
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T24 a diag row after COMPLETE keeps every comparison fresh'; $examined++
+    $runsBefore=$script:RunCalls
+    [IO.File]::WriteAllText($scriptFile,'SapModel.SetModelIsLocked(false);')
+    $answer=@(Invoke-BuildArguments @('-Diag','-Script',$scriptFile))
+    $after=Get-BuildSession
+    Check ($answer[0].StartsWith('FAILED ') -and $script:RunCalls -eq $runsBefore -and -not $after.latched -and
+        $after.sequence -eq $state.sequence -and $after.completedAtSequence -eq $completedAt) "T24 diag with a write member never attaches: $($answer[0])"; $examined++
+    Expect-Failure { Invoke-BuildCommand 'Diag' 'C-STORY' $scriptFile } 'diag-name'; $examined++
+    $session=New-TestSession
+    [IO.File]::WriteAllText($scriptFile,'DIAG {}')
+    Check ((Invoke-BuildCommand 'Diag' '' $scriptFile) -ceq 'OK') 'T24 diag on a fresh session'; $examined++
+    $required=@(Get-BuildRequired)
+    Expect-Failure { Invoke-BuildCommand 'Complete' } "missing-comparison:$($required[0].name)"; $examined++
+    $request=Read-BuildJson (Join-Path $script:HomePath "$($session.id)/$((@(Read-BuildLog (Get-BuildSession)))[-1].runId)/run.request.json")
+    Check ($request.limits.maxAnalysisRuns -eq 0 -and @($request.writeFamilies).Count -eq 0) 'T24 diag has no solve budget and no write families'; $examined++
+    # A forged diag row that names a comparison and passes must not stand in for it.
+    $state=Get-BuildSession
+    $forged=@(for ($i=0; $i -lt $required.Count; $i++) {
+        @{sequence=$i+1;kind='compare';name=$required[$i].name;gate='OK';examined=1;different=0}
+    })
+    $story=[Array]::FindIndex([object[]]$forged,[Predicate[object]]{ param($r) $r.name -ceq 'C-STORY' })
+    $forged[$story]=@{sequence=$story+1;kind='diag';name='C-STORY';gate='OK';examined=1;different=0}
+    Expect-Failure { Test-BuildCompletion $state $forged $required } 'missing-comparison:C-STORY'; $examined++
+    $handle=Enter-BuildLock
+    try { Expect-Failure { Invoke-BuildCommand 'Diag' '' $scriptFile } 'one-writer' } finally { $handle.Dispose() }
+    Check (-not (Test-Path -LiteralPath (Join-Path $script:HomePath 'lock-refused.latch'))) 'T24 diag contention leaves no refusal latch'; $examined++
+    $state=Get-BuildSession; $state.pending=$true; Save-BuildSession $state
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
+    foreach ($mode in @('Write','Compare','Diag')) {
+        $name=switch ($mode) { 'Write' { 'after crash' } 'Compare' { 'C-STORY' } default { '' } }
+        $answer=@(Invoke-BuildAnswer $mode $name $scriptFile)
+        Check ($answer[0].StartsWith('FAILED session-latched ')) "T24 $mode after a crash with pending=true must be refused: $($answer[0])"; $examined++
+    }
+    Check ($examined -eq 12) "T24 examined $examined"
+    'T24 diag: examined=12; zero solve budget, forged diag row never credits, contention without latch, no credit, no refresh, no revocation, stdout kept in the receipt, never attaches a write, crash with pending blocks Write/Compare/Diag'
     # Mutation: accept a string as the check's Boolean success flag, then attach.
     $session=New-TestSession; $script:FakeMode='malformed-check'; $script:RunCalls=0
     $result=Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile
@@ -365,7 +747,358 @@ try {
     $session=Get-BuildSession; $rows=@(Read-BuildLog $session)
     Check (-not $session.latched -and -not $session.pending -and $rows.Count -eq 1 -and $rows[0].unlocked -and $rows[0].writeMembers.Count -eq 1 -and $rows[0].writeMembers[0] -ceq 'cSapModel.SetModelIsLocked') 'unlock receipt log'
     'T12 successful write: examined=1; unlatched with executed unlock member logged'
-    'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'
+    # Mutation T15: drop grid from the write intent sent to check or run.
+    $session=New-TestSession
+    $script:FakeMode='grid-add'
+    $code='// Synthetic Grid Lines add and read-back'
+    [IO.File]::WriteAllText($scriptFile,$code)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','grid add','-Script',$scriptFile))
+    $ids=Assert-AnswerIds $answer $session $code
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T15 Grid Lines write: $($answer[0])"
+    'T15 Grid Lines write: examined=1; check and run carry grid intent, applied/read-back receipt accepted'
+    # T16 mutations: accept the previous table policy at Start, or omit a table's family from write intent.
+    $script:FakeMode='stale-table-policy'
+    Expect-Failure { New-TestSession } 'host-policy'
+    $script:FakeMode='auto-seismic-edit'
+    $session=New-TestSession
+    Check ($session.pins.tablePolicy -ceq (Get-BuildHash (Join-Path $committedPolicyRoot 'table-policy.v23.json'))) 'T16 table policy hash'
+    $code='// Synthetic ASCE 7-16 seismic drift row edit and read-back'
+    [IO.File]::WriteAllText($scriptFile,$code)
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','auto seismic edit','-Script',$scriptFile))
+    $ids=Assert-AnswerIds $answer $session $code
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T16 ASCE 7-16 write: $($answer[0])"
+    'T16 ASCE 7-16 drift: examined=2; stale host refused, check and run carry loadPattern intent with applied/read-back receipt'
+    foreach ($mode in @('definition-edit','assignment-edit','uniform-load-set-add')) {
+        $script:FakeMode=$mode
+        $session=New-TestSession
+        $code="// Synthetic $mode and read-back"
+        [IO.File]::WriteAllText($scriptFile,$code)
+        $answer=@(Invoke-BuildArguments @('-Write','-Label',$mode,'-Script',$scriptFile))
+        $ids=Assert-AnswerIds $answer $session $code
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($answer[0] -ceq 'OK' -and -not $state.latched -and -not $state.pending -and $rows.Count -eq 1 -and $rows[0].runId -ceq $ids.run -and $rows[0].writeMembers.Count -eq 2) "T17 ${mode}: $($answer[0])"
+    }
+    # Mutation: accept a uniform load set assignment receipt without read-back.
+    $script:FakeMode='uniform-load-set-no-readback'
+    $session=New-TestSession
+    $answer=@(Invoke-BuildArguments @('-Write','-Label','uniform load set missing read-back','-Script',$scriptFile))
+    Check ($answer[0].StartsWith('FAILED table-readBack ')) "T17 missing read-back: $($answer[0])"
+    'T17 table classes: examined=4; intent and applied/read-back receipts required'
+    # T20 mutations: latch a clean r7 receipt, skip counting restored units or erase the refusal details.
+    $script:FakeMode='good'
+    $session=New-TestSession
+    foreach ($item in $required) {
+        [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=0")
+        Check ((Invoke-BuildCommand 'Compare' $item.name $scriptFile) -ceq 'OK') "T20 compare $($item.name)"
+    }
+    $cleanCases=@(
+        @{mode='refusal-table-r7';code='// Grid Lines';reason='unknownGridSystem';field='Name';row='Name=G1'}
+        @{mode='refusal-table-restored-units';code='SapModel.SetPresentUnits(eUnits.kip_ft_F);';reason='trustedReadFailed';field='Story';row='unavailable'}
+        @{mode='refusal-member';code='// Delete selected objects';reason='namedTargetsRequired';field='ItemType';row='unavailable'}
+    )
+    $count=0
+    foreach ($case in $cleanCases) {
+        $script:FakeMode=$case.mode
+        [IO.File]::WriteAllText($scriptFile,$case.code)
+        $answer=@(Invoke-BuildArguments @('-Write','-Label',$case.mode,'-Script',$scriptFile))
+        $ids=Assert-AnswerIds $answer $session $case.code
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        $count++
+        $row=$rows[-1]
+        $prefix='REFUSED-NO-CHANGE reason="{0}" field="{1}" row="{2}"' -f $case.reason,$case.field,$case.row
+        Check ($answer[0].StartsWith($prefix) -and $answer[0].Contains(" count=$count exception=") -and
+            $row.runId -ceq $ids.run -and $row.gate -ceq 'REFUSED-NO-CHANGE' -and $row.refusalCount -eq $count -and
+            $row.refusal.reason -ceq $case.reason -and $row.refusal.field -ceq $case.field -and
+            -not $state.latched -and -not $state.pending) "T20 clean $($case.mode): $($answer[0])"
+    }
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T20 clean refusals must preserve all earlier comparisons'
+
+    # T21 mutations: forgive an apply, truncated trace, model write, unaccounted write,
+    # caught or uncaught exception, inconsistent counts, failed unit restore, un-restorable application write or changed file.
+    foreach ($case in @(
+        @{mode='applied';code='// Apply'},@{mode='truncated';code='// Truncated'},
+        @{mode='model-family';code='SapModel.SetModelIsLocked(false);'},
+        @{mode='exception';code='// Throw'},@{mode='unrestored';code='// Units'},
+        @{mode='caught-exception';code='// Catch an exception after the guard'},
+        @{mode='r9';code='SapModel.SetPresentUnits(eUnits.kip_ft_F); // Later cage refusal'},
+        @{mode='read-status-overflow';code='// Five read statuses for four reads'},
+        @{mode='aggregate-read-status-overflow';code='// Aggregate read statuses exceed reads'},
+        @{mode='duplicate-read-status';code='// Duplicate status line within the read count'},
+        @{mode='missing-read-statuses';code='// Only status reads are possible'},
+        @{mode='completed-count';code='// Fewer completions than entries'},
+        @{mode='trace-count';code='// Fewer trace receipts than entries'},
+        @{mode='access-count';code='// Read plus write counts differ from entries'},
+        @{mode='over-receipt-cap';code='// More entries than the requested trace cap'},
+        @{mode='raised-receipt-cap-and-counts';code='// Raised receipt cap masks too many entries'},
+        @{mode='mismatched-receipt-cap';code='// Receipt cap differs even though counts fit'},
+        @{mode='member-sequence';receipt='refusal-member-sequence';code='// Claimed dispatch after a latched selected-object refusal'},
+        @{mode='changed-file';code='// File'},@{mode='no-attestation';code='// Legacy receipt'},
+        @{mode='unaccounted-write';code='// Unknown write'},
+        @{mode='refresh';code='SapModel.View.RefreshView(0, false);'}
+    )) {
+        $session=New-TestSession
+        $script:FakeMode=$case['receipt'] ?? "refusal-table-$($case.mode)"
+        [IO.File]::WriteAllText($scriptFile,$case.code)
+        $answer=@(Invoke-BuildArguments @('-Write','-Label',$case.mode,'-Script',$scriptFile))
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($answer[0].StartsWith('FAILED outcome-class ') -and $state.latched -and -not $state.pending -and
+            $rows.Count -eq 1 -and $answer[0].StartsWith($rows[0].gate + ' ')) "T21 $($case.mode) must latch: $($answer[0])"
+        Expect-Failure { Invoke-BuildCommand 'Write' 'retry' $scriptFile } 'session-latched'
+    }
+
+    # T22 mutation: allow a fourth refusal or reset the persisted tally after a successful write.
+    $session=New-TestSession
+    for ($count=1; $count -le 4; $count++) {
+        $script:FakeMode='refusal-table-r7'
+        [IO.File]::WriteAllText($scriptFile,'// Refused Grid Lines')
+        $answer=@(Invoke-BuildArguments @('-Write','-Label','guard','-Script',$scriptFile))
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($rows[-1].refusalCount -eq $count -and -not $state.pending) "T22 logged count $count"
+        if ($count -lt 4) {
+            Check ($answer[0].StartsWith('REFUSED-NO-CHANGE ') -and -not $state.latched) "T22 clean refusal $count"
+            $script:FakeMode='good'
+            [IO.File]::WriteAllText($scriptFile,'SapModel.SetModelIsLocked(false);')
+            Check ((Invoke-BuildCommand 'Write' 'corrected' $scriptFile) -ceq 'OK') "T22 next write after refusal $count"
+        } else {
+            Check ($answer[0].StartsWith('FAILED refusal-limit ') -and $state.latched) 'T22 fourth refusal must latch'
+            Expect-Failure { Invoke-BuildCommand 'Write' 'retry' $scriptFile } 'session-latched'
+        }
+    }
+    # Mutations: skip family invalidation for a newly admitted setter, or treat an unmapped write as a read.
+    $required=@(Get-BuildRequired)
+    foreach ($case in @(@{mode='releases';stale='C-ASSIGNMENT';family='frameObject'},@{mode='unmapped';stale='C-MATERIAL';family='model'})) {
+        $session=New-TestSession
+        $script:FakeMode=$case.mode
+        [IO.File]::WriteAllText($scriptFile,'// typed write fixture')
+        Check ((Invoke-BuildCommand 'Write' 'family mutation' $scriptFile) -ceq 'OK') "write fixture $($case.mode)"
+        $write=@(Read-BuildLog (Get-BuildSession))[-1]
+        Check ($write.writeFamilies.Count -eq 1 -and $write.writeFamilies[0] -ceq $case.family) "write family $($case.mode)"
+        $rows=@(foreach ($comparison in $required) {
+            if ($case.mode -ceq 'unmapped' -or $comparison.name -ceq 'C-ASSIGNMENT') {
+                @{kind='compare';name=$comparison.name;gate='OK';examined=1;different=0}
+            }
+        })
+        if ($case.mode -ceq 'releases') {
+            $before=@('C-MATERIAL','C-ASSIGNMENT')
+            $rows=@($before | ForEach-Object { @{kind='compare';name=$_;gate='OK';examined=1;different=0} }) + @($write) +
+                @($required | Where-Object { $_.name -cnotin $before } | ForEach-Object { @{kind='compare';name=$_.name;gate='OK';examined=1;different=0} })
+        } else { $rows+=,$write }
+        for ($index=0; $index -lt $rows.Count; $index++) { $rows[$index].sequence=$index+1 }
+        Expect-Failure { Test-BuildCompletion $session $rows $required } "comparison-stale:$($case.stale)"
+        if ($case.mode -ceq 'unmapped') {
+            foreach ($comparison in $required) {
+                $pair=@(
+                    @{kind='compare';name=$comparison.name;gate='OK';examined=1;different=0;sequence=1}
+                    @{kind='write';gate='OK';sequence=2;writeMembers=$write.writeMembers;writeFamilies=$write.writeFamilies}
+                )
+                Expect-Failure { Test-BuildCompletion $session $pair @($comparison) } "comparison-stale:$($comparison.name)"
+            }
+        }
+    }
+
+    # r10 replay: a script exception after a read can be released only with the full no-change proof.
+    $session=New-TestSession
+    [IO.File]::WriteAllText($scriptFile,'// read, then throw from script')
+    for ($count=1; $count -le 4; $count++) {
+        $script:FakeMode=if ($count -eq 2) { 'refusal-table-r7' } else { 'script-throw' }
+        $answer=Invoke-BuildCommand 'Write' 'r10' $scriptFile
+        $session=Get-BuildSession
+        $row=@(Read-BuildLog $session)[-1]
+        Check ($row['refusalCount'] -eq $count) "r10 shares the refusal counter at $count ($answer)"
+        if ($count -ne 2) {
+            Check ($answer.Contains('System.InvalidOperationException') -and $answer.Contains(('X'*500)) -and
+                -not $answer.Contains('TRUNCATE-ME') -and $answer.Contains('lastLog="read auto wind"')) "r10 diagnostic $count"
+        }
+        if ($count -lt 4) {
+            $expected=if ($count -eq 2) { 'REFUSED-NO-CHANGE ' } else { 'NO-CHANGE (thrown) ' }
+            Check ($answer.StartsWith($expected) -and -not $session.latched -and -not $session.pending) "r10 release $count"
+        } else {
+            Check ($answer.StartsWith('FAILED refusal-limit ') -and $session.latched) 'r10 fourth refusal latches'
+        }
+    }
+    foreach ($mode in @('script-throw-after-write','script-throw-bad-restore','script-throw-truncated')) {
+        $session=New-TestSession
+        $script:FakeMode=$mode
+        $answer=Invoke-BuildCommand 'Write' 'unsafe throw' $scriptFile
+        $session=Get-BuildSession
+        Check ($answer.StartsWith('FAILED ') -and $answer.Contains('System.InvalidOperationException') -and
+            $answer.Contains('lastLog="read auto wind"') -and $session.latched) "r10 proof rejected for $mode"
+    }
+    # Mutations: require a script throw to report a COM exception, prefer a script
+    # throw over a postflight COM fault, drop HRESULT, or pass the unbounded message.
+    foreach ($mode in @('postflight-com-failure','script-throw-postflight-com-failure')) {
+        $session=New-TestSession
+        $script:FakeMode=$mode
+        $answer=Invoke-BuildCommand 'Write' 'postflight fault' $scriptFile
+        $session=Get-BuildSession
+        Check ($answer.StartsWith('FAILED outcome-class ') -and $answer.Contains('System.Runtime.InteropServices.COMException') -and
+            $answer.Contains('"hResult":"0x80010105"') -and $answer.Contains(('R'*500)) -and
+            -not $answer.Contains('TRUNCATE-ME') -and $answer.Contains('lastLog="read auto wind"') -and $session.latched) "postflight details for $mode ($answer)"
+        Check ($answer.Contains('scriptException=') -eq ($mode -clike 'script-throw-*')) "independent script exception for $mode"
+    }
+    # Mutation: validate a signed HRESULT as a nonnegative receipt count.
+    $session=New-TestSession
+    $script:FakeMode='refusal-table-com-failure'
+    $answer=Invoke-BuildCommand 'Write' 'trusted read fault' $scriptFile
+    $session=Get-BuildSession
+    Check ($answer.StartsWith('REFUSED-NO-CHANGE ') -and $answer.Contains('"hResult":"0x80010105"') -and
+        $answer.Contains('System.Runtime.InteropServices.COMException') -and -not $session.latched) "trusted read details ($answer)"
+    'T23 family freshness and r10 throw proof passed'
+    'T20-T22 guard refusals: clean r7, restored units and selected-object field stay fresh; later exceptions and inconsistent receipts latch; fourth clean refusal latches'
+
+    # r15(a) mutations: latch a clean read-status run, credit it as a write, or reset/split the refusal tally.
+    $session=New-TestSession
+    $script:FakeMode='good'
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
+    Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile) -ceq 'OK') 'r15 comparison before read-status run'
+    [IO.File]::WriteAllText($scriptFile,'if (false) SapModel.Analyze.RunAnalysis(); // two table reads')
+    $script:FakeMode='read-status'
+    $answer=@(Invoke-BuildAnswer 'Write' 'two failed reads' $scriptFile)
+    $session=Get-BuildSession
+    $rows=@(Read-BuildLog $session)
+    $statuses='cDatabaseTables.GetTableForDisplayArray | Story Definitions | 7; cDatabaseTables.GetTableForEditingArray | Grid Definitions - Grid Lines | -3'
+    Check ($answer[0].StartsWith("NO-CHANGE read-status $statuses") -and $answer[0].Contains('count=1') -and
+        -not $session.latched -and -not $session.pending -and $rows[-1].gate -ceq 'NO-CHANGE read-status' -and
+        $rows[-1].refusalCount -eq 1 -and $rows[-1].writeMembers.Count -eq 0 -and
+        $rows[-1].writeFamilies.Count -eq 0) "r15 harmless reads: $($answer[0])"
+    $requiredStory=@(Get-BuildRequired | Where-Object name -CEQ 'C-STORY')
+    Check ((Test-BuildCompletion $session $rows $requiredStory) -ceq 'COMPLETE') 'r15 read-status run must preserve earlier comparison'
+    $script:FakeMode='good'
+    [IO.File]::WriteAllText($scriptFile,'SapModel.SetModelIsLocked(false);')
+    Check ((Invoke-BuildCommand 'Write' 'real write after reads' $scriptFile) -ceq 'OK') 'r15 next write must be allowed'
+    [IO.File]::WriteAllText($scriptFile,'// two table reads')
+    foreach ($count in 2..4) {
+        $script:FakeMode=if ($count -eq 2) { 'script-throw' } else { 'read-status' }
+        $answer=Invoke-BuildCommand 'Write' 'shared limit' $scriptFile
+        $session=Get-BuildSession
+        $row=@(Read-BuildLog $session)[-1]
+        Check ($row.refusalCount -eq $count -and $session.latched -eq ($count -eq 4)) "r15 shared refusal limit $count"
+    }
+    Check ($answer.StartsWith('FAILED refusal-limit count=4')) 'r15 fourth refusal must fail'
+
+    # r15(b,c,d) mutations: forgive a dispatched write, accept a missing status row, accept changed/unavailable
+    # hashes or invalid completion evidence, or bury the failing members and keys behind the script log.
+    $latchedModes=@('read-status-write','read-status-write-counter','read-status-return-code-write',
+            'read-status-trace-write','read-status-unlisted','read-status-missing-return-code','read-status-missing-per-call-status',
+            'read-status-changed','read-status-unchecked','read-status-truncated',
+            'read-status-trace-incomplete','read-status-call-incomplete','read-status-call-threw',
+            'read-status-script-threw','read-status-table-guard')
+    foreach ($mode in $latchedModes) {
+        $session=New-TestSession
+        $script:FakeMode=$mode
+        $code=switch -CaseSensitive ($mode) {
+            'read-status-write' { 'SapModel.SetModelIsLocked(false); // two table reads' }
+            'read-status-return-code-write' { 'if (false) SapModel.Analyze.RunAnalysis(); // two table reads' }
+            default { '// two table reads' }
+        }
+        [IO.File]::WriteAllText($scriptFile,$code)
+        try { $answer=Invoke-BuildCommand 'Write' $mode $scriptFile }
+        finally { [IO.File]::WriteAllText($script:FakeModel,'fixture') }
+        $session=Get-BuildSession
+        $row=@(Read-BuildLog $session)[-1]
+        $expectedStatuses=switch -CaseSensitive ($mode) {
+            'read-status-trace-write' { $statuses.Replace('cDatabaseTables.GetTableForEditingArray','cFile.Save') }
+            'read-status-missing-per-call-status' { 'cDatabaseTables.GetTableForDisplayArray | Story Definitions | 7 (+1 more calls)' }
+            default { $statuses }
+        }
+        Check ($row.gate.StartsWith('FAILED ') -and $answer.StartsWith("$($row.gate) $expectedStatuses exception=") -and
+            $answer.Contains('lastLog=') -and $answer.Length -lt 1500 -and
+            $session.latched -and -not $session.pending) "r15 $mode must fail and latch with statuses first: $answer"
+        Expect-Failure { Invoke-BuildCommand 'Write' 'retry' $scriptFile } 'session-latched'
+    }
+    # Mutation: omit counts beyond the display cap, emit unbounded keys or drop legacy host statuses.
+    $many=@(foreach ($i in 1..10) { @{member="member$i";key=('K'*200);code=$i} })
+    $details=Format-BuildFailureDetails @{observed=@{nonZeroStatuses=$many;calls=@{nonZeroStatus=10}}}
+    Check ($details.StartsWith(" member1 | $('K'*93)... | 1") -and $details.Contains('member8 |') -and
+        -not $details.Contains('member9 |') -and $details.EndsWith('(+2 more calls)')) 'r15 bounded status details'
+    $details=Format-BuildFailureDetails @{observed=@{returnCodes=@(@{member='legacy.member';code=7;count=1})}}
+    Check ($details -ceq ' legacy.member | 7') 'r15 legacy status details'
+    "r15 read status: 1 harmless run, 1 successful retry, 3 shared-limit runs, $($latchedModes.Count) latched failures, 2 diagnostic controls"
+    # Mutations: replace an existing pin, accept invalid geometry, trust source SHA instead of hashing,
+    # run without the pin, skip persisted receipt binding at completion, or allow late registration.
+    $script:FakeMode='good'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    $inputPath=Join-Path $script:TestRoot 'geometry.json'
+    $sources=@(foreach ($name in @('workbook.xlsx','plan.3dm','template.EDB')) {
+        $path=Join-Path $script:TestRoot $name
+        [IO.File]::WriteAllText($path,$name)
+        @{path=$name;sha256=(Get-BuildHash $path)}
+    })
+    $input=@{sources=$sources;units=@{length='ft';force='kip'};stories=@();grids=@();
+        columns=@(@{id='C1';story='L1';x=12.5;y=4;section='R1';angle=0});walls=@();
+        slabs=@(@{story='L1';polygon=@(@(1,2),@(3,4),@(5,6))});materials=@();sections=@();loads=@{};extra=@{}}
+    $invalid=@(
+        @('{}','inputs-schema:$.sources'),
+        @('{"sources":[],"units":{"length":"ft"}}','inputs-schema:units.force'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"wrong":[]}','inputs-schema:unknown-top-level-key'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"extra":{"number":1e500}}','inputs-schema:$.extra.number:finite'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"grids":{}}','inputs-schema:$.grids'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"columns":[{"id":"C1"}]}','inputs-schema:columns[].story'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"slabs":[{"story":"L1","polygon":[[0]]}]}','inputs-schema:slabs[].polygon[]'),
+        @('{"sources":[],"units":{"length":"ft","force":"kip"},"units":{"length":"m","force":"kN"}}','inputs-schema:$:duplicate')
+    )
+    foreach ($case in $invalid) {
+        [IO.File]::WriteAllText($inputPath,$case[0])
+        Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } $case[1]
+    }
+    $badSources=Copy-Value $input
+    $badSources.sources[0].sha256='0'*64
+    Save-BuildJson $inputPath $badSources
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'inputs-source-digest'
+    Save-BuildJson $inputPath $input
+    $originalBytes=[IO.File]::ReadAllBytes($inputPath)
+    $registered=@(Invoke-BuildArguments @('-Inputs',$inputPath))
+    Check ($registered.Count -eq 3 -and $registered[0] -ceq 'INPUTS') "registration verdict ($registered)"
+    $state=Get-BuildSession
+    $digest=Get-BuildHash $inputPath
+    Check ($state.inputs.sha256 -ceq $digest -and $state.inputs.size -eq $originalBytes.Length -and
+        (Get-BuildHash $state.inputs.path) -ceq $digest) 'record digest, byte count and exact copy'
+    Check ($state.inputs.sources.Count -eq 3) 'all three source digests recorded'
+    foreach ($source in $state.inputs.sources) {
+        Check ([IO.Path]::IsPathFullyQualified($source.path) -and $source.sha256 -ceq (Get-BuildHash $source.path)) 'verified source path and digest'
+    }
+    Check (((Invoke-BuildArguments @('-Inputs',$inputPath))[0]) -ceq 'INPUTS') 'same bytes are idempotent'
+    [IO.File]::AppendAllText($inputPath,' ')
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'inputs-already-registered'
+    [IO.File]::WriteAllBytes($inputPath,$originalBytes)
+    Check ((Invoke-BuildCommand 'Write' 'input-backed write' $scriptFile) -ceq 'OK') 'write uses registered input'
+    foreach ($item in $required) {
+        [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=0")
+        Check ((Invoke-BuildCommand 'Compare' $item.name $scriptFile) -ceq 'OK') "input-backed comparison $($item.name)"
+    }
+    $completion=@(Invoke-BuildArguments @('-Complete'))
+    Check ($completion.Count -eq 3 -and $completion[0] -ceq 'COMPLETE' -and $completion[2].StartsWith('INPUTS ')) "input completion verdict ($completion)"
+    $handover=$completion[2].Substring(7) | ConvertFrom-Json -AsHashtable
+    Check ($handover.sha256 -ceq $digest -and $handover.path -ceq $state.inputs.path) 'input handover projection'
+    $state=Get-BuildSession
+    $rows=@(Read-BuildLog $state)
+    Check ($rows.Count -eq 22 -and @($rows | Where-Object { $_.inputsSha256 -ceq $digest }).Count -eq 22) 'all write and comparison rows bind the input digest'
+    $runFolder=Join-Path $script:HomePath "$($state.id)/$($rows[0].runId)"
+    foreach ($filename in @('check.result.json','run.result.json')) {
+        $receiptPath=Join-Path $runFolder $filename
+        $receipt=Read-BuildJson $receiptPath
+        Check ($receipt.inputsSha256 -ceq $digest) "$filename carries the digest"
+        $receipt.inputsSha256='0'*64
+        Save-BuildJson $receiptPath $receipt
+        Expect-Failure { Invoke-BuildCommand 'Complete' } 'receipt-inputs-digest'
+        $receipt.inputsSha256=$digest
+        Save-BuildJson $receiptPath $receipt
+    }
+    [IO.File]::AppendAllText($state.inputs.path,' ')
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'pin-inputs'
+    [IO.File]::WriteAllBytes($state.inputs.path,$originalBytes)
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'restored pin and receipts complete'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    Check ((Invoke-BuildCommand 'Write' 'legacy write' $scriptFile) -ceq 'OK') 'legacy write still works'
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'inputs-before-first-write'
+    $script:FakeMode='legacy-host'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'host-inputs-unsupported'
+    Check ((Invoke-BuildCommand 'Write' 'legacy host write' $scriptFile) -ceq 'OK') 'legacy host can run without inputs'
+    'Input record: 8 schema refusals, 3 source hashes verified, 22 bound runs and completion refuses either receipt digest mismatch'
+    "PASS: offline self-test; assertions=$script:Assertions; ETABS starts=0; live attaches=0; real ScriptHost calls=0"
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"
     Write-Output $_.ScriptStackTrace
@@ -374,7 +1107,9 @@ try {
     # Delete only the verified, unique test folder under the OS temporary directory.
     $resolved=[IO.Path]::GetFullPath($script:TestRoot)
     $temporary=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
-    if ($resolved.StartsWith($temporary,[StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($resolved).StartsWith('build-runner-test-')) {
+    if ($resolved.StartsWith($temporary,[StringComparison]::OrdinalIgnoreCase) -and
+        [IO.Path]::GetFileName($resolved).StartsWith('build-runner-test-') -and
+        (Test-Path -LiteralPath $resolved -PathType Container)) {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
 }

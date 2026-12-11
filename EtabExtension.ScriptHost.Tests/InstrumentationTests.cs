@@ -92,6 +92,8 @@ public sealed class InstrumentationTests
         var set = Assert.Single(thrown.Receipts!.Entries, e => e.Site.Member == "cFrameObj.SetSection");
         Assert.Equal(ReceiptOutcome.Threw, set.Outcome);
         Assert.Equal("System.Runtime.InteropServices.COMException", set.ExceptionType);
+        Assert.Equal(new ComFailureInfo(set.ExceptionType!, unchecked((int)0x80010105), "fake RPC failure"),
+            thrown.Receipts.Snapshot().ComFailure);
         Assert.Equal(1, thrown.Receipts.Calls.Threw);
         Assert.False(thrown.Receipts.Trace.Complete);
         cases++;

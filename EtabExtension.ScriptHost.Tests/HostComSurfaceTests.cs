@@ -23,10 +23,10 @@ internal static partial class SourceTree
     ];
 
     /// <summary>The ways host code could reach a COM member: reflection dispatch, activation, late binding.</summary>
-    public static readonly string[] ComDispatchApis =
+    private static readonly string[] ComDispatchApis =
     [
         "Activator.CreateInstance", "InvokeMember", "GetTypeFromProgID", "GetTypeFromCLSID", "GetActiveObject",
-        "BindToMoniker", ".Invoke(", ".GetMethod(", "ComImport", "__ComObject",
+        "BindToMoniker", ".Invoke(", "ComImport", "__ComObject",
     ];
 
     /// <summary>Every .cs file of the two src projects (no bin / obj).</summary>
@@ -38,6 +38,13 @@ internal static partial class SourceTree
 
     /// <summary>The file's text without comments (doc comments, line comments, block comments).</summary>
     public static string Code(string file) => Comments().Replace(File.ReadAllText(file), string.Empty);
+
+    public static bool HasComDispatch(string code) =>
+        ComDispatchApis.Any(api => code.Contains(api, StringComparison.Ordinal)) || MethodLookup().IsMatch(code);
+
+    // Type.GetMethod requires arguments. StackFrame.GetMethod() only describes an executing managed frame.
+    [GeneratedRegex(@"\.GetMethod\s*\((?!\s*\))")]
+    private static partial Regex MethodLookup();
 
     [GeneratedRegex(@"/\*.*?\*/|//[^\n]*", RegexOptions.Singleline)]
     private static partial Regex Comments();
@@ -55,18 +62,18 @@ internal static partial class SourceTree
     }
 }
 
-/// <summary>T22 (CM1-L8): nine lifecycle members and five trusted edit reads; COM dispatch stays in one file.</summary>
+/// <summary>T22 (CM1-L8): nine lifecycle members and nine trusted edit reads; COM dispatch stays in one file.</summary>
 [Collection(FakeEtabsGroup.Name)]
 public sealed class HostComSurfaceTests
 {
     /// <summary>The exact number of .cs files in the two src projects; a new file must be scanned on purpose.</summary>
-    public const int HostFileCount = 34;
+    public const int HostFileCount = 35;
 
     /// <summary>
     /// T22: (a) the dispatch table holds exactly the 9 reviewed entries and each of the 9 qualified names
     /// resolves to its own entry (9 controls); a dispatch requested for an unreviewed member (cFile.Save) is refused
     /// (1), and Helper..ctor dispatched by name works on the fake (control). (b) the executable code of the 2 src
-    /// projects (34 files, counted) has 0 COM dispatch sites outside ComSession.cs, and ComSession.cs has them.
+    /// projects (35 files, counted) has 0 COM dispatch sites outside ComSession.cs, and ComSession.cs has them.
     /// (c) 0 input-sending, focus or close calls and 0 EtabSharp references in those files; no project reference
     /// or package named EtabSharp.
     /// Mutations it catches: add an unreviewed entry to the dispatch table; dispatch by a caller-supplied member name
@@ -91,16 +98,17 @@ public sealed class HostComSurfaceTests
         Assert.Throws<HostComRefusedException>(() => ComSession.DispatchByName(etabs, "cFile.Save", null, []));
         Assert.IsType<ETABSv1.Helper>(ComSession.DispatchByName(etabs, "Helper..ctor", null, []));
 
-        // Five trusted edit reads, plus one refused write name; neither list admits a host save.
-        Assert.Equal(["cCaseResponseSpectrum.GetLoads", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray", "cLoadCases.GetTypeOAPI", "cSapModel.LoadCases"],
+        // Trusted guard reads and the denied host save.
+        Assert.Equal(["cAnalyze.GetCaseStatus", "cAreaObj.GetNameList", "cDatabaseTables.GetAllFieldsInTable", "cDatabaseTables.GetTableForEditingArray",
+            "cGridSys.GetNameList", "cSapModel.Analyze", "cSapModel.AreaObj", "cSapModel.GetModelIsLocked", "cSapModel.GridSys"],
             ComSession.GuardReadMembers.Order(StringComparer.Ordinal));
-        Assert.Equal(5, ComSession.GuardReadMembers.Count);
+        Assert.Equal(9, ComSession.GuardReadMembers.Count);
         Assert.Throws<HostComRefusedException>(() => ComSession.GuardRead(new object(), "cFile.Save", [], new Compile.RunGate()));
 
         // (b)
         var files = SourceTree.HostFiles();
         Assert.Equal(HostFileCount, files.Count);
-        var dispatching = files.Where(f => SourceTree.ComDispatchApis.Any(api => SourceTree.Code(f).Contains(api, StringComparison.Ordinal))).Select(Path.GetFileName).ToList();
+        var dispatching = files.Where(f => SourceTree.HasComDispatch(SourceTree.Code(f))).Select(Path.GetFileName).ToList();
         Assert.Equal(["ComSession.cs"], dispatching);
 
         // (c)

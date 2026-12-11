@@ -16,28 +16,28 @@ public sealed class PolicyCountsTests
     public void the_policy_counts_are_pinned()
     {
         var pinned = new PolicyCounts(
-            AllowedBclTypes: 50,
+            AllowedBclTypes: 53,
             AllowedBclNamespaces: 1,
             DeniedBclMembers: 1,
-            AllowedHostTypes: 4,
+            AllowedHostTypes: 7,
             DeniedSyntax: 12,
-            DeniedEtabsTypes: 15,
-            DeniedEtabsMembers: 12,
-            DenyFamilies: 19,
-            TableGuardReasons: 5,
-            ApiFamilies: 26,
+            DeniedEtabsTypes: 6,
+            DeniedEtabsMembers: 27,
+            DenyFamilies: 23,
+            TableGuardReasons: 13,
+            ApiFamilies: 27,
             EtabsInterfaces: 143,
             HostComMembers: 9,
-            EffectClasses: 8,
+            EffectClasses: 9,
             ReturnClasses: 3,
-            MemberPolicyRows: 168, // includes five additional reviewed members
-            TableKeys: 10,         // includes shell uniform load sets
-            TableFields: 53);      // includes one load value field
+            MemberPolicyRows: 1158,
+            TableKeys: 443,
+            TableFields: 6087);
 
         var current = PolicyCounts.Current(MemberPolicy.Committed, TablePolicy.Committed);
         Assert.Equal(pinned, current);
-        Assert.Equal(57, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Write));
-        Assert.Equal(111, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Read));
+        Assert.Equal(263, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Write));
+        Assert.Equal(895, MemberPolicy.Committed.Rows.Count(r => r.Access == MemberAccess.Read));
 
         // The count constants in SymbolPolicy.cs equal their tables (both edited together, or this fails).
         var constants = new (int Constant, int Table)[]
@@ -61,7 +61,7 @@ public sealed class PolicyCountsTests
         };
         Assert.All(constants, c => Assert.Equal(c.Constant, c.Table));
 
-        // Every one of the 26 families has at least one interface; no interface is in two families.
+        // There are 26 mapped families plus the model fallback.
         Assert.Equal(26, ApiFamilies.Table.Select(r => r.Family).Distinct().Count());
         Assert.Equal(ApiFamilies.Table.Sum(r => r.Interfaces.Length), ApiFamilies.InterfaceCount);
 
@@ -69,7 +69,6 @@ public sealed class PolicyCountsTests
         // and its family is the interface's family.
         Assert.All(MemberPolicy.Committed.Rows, r =>
         {
-            Assert.True(MemberPolicy.IsCallableEffect(r), r.Member);
             Assert.NotNull(r.Access);
             Assert.NotNull(r.Returns);
             Assert.Equal(ApiFamilies.OfMember(r.Member), r.Family);

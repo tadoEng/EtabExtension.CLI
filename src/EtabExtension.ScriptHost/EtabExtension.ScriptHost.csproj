@@ -2,7 +2,7 @@
 
   <!-- ScriptHost.exe (Code Mode, CM-1). A separate short-lived program beside the pinned etab-cli; it has
        NO compile-time reference to ETABSv1, EtabSharp or the etab-cli project: the ETABS API DLL named
-       by the request is a Roslyn metadata reference, loaded at run time only by the run pipeline (CM-1c). -->
+       by the request is a Roslyn metadata reference and is loaded by the host before script compilation. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
