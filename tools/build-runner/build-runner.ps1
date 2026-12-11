@@ -571,7 +571,7 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
     $lastByFamily=@{}
     for ($i=0; $i -lt $Rows.Count; $i++) {
         $row=$Rows[$i]
-        Assert-Build ($row.sequence -eq ($i+1) -and $row.kind -cin @('write','compare')) 'log-sequence'
+        Assert-Build ($row.sequence -eq ($i+1) -and $row.kind -cin @('write','compare','diag')) 'log-sequence'
         if ($null -ne $Session['inputs'] -and $row.sequence -gt $Session.inputs.registeredAfterSequence -and
             ($row.gate -ceq 'OK' -or $row.gate -cin $script:NoChangeVerdicts)) {
             Assert-BuildInputReceipt $row $Session
@@ -585,6 +585,7 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
                 Assert-BuildInputReceipt $receipt $Session
             }
         }
+        if ($row.kind -ceq 'diag') { continue }
         if ($row.kind -ceq 'compare') { Assert-Build ($row.name -cin $Required.name) "unknown-comparison:$($row.name)" }
         else {
             if ($row.gate -cin $script:NoChangeVerdicts) {
@@ -700,9 +701,12 @@ function Format-BuildFailureDetails($Result) {
 function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
     $rows = @(Read-BuildLog $Session)
-    $compareRun = $Kind -ceq 'compare'
+    # A diag run is a read-only compare without a name or counts: it never earns, refreshes or revokes anything.
+    $diagRun = $Kind -ceq 'diag'
+    $compareRun = $Kind -ceq 'compare' -or $diagRun
     $completed = $null -ne $Session['completedAtSequence']
-    if ($compareRun) { Assert-Build ($Name -cin (Get-BuildRequired).name) "unknown-comparison:$Name" }
+    if ($compareRun -and -not $diagRun) { Assert-Build ($Name -cin (Get-BuildRequired).name) "unknown-comparison:$Name" }
+    if ($diagRun) { Assert-Build ([string]::IsNullOrEmpty($Name)) 'diag-name' }
     $runId='-'; $runEntered=$false
     $gate='FAILED host'; $counts=@{examined=$null;different=$null}; $members=@(); $unlocked=$false
     $refusal=$null; $refusalCount=0; $refusalText=$null
@@ -737,7 +741,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                 }
                 $alreadyRun=0
                 foreach ($row in $rows) { $alreadyRun += [int]$row['analysisRuns'] }
-                $request.limits.maxAnalysisRuns=[Math]::Max(0,$script:AnalysisRunLimit-$alreadyRun)
+                $request.limits.maxAnalysisRuns=if ($diagRun) { 0 } else { [Math]::Max(0,$script:AnalysisRunLimit-$alreadyRun) }
                 $runEntered=$true
                 $Session.pending=$true
                 if (-not $compareRun) { $Session.latched=$true }
@@ -819,7 +823,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                 Assert-Build ($analysisRuns -eq 0 -or $result.observed.modelIsLocked -ceq $true) 'analysis-model-lock'
                 if ($members -ccontains 'cSapModel.SetModelIsLocked') { $families=@('model') }
                 $unlocked=($result.observed.modelIsLocked -is [bool] -and -not $result.observed.modelIsLocked)
-                if ($compareRun) {
+                if ($compareRun -and -not $diagRun) {
                     $counts=Get-BuildComparisonCounts $result $Name
                     Assert-Build ($counts.examined -gt 0) 'compare-examined'
                     Assert-Build ($counts.different -eq 0) 'compare-different'
@@ -835,7 +839,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         } elseif ($Kind -ceq 'check') { 'CHECKED' } else { 'OK' }
     } catch { $gate="FAILED $($_.Exception.Message)" }
     # Before completion, a refused comparison is still recorded as the latest attempt.
-    if ($Kind -ceq 'check' -or (-not $runEntered -and ($completed -or -not $compareRun))) { return $gate }
+    if ($Kind -ceq 'check' -or (-not $runEntered -and ($completed -or -not $compareRun -or $diagRun))) { return $gate }
     $Session.sequence++
     $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);writeFamilies=@($families | Sort-Object -CaseSensitive -Unique);analysisRuns=$analysisRuns;unlocked=$unlocked}
     if ($runReceipt -is [System.Collections.IDictionary] -and $runReceipt.Contains('inputsSha256')) { $row.inputsSha256=$runReceipt.inputsSha256 }
@@ -845,7 +849,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     }
     [IO.File]::AppendAllText((Join-Path $script:HomePath "$($Session.id)/runs.jsonl"), ($row | ConvertTo-Json -Compress -Depth 10)+[Environment]::NewLine)
     $Session.pending=$false
-    if ($compareRun -and $gate -cne 'OK') { $Session['completedAtSequence']=$null }
+    if ($compareRun -and -not $diagRun -and $gate -cne 'OK') { $Session['completedAtSequence']=$null }
     if (-not $compareRun -and ($gate -ceq 'OK' -or $gate -cin $script:NoChangeVerdicts)) { $Session.latched=$false }
     Save-BuildSession $Session
     if ($gate -ceq $script:ReadStatusVerdict) { return "$gate$(Format-BuildFailureDetails $runReceipt) $refusalText" }
@@ -928,12 +932,14 @@ function Invoke-BuildCli {
         [Parameter(Mandatory,ParameterSetName='Write')][switch]$Write,
         [Parameter(Mandatory,ParameterSetName='Write')][string]$Label,
         [Parameter(Mandatory,ParameterSetName='Compare')][string]$Compare,
+        [Parameter(Mandatory,ParameterSetName='Diag')][switch]$Diag,
         [Parameter(Mandatory,ParameterSetName='Write')]
         [Parameter(Mandatory,ParameterSetName='Compare')]
+        [Parameter(Mandatory,ParameterSetName='Diag')]
         [Parameter(Mandatory,ParameterSetName='Check')][string]$Script,
         [Parameter(Mandatory,ParameterSetName='Complete')][switch]$Complete
     )
-    $name=if ($Write) { $Label } else { $Compare }
+    $name=if ($Write) { $Label } elseif ($Diag) { '' } else { $Compare }
     $path=if ($PSCmdlet.ParameterSetName -ceq 'Inputs') { $Inputs } else { $Script }
     Invoke-BuildAnswer $PSCmdlet.ParameterSetName $name $path $ModelPath $ScriptHostPath $TestClockSec
 }
@@ -953,7 +959,7 @@ function Invoke-BuildArguments([object[]]$RawArguments) {
                 $parameters[$key]=$RawArguments[$i]
             }
         }
-        $modes=@(@('Start','Check','Write','Compare','Complete','Inputs') | Where-Object { $parameters.ContainsKey($_) })
+        $modes=@(@('Start','Check','Write','Compare','Diag','Complete','Inputs') | Where-Object { $parameters.ContainsKey($_) })
         Assert-Build ($modes.Count -eq 1) 'arguments'
         $set=@($command.ParameterSets | Where-Object Name -CEQ $modes[0])[0]
         foreach ($parameter in $set.Parameters) {

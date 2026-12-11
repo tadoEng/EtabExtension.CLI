@@ -134,7 +134,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         $result.runId=$req.runId; $result.scriptDigest=Get-BuildDigest $req.code
         $result.limits.maxAnalysisRuns=$req.limits.maxAnalysisRuns
         $result.observed.modelFileBefore=$req.expectedModelPath; $result.observed.modelFileAfter=$req.expectedModelPath
-        $result.stdout=if ($req.code -cmatch '^COMPARE ') { $req.code } else { '' }
+        $result.stdout=if ($req.code -cmatch '^COMPARE ') { $req.code } elseif ($req.code.StartsWith('DIAG ')) { $req.code.Substring(5) } else { '' }
         if ($null -ne $tableEdit) {
             $result.class='mutated'
             $result.observed.calls=@{entered=3;completed=3;threw=0;incomplete=0;refused=0;read=1;write=2;nonZeroStatus=0}
@@ -689,6 +689,51 @@ try {
     $state=Get-BuildSession
     Check ($state.completedAtSequence -eq $state.sequence -and $state.sequence -gt $rows.Count) 'T19 restored completion must persist the new verified sequence'
     'T19 latest comparison: examined=1 post-COMPLETE mismatch; refusal and revocation persisted, passing retry restored COMPLETE'
+    # T24 mutations: a diag row credits, refreshes or revokes a comparison; diag arms write families;
+    # diag output is dropped from the receipt; a crash with pending=true does not block the next run.
+    $state=Get-BuildSession; $completedAt=$state.completedAtSequence; $seqBefore=$state.sequence; $examined=0
+    [IO.File]::WriteAllText($scriptFile,'DIAG {"keys":["A","B"]}')
+    $answer=@(Invoke-BuildArguments @('-Diag','-Script',$scriptFile))
+    $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+    $receipt=Read-BuildJson (Join-Path $script:HomePath "$($state.id)/$($rows[-1].runId)/run.result.json")
+    Check ($answer[0] -ceq 'OK' -and $receipt.stdout -ceq '{"keys":["A","B"]}' -and $rows[-1].kind -ceq 'diag' -and
+        $state.sequence -eq $seqBefore+1 -and $state.completedAtSequence -eq $completedAt -and
+        -not $state.latched -and -not $state.pending -and @($script:SeenFamilies).Count -eq 0) "T24 diag OK keeps completion: $($answer[0])"; $examined++
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T24 a diag row after COMPLETE keeps every comparison fresh'; $examined++
+    $runsBefore=$script:RunCalls
+    [IO.File]::WriteAllText($scriptFile,'SapModel.SetModelIsLocked(false);')
+    $answer=@(Invoke-BuildArguments @('-Diag','-Script',$scriptFile))
+    $after=Get-BuildSession
+    Check ($answer[0].StartsWith('FAILED ') -and $script:RunCalls -eq $runsBefore -and -not $after.latched -and
+        $after.sequence -eq $state.sequence -and $after.completedAtSequence -eq $completedAt) "T24 diag with a write member never attaches: $($answer[0])"; $examined++
+    Expect-Failure { Invoke-BuildCommand 'Diag' 'C-STORY' $scriptFile } 'diag-name'; $examined++
+    $session=New-TestSession
+    [IO.File]::WriteAllText($scriptFile,'DIAG {}')
+    Check ((Invoke-BuildCommand 'Diag' '' $scriptFile) -ceq 'OK') 'T24 diag on a fresh session'; $examined++
+    $required=@(Get-BuildRequired)
+    Expect-Failure { Invoke-BuildCommand 'Complete' } "missing-comparison:$($required[0].name)"; $examined++
+    $request=Read-BuildJson (Join-Path $script:HomePath "$($session.id)/$((@(Read-BuildLog (Get-BuildSession)))[-1].runId)/run.request.json")
+    Check ($request.limits.maxAnalysisRuns -eq 0 -and @($request.writeFamilies).Count -eq 0) 'T24 diag has no solve budget and no write families'; $examined++
+    # A forged diag row that names a comparison and passes must not stand in for it.
+    $state=Get-BuildSession
+    $forged=@(for ($i=0; $i -lt $required.Count; $i++) {
+        @{sequence=$i+1;kind='compare';name=$required[$i].name;gate='OK';examined=1;different=0}
+    })
+    $story=[Array]::FindIndex([object[]]$forged,[Predicate[object]]{ param($r) $r.name -ceq 'C-STORY' })
+    $forged[$story]=@{sequence=$story+1;kind='diag';name='C-STORY';gate='OK';examined=1;different=0}
+    Expect-Failure { Test-BuildCompletion $state $forged $required } 'missing-comparison:C-STORY'; $examined++
+    $handle=Enter-BuildLock
+    try { Expect-Failure { Invoke-BuildCommand 'Diag' '' $scriptFile } 'one-writer' } finally { $handle.Dispose() }
+    Check (-not (Test-Path -LiteralPath (Join-Path $script:HomePath 'lock-refused.latch'))) 'T24 diag contention leaves no refusal latch'; $examined++
+    $state=Get-BuildSession; $state.pending=$true; Save-BuildSession $state
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
+    foreach ($mode in @('Write','Compare','Diag')) {
+        $name=switch ($mode) { 'Write' { 'after crash' } 'Compare' { 'C-STORY' } default { '' } }
+        $answer=@(Invoke-BuildAnswer $mode $name $scriptFile)
+        Check ($answer[0].StartsWith('FAILED session-latched ')) "T24 $mode after a crash with pending=true must be refused: $($answer[0])"; $examined++
+    }
+    Check ($examined -eq 12) "T24 examined $examined"
+    'T24 diag: examined=12; zero solve budget, forged diag row never credits, contention without latch, no credit, no refresh, no revocation, stdout kept in the receipt, never attaches a write, crash with pending blocks Write/Compare/Diag'
     # Mutation: accept a string as the check's Boolean success flag, then attach.
     $session=New-TestSession; $script:FakeMode='malformed-check'; $script:RunCalls=0
     $result=Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile
