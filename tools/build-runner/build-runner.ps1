@@ -434,11 +434,15 @@ function Test-BuildNoChangeReadStatus($Result, $Session, $Context, $Check, $Mode
             Assert-Build ($members.TryAdd($member.member, $member)) 'read-status-check-member'
         }
         foreach ($name in @('returnCodes','nonZeroStatuses')) {
+            if (-not $observed.Contains($name)) { continue }
+            $nonZeroRows=0
             foreach ($entry in $observed[$name]) {
                 $member=$members[$entry.member]
                 Assert-Build ($null -ne $member -and $member.access -ceq 'read' -and
                     $member.returns -ceq 'csiStatus' -and $member.callable) 'read-status-member'
+                if ($entry.code -ne 0) { $nonZeroRows++ }
             }
+            Assert-Build ($nonZeroRows -eq $nonZero) 'read-status-count'
         }
         Assert-BuildUnchangedModel $Session $observed $ModelHashBefore
         return $true

@@ -194,6 +194,8 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
                 }
                 'read-status-trace-write' { $o.nonZeroStatuses[1].member='cFile.Save' }
                 'read-status-unlisted' { $o.returnCodes[1].member='cFile.Save' }
+                'read-status-missing-return-code' { $o.returnCodes=@($o.returnCodes[0]) }
+                'read-status-missing-per-call-status' { $o.nonZeroStatuses=@($o.nonZeroStatuses[0]) }
                 'read-status-changed' { [IO.File]::AppendAllText($req.expectedModelPath,'changed') }
                 'read-status-truncated' { $o.trace.truncated=$true }
                 'read-status-trace-incomplete' { $o.trace.complete=$false }
@@ -931,10 +933,11 @@ try {
     }
     Check ($answer.StartsWith('FAILED refusal-limit count=4')) 'r15 fourth refusal must fail'
 
-    # r15(b,c,d) mutations: forgive a dispatched write, accept changed/unavailable hashes or invalid
-    # completion evidence, or bury the failing members and keys behind the script log.
+    # r15(b,c,d) mutations: forgive a dispatched write, accept a missing status row, accept changed/unavailable
+    # hashes or invalid completion evidence, or bury the failing members and keys behind the script log.
     $latchedModes=@('read-status-write','read-status-write-counter','read-status-return-code-write',
-            'read-status-trace-write','read-status-unlisted','read-status-changed','read-status-unchecked','read-status-truncated',
+            'read-status-trace-write','read-status-unlisted','read-status-missing-return-code','read-status-missing-per-call-status',
+            'read-status-changed','read-status-unchecked','read-status-truncated',
             'read-status-trace-incomplete','read-status-call-incomplete','read-status-call-threw',
             'read-status-script-threw','read-status-table-guard')
     foreach ($mode in $latchedModes) {
@@ -950,9 +953,11 @@ try {
         finally { [IO.File]::WriteAllText($script:FakeModel,'fixture') }
         $session=Get-BuildSession
         $row=@(Read-BuildLog $session)[-1]
-        $expectedStatuses=if ($mode -ceq 'read-status-trace-write') {
-            $statuses.Replace('cDatabaseTables.GetTableForEditingArray','cFile.Save')
-        } else { $statuses }
+        $expectedStatuses=switch -CaseSensitive ($mode) {
+            'read-status-trace-write' { $statuses.Replace('cDatabaseTables.GetTableForEditingArray','cFile.Save') }
+            'read-status-missing-per-call-status' { 'cDatabaseTables.GetTableForDisplayArray | Story Definitions | 7 (+1 more calls)' }
+            default { $statuses }
+        }
         Check ($row.gate.StartsWith('FAILED ') -and $answer.StartsWith("$($row.gate) $expectedStatuses exception=") -and
             $answer.Contains('lastLog=') -and $answer.Length -lt 1500 -and
             $session.latched -and -not $session.pending) "r15 $mode must fail and latch with statuses first: $answer"
