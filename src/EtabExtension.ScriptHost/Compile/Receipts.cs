@@ -54,6 +54,7 @@ public sealed class Receipt(int sequence, CallSite site)
 
     /// <summary>The CSI status, for a <c>csiStatus</c> member that returned; else null.</summary>
     public int? Code { get; internal set; }
+    internal string? TableKey { get; set; }
     internal bool ApplyErrors { get; set; }
 
     /// <summary>The exception type, for a call that threw; else null.</summary>
@@ -89,7 +90,6 @@ public sealed class Receipts : IObserveSink
     private readonly List<EditState> edits = [];
     private readonly Dictionary<int, EditState> editByTicket = [];
     private readonly Dictionary<int, ApiFamily> editFamilies = [];
-    private readonly Dictionary<int, string?> readKeyByTicket = [];
     private int refused;
     private ComFailureInfo? comFailure;
     private GuardRefusal? guardRefusal;
@@ -306,6 +306,7 @@ public sealed class Receipts : IObserveSink
                     "edit scope guard: " + (dispatchFailure?.Message ?? failure?.Message ?? detail));
             }
             var ticket = Admit(site);
+            Entry(ticket).TableKey = key;
             editByTicket[ticket] = new EditState(key!, ((string[])arguments[2]!).Length);
             editFamilies[ticket] = policy?.Family ?? ApiFamily.Model;
             return ticket;
@@ -317,7 +318,7 @@ public sealed class Receipts : IObserveSink
         lock (gate)
         {
             var ticket = Admit(site);
-            readKeyByTicket[ticket] = tableKey;
+            Entry(ticket).TableKey = tableKey;
             return ticket;
         }
     }
@@ -441,6 +442,10 @@ public sealed class Receipts : IObserveSink
             {
                 GuardRefusal = exceptionAfterGuard ? null : guardRefusal,
                 ComFailure = comFailure,
+                NonZeroStatuses = [.. entries.Where(e => e.Code is not null and not 0).Take(8)
+                    .Select(e => new NonZeroStatusReceipt(e.Site.Member,
+                        e.TableKey is { Length: > 96 } key ? key[..93] + "..." : e.TableKey,
+                        e.Code!.Value))],
             };
         }
     }
@@ -541,7 +546,7 @@ public sealed class Receipts : IObserveSink
             case CallSiteKind.TableCancel:
                 ClearStages(failed: code != 0);
                 break;
-            case CallSiteKind.TableRead when code == 0 && readKeyByTicket.Remove(e.Sequence, out var key) && key is not null:
+            case CallSiteKind.TableRead when code == 0 && e.TableKey is { } key:
                 foreach (var applied in edits.Where(x => x.Applied && x.AppliedAt < e.Sequence && string.Equals(x.Key, key.Trim(), StringComparison.OrdinalIgnoreCase)))
                 {
                     applied.ReadBack = true;
@@ -587,4 +592,5 @@ public sealed record ReceiptSnapshot(CallCounts Calls, TraceInfo Trace, IReadOnl
 {
     internal GuardRefusal? GuardRefusal { get; init; }
     internal ComFailureInfo? ComFailure { get; init; }
+    internal IReadOnlyList<NonZeroStatusReceipt> NonZeroStatuses { get; init; } = [];
 }

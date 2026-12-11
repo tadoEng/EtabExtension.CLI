@@ -17,6 +17,11 @@ function Expect-Failure([scriptblock]$Action,[string]$Predicate) {
     try { $null=& $Action } catch { $caught=$_.Exception.Message }
     Check ($caught -ceq $Predicate) "expected $Predicate, got $caught"
 }
+$script:RealModelHash=${function:Get-BuildModelHash}
+function Get-BuildModelHash([string]$Path) {
+    if ($script:FakeMode -ceq 'read-status-unchecked') { throw 'fixture: model hash unavailable' }
+    & $script:RealModelHash $Path
+}
 function Get-BuildProcesses {
     for ($i=0; $i -lt $script:ProcessCount; $i++) { @{name='ETABS';pid=100+$i;startTimeUtcTicks=123456;exePath=(Join-Path $script:TestRoot 'ETABS.exe');freeMemoryGb=$script:FreeMemoryGb} }
     if ($script:BuildProcess) { @{name='cargo';pid=200} }
@@ -57,6 +62,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     $tableRefusal=$script:FakeMode -clike 'refusal-table-*'
     $memberRefusal=$script:FakeMode -cin @('refusal-member','refusal-member-sequence')
     $throws=$script:FakeMode -clike 'script-throw*'
+    $readStatus=$script:FakeMode -clike 'read-status*'
     $typedWrite=switch -CaseSensitive ($script:FakeMode) {
         'releases' { @{member='cFrameObj.SetReleases'; family='frameObject'} }
         'unmapped' { @{member='cFuture.SetValue'; family='model'} }
@@ -91,6 +97,12 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         }
         if ($throws) {
             $members+=@{member='cStory.GetNameList';family='story';access='read';returns='csiStatus';callable=$true}
+        }
+        if ($readStatus) {
+            $members+=@(
+                @{member='cDatabaseTables.GetTableForDisplayArray';family='tables';access='read';returns='csiStatus';callable=$true}
+                @{member='cDatabaseTables.GetTableForEditingArray';family='tables';access='read';returns='csiStatus';callable=$true}
+            )
         }
         if ($null -ne $typedWrite) {
             $members+=@{member=$typedWrite.member;family=$typedWrite.family;access='write';returns='csiStatus';callable=$true}
@@ -152,6 +164,27 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $result.comFailure=@{type='System.Runtime.InteropServices.COMException';hResult=-2147417851;message=('R'*500)+'TRUNCATE-ME'}
         }
         if ($script:FakeMode -ceq 'failed-write') { $result.observed.calls.nonZeroStatus=1 }
+        if ($readStatus) {
+            $o=$result.observed
+            $o.calls.read=2; $o.calls.entered=2+$o.calls.write; $o.calls.completed=$o.calls.entered
+            $o.calls.nonZeroStatus=2; $o.trace.receipts=$o.calls.entered
+            if ($o.calls.write -eq 0) { $o.returnCodes=@() }
+            $o.nonZeroStatuses=@(
+                @{member='cDatabaseTables.GetTableForDisplayArray';key='Story Definitions';code=7}
+                @{member='cDatabaseTables.GetTableForEditingArray';key='Grid Definitions - Grid Lines';code=-3}
+            )
+            $o.returnCodes+=@($o.nonZeroStatuses | ForEach-Object { @{member=$_.member;code=$_.code;count=1;firstLine=1} })
+            $result.lastLogLine='L'*64000
+            switch -CaseSensitive ($script:FakeMode) {
+                'read-status-changed' { [IO.File]::AppendAllText($req.expectedModelPath,'changed') }
+                'read-status-truncated' { $o.trace.truncated=$true }
+                'read-status-trace-incomplete' { $o.trace.complete=$false }
+                'read-status-call-incomplete' { $o.calls.incomplete=1 }
+                'read-status-call-threw' { $o.calls.threw=1 }
+                'read-status-script-threw' { $result.thrown=@{type='System.Exception';message='script ended with an exception';line=5} }
+                'read-status-table-guard' { $o.tableGuard=@{key='Story Definitions';reason='unknownField';field='ID';line=5;sequence=3} }
+            }
+        }
         if ($tableRefusal -or $memberRefusal) {
             Set-TestRefusalReceipt $result $req $memberRefusal
         }
@@ -849,6 +882,63 @@ try {
         $answer.Contains('System.Runtime.InteropServices.COMException') -and -not $session.latched) "trusted read details ($answer)"
     'T23 family freshness and r10 throw proof passed'
     'T20-T22 guard refusals: clean r7, restored units and selected-object field stay fresh; later exceptions and inconsistent receipts latch; fourth clean refusal latches'
+
+    # r15(a) mutations: latch a clean read-status run, credit it as a write, or reset/split the refusal tally.
+    $session=New-TestSession
+    $script:FakeMode='good'
+    [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
+    Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile) -ceq 'OK') 'r15 comparison before read-status run'
+    [IO.File]::WriteAllText($scriptFile,'// two table reads')
+    $script:FakeMode='read-status'
+    $answer=@(Invoke-BuildAnswer 'Write' 'two failed reads' $scriptFile)
+    $session=Get-BuildSession
+    $rows=@(Read-BuildLog $session)
+    $statuses='cDatabaseTables.GetTableForDisplayArray | Story Definitions | 7; cDatabaseTables.GetTableForEditingArray | Grid Definitions - Grid Lines | -3'
+    Check ($answer[0].StartsWith("NO-CHANGE read-status $statuses") -and $answer[0].Contains('count=1') -and
+        -not $session.latched -and -not $session.pending -and $rows[-1].gate -ceq 'NO-CHANGE read-status' -and
+        $rows[-1].refusalCount -eq 1 -and $rows[-1].writeMembers.Count -eq 0 -and
+        $rows[-1].writeFamilies.Count -eq 0) "r15 harmless reads: $($answer[0])"
+    $requiredStory=@(Get-BuildRequired | Where-Object name -CEQ 'C-STORY')
+    Check ((Test-BuildCompletion $session $rows $requiredStory) -ceq 'COMPLETE') 'r15 read-status run must preserve earlier comparison'
+    $script:FakeMode='good'
+    [IO.File]::WriteAllText($scriptFile,'SapModel.SetModelIsLocked(false);')
+    Check ((Invoke-BuildCommand 'Write' 'real write after reads' $scriptFile) -ceq 'OK') 'r15 next write must be allowed'
+    [IO.File]::WriteAllText($scriptFile,'// two table reads')
+    foreach ($count in 2..4) {
+        $script:FakeMode=if ($count -eq 2) { 'script-throw' } else { 'read-status' }
+        $answer=Invoke-BuildCommand 'Write' 'shared limit' $scriptFile
+        $session=Get-BuildSession
+        $row=@(Read-BuildLog $session)[-1]
+        Check ($row.refusalCount -eq $count -and $session.latched -eq ($count -eq 4)) "r15 shared refusal limit $count"
+    }
+    Check ($answer.StartsWith('FAILED refusal-limit count=4')) 'r15 fourth refusal must fail'
+
+    # r15(b,c,d) mutations: forgive a dispatched write, accept changed/unavailable hashes or invalid
+    # completion evidence, or bury the failing members and keys behind the script log.
+    foreach ($mode in @('read-status-write','read-status-changed','read-status-unchecked','read-status-truncated',
+            'read-status-trace-incomplete','read-status-call-incomplete','read-status-call-threw',
+            'read-status-script-threw','read-status-table-guard')) {
+        $session=New-TestSession
+        $script:FakeMode=$mode
+        $code=if ($mode -ceq 'read-status-write') { 'SapModel.SetModelIsLocked(false); // two table reads' } else { '// two table reads' }
+        [IO.File]::WriteAllText($scriptFile,$code)
+        try { $answer=Invoke-BuildCommand 'Write' $mode $scriptFile }
+        finally { [IO.File]::WriteAllText($script:FakeModel,'fixture') }
+        $session=Get-BuildSession
+        $row=@(Read-BuildLog $session)[-1]
+        Check ($row.gate.StartsWith('FAILED ') -and $answer.StartsWith("$($row.gate) $statuses exception=") -and
+            $answer.Contains('lastLog=') -and $answer.Length -lt 1500 -and
+            $session.latched -and -not $session.pending) "r15 $mode must fail and latch with statuses first: $answer"
+        Expect-Failure { Invoke-BuildCommand 'Write' 'retry' $scriptFile } 'session-latched'
+    }
+    # Mutation: omit counts beyond the display cap, emit unbounded keys or drop legacy host statuses.
+    $many=@(foreach ($i in 1..10) { @{member="member$i";key=('K'*200);code=$i} })
+    $details=Format-BuildFailureDetails @{observed=@{nonZeroStatuses=$many;calls=@{nonZeroStatus=10}}}
+    Check ($details.StartsWith(" member1 | $('K'*93)... | 1") -and $details.Contains('member8 |') -and
+        -not $details.Contains('member9 |') -and $details.EndsWith('(+2 more calls)')) 'r15 bounded status details'
+    $details=Format-BuildFailureDetails @{observed=@{returnCodes=@(@{member='legacy.member';code=7;count=1})}}
+    Check ($details -ceq ' legacy.member | 7') 'r15 legacy status details'
+    'r15 read status: 1 harmless run, 1 successful retry, 3 shared-limit runs, 9 latched failures, 2 diagnostic controls'
     # Mutations: replace an existing pin, accept invalid geometry, trust source SHA instead of hashing,
     # run without the pin, skip persisted receipt binding at completion, or allow late registration.
     $script:FakeMode='good'

@@ -114,6 +114,9 @@ public sealed record Observed
     public GuardRefusal? GuardRefusal { get; init; }
     public required TraceInfo Trace { get; init; }
     public required IReadOnlyList<ReturnCodeLine> ReturnCodes { get; init; }
+    /// <summary>The first eight nonzero status receipts in call order, with table keys when captured.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NonZeroStatusReceipt>? NonZeroStatuses { get; init; }
     public required IReadOnlyList<TableEdit> TableEdits { get; init; }
     public required IReadOnlyList<FamilyWriteCounts> FamiliesWritten { get; init; }
 
@@ -152,6 +155,8 @@ public sealed record GuardRefusal(string Member, string Reason, string? Field, s
 public sealed record TraceInfo(int Receipts, bool Complete, bool Truncated);
 
 public sealed record ReturnCodeLine(string Member, int Code, int Count, int FirstLine);
+
+public sealed record NonZeroStatusReceipt(string Member, string? Key, int Code);
 
 public sealed record TableEdit(string Key, int FieldCount, bool Applied, bool ReadBackObserved);
 

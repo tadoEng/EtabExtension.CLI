@@ -119,9 +119,17 @@ calls, table edits and model-family write receipts. The only permitted
 entered writes in this proof are successful, accounted-for present-unit
 changes whose original units were restored.
 
+`NO-CHANGE read-status` exits 1 when a write invocation finishes normally
+with nonzero CSI statuses, zero executed writes, a complete trace, and an
+unchanged model fingerprint. It leaves the session open for the next write
+and preserves comparison freshness.
+
 The first three qualifying runs share one session counter and preserve earlier
 comparisons. The fourth latches the session and returns `FAILED refusal-limit`.
-Failed and no-change verdicts report the exception type, the first 500 message
+Failed and no-change verdicts list up to eight nonzero status receipts first,
+as `member | table key | status` when the key is available. Earlier ScriptHost
+builds supply member and status from their grouped return-code summaries.
+The runner then reports the exception type, the first 500 message
 characters and the last script Log line. For COM failures, the detail includes
 the HRESULT in hexadecimal. A separate script exception appears as
 `scriptException` when a COM failure also occurred. The main fields show
