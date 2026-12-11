@@ -25,6 +25,9 @@ public enum CallSiteKind
 
     /// <summary>Discards the staged edits that were not applied.</summary>
     TableCancel,
+
+    /// <summary>Captures the table key for status diagnostics.</summary>
+    KeyedTableRead,
 }
 
 /// <summary>One instrumented call site: a direct ETABSv1 method call or property read in the user's text.</summary>

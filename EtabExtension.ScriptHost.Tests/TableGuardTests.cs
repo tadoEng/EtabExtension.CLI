@@ -261,7 +261,7 @@ public sealed class TableGuardTests
     }
 
     /// <summary>
-    /// The guarded table members are exactly the 5 counted in CallRewriter.TableMembers, and every `tables` WRITE
+    /// The guarded table members are counted in CallRewriter.TableMembers, and every `tables` WRITE
     /// row of the committed member policy is one of them (so no write row can bypass the guard). 5 + rows counted.
     /// Mutation it catches: remove SetTableForEditingArray from TableMembers (its write would run as a plain call).
     /// </summary>

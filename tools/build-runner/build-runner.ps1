@@ -416,7 +416,7 @@ function Assert-BuildGate($Result, $Session, $Context, [bool]$IsCompare, [switch
     Assert-BuildAnalysisLimit $Result $Context
     Assert-BuildPins $Session
 }
-function Test-BuildNoChangeReadStatus($Result, $Session, $Context, $ModelHashBefore) {
+function Test-BuildNoChangeReadStatus($Result, $Session, $Context, $Check, $ModelHashBefore) {
     try {
         $nonZero = Get-BuildField $Result 'observed.calls.nonZeroStatus'
         if (-not (Test-BuildInteger $nonZero) -or $nonZero -eq 0) { return $false }
@@ -429,6 +429,17 @@ function Test-BuildNoChangeReadStatus($Result, $Session, $Context, $ModelHashBef
             $observed.trace.receipts -eq $calls.entered -and $calls.completed -eq $calls.entered -and
             $calls.read -eq $calls.entered -and $calls.entered -le $Context.maxReceipts -and
             $nonZero -le $calls.read) 'read-status-trace'
+        $members=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+        foreach ($member in $Check.members) {
+            Assert-Build ($members.TryAdd($member.member, $member)) 'read-status-check-member'
+        }
+        foreach ($name in @('returnCodes','nonZeroStatuses')) {
+            foreach ($entry in $observed[$name]) {
+                $member=$members[$entry.member]
+                Assert-Build ($null -ne $member -and $member.access -ceq 'read' -and
+                    $member.returns -ceq 'csiStatus' -and $member.callable) 'read-status-member'
+            }
+        }
         Assert-BuildUnchangedModel $Session $observed $ModelHashBefore
         return $true
     } catch { return $false }
@@ -770,7 +781,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                     }
                 }
                 if ($null -eq $noChangeVerdict -and -not $compareRun -and
-                    (Test-BuildNoChangeReadStatus $result $Session $context $modelHashBefore)) {
+                    (Test-BuildNoChangeReadStatus $result $Session $context $check $modelHashBefore)) {
                     $noChangeVerdict=$script:ReadStatusVerdict
                     $refusal=@{reason='read-status'}
                 }

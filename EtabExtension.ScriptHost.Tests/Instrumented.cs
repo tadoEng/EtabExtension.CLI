@@ -77,6 +77,7 @@ public class FakeModel : DispatchProxy
             "cCaseResponseSpectrum.GetLoads" => ReadLoads(a, true),
             "cDatabaseTables.GetTableForEditingArray" => ReadTable(a),
             "cDatabaseTables.GetTableForDisplayArray" => ReadTable(a, offset: 1),
+            "cDatabaseTables.GetTableForDisplayXMLString" => trace.TableReadStatus,
             "cDatabaseTables.CancelTableEditing" => trace.CancelTables(),
             "cDatabaseTables.ApplyEditedTables" => ApplyTables(a),
             "cDatabaseTables.GetAllFieldsInTable" => ReadTableFields(a),
@@ -121,7 +122,7 @@ public class FakeModel : DispatchProxy
         args[2] = fields.Length;
         args[3] = fields.ToArray();
         args[7] = fields.Select(field => !field.EndsWith("GUID", StringComparison.OrdinalIgnoreCase)).ToArray();
-        return 0;
+        return trace.TableFieldsStatus;
     }
 
     private int ReadTable(object?[] a, int offset = 0)
@@ -192,6 +193,7 @@ public sealed class Trace(ScriptLog log)
     public string[]? TableData { get; set; } = ["A", "X", "X (Cartesian)", "1", "", "", "", "", ""];
     public int TableRecords { get; set; } = 1;
     public int TableReadStatus { get; set; }
+    public int TableFieldsStatus { get; set; }
     public string[] GridSystemNames { get; set; } = [];
     public int GridSystemReadStatus { get; set; }
     public string[] AreaNames { get; set; } = [];

@@ -59,7 +59,7 @@ public static class CallRewriter
 
     public const string HookType = "global::EtabExtension.ScriptHost.Api.__Observe";
 
-    /// <summary>The table members with run-time staging, apply, or read-back behavior.</summary>
+    /// <summary>The table members with run-time staging, apply, read-back, or key capture behavior.</summary>
     public static readonly IReadOnlyDictionary<string, (CallSiteKind Kind, string? KeyParameter, string? FieldsParameter)> TableMembers =
         new Dictionary<string, (CallSiteKind, string?, string?)>(StringComparer.Ordinal)
         {
@@ -68,11 +68,13 @@ public static class CallRewriter
             ["cDatabaseTables.GetTableForDisplayCSVString"] = (CallSiteKind.TableRead, "TableKey", null),
             ["cDatabaseTables.GetTableForEditingCSVString"] = (CallSiteKind.TableRead, "TableKey", null),
             ["cDatabaseTables.GetTableForDisplayArray"] = (CallSiteKind.TableRead, "TableKey", null),
+            ["cDatabaseTables.GetAllFieldsInTable"] = (CallSiteKind.KeyedTableRead, "TableKey", null),
+            ["cDatabaseTables.GetTableForDisplayXMLString"] = (CallSiteKind.KeyedTableRead, "TableKey", null),
             ["cDatabaseTables.ApplyEditedTables"] = (CallSiteKind.TableApply, null, null),
             ["cDatabaseTables.CancelTableEditing"] = (CallSiteKind.TableCancel, null, null),
         };
 
-    public const int TableMembersCount = 7;
+    public const int TableMembersCount = 9;
 
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
 
@@ -306,9 +308,9 @@ public static class CallRewriter
             {
                 CallSiteKind.TableEdit when keyParam is not null && fieldsParam is not null && byParameter.TryGetValue(keyParam, out var k) && byParameter.TryGetValue(fieldsParam, out var f)
                     => $"{HookType}.Enter({site.Id})",
-                CallSiteKind.TableRead when keyParam is not null && byParameter.TryGetValue(keyParam, out var k)
+                CallSiteKind.TableRead or CallSiteKind.KeyedTableRead when keyParam is not null && byParameter.TryGetValue(keyParam, out var k)
                     => $"{HookType}.EnterTableRead({site.Id}, {k})",
-                CallSiteKind.TableEdit or CallSiteKind.TableRead => string.Empty,
+                CallSiteKind.TableEdit or CallSiteKind.TableRead or CallSiteKind.KeyedTableRead => string.Empty,
                 _ => $"{HookType}.Enter({site.Id})",
             };
             if (enter.Length == 0)

@@ -10,7 +10,11 @@ $script:ProcessCount=1; $script:BuildProcess=$false; $script:RunCalls=0; $script
 $script:FreeMemoryGb=4; $script:HostProcess=$false
 $script:FakeMode='good'; $script:SeenFamilies=@()
 $script:AutoSeismicKey='Load Pattern Definitions - Auto Seismic - ASCE 7-16'
-function Check($Condition,[string]$Message) { if (-not $Condition) { throw "selftest: $Message" } }
+$script:Assertions=0
+function Check($Condition,[string]$Message) {
+    if (-not $Condition) { throw "selftest: $Message" }
+    $script:Assertions++
+}
 function Copy-Value($Value) { $Value | ConvertTo-Json -Depth 40 | ConvertFrom-Json -AsHashtable }
 function Expect-Failure([scriptblock]$Action,[string]$Predicate) {
     $caught=$null
@@ -103,6 +107,13 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
                 @{member='cDatabaseTables.GetTableForDisplayArray';family='tables';access='read';returns='csiStatus';callable=$true}
                 @{member='cDatabaseTables.GetTableForEditingArray';family='tables';access='read';returns='csiStatus';callable=$true}
             )
+            if ($req.code.Contains('.RunAnalysis(')) {
+                $members+=@{member='cAnalyze.RunAnalysis';family='analysis';access='write';returns='csiStatus';callable=$true}
+            }
+            if ($script:FakeMode -ceq 'read-status-trace-write') {
+                # Simulate a contradictory receipt pair even if compilation listed Save as a write.
+                $members+=@{member='cFile.Save';family='application';access='write';returns='csiStatus';callable=$true}
+            }
         }
         if ($null -ne $typedWrite) {
             $members+=@{member=$typedWrite.member;family=$typedWrite.family;access='write';returns='csiStatus';callable=$true}
@@ -176,6 +187,13 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
             $o.returnCodes+=@($o.nonZeroStatuses | ForEach-Object { @{member=$_.member;code=$_.code;count=1;firstLine=1} })
             $result.lastLogLine='L'*64000
             switch -CaseSensitive ($script:FakeMode) {
+                'read-status-write-counter' { $o.calls.write=1 }
+                'read-status-return-code-write' {
+                    $o.calls.read++; $o.calls.entered++; $o.calls.completed++; $o.trace.receipts++
+                    $o.returnCodes+=@{member='cAnalyze.RunAnalysis';code=0;count=1;firstLine=1}
+                }
+                'read-status-trace-write' { $o.nonZeroStatuses[1].member='cFile.Save' }
+                'read-status-unlisted' { $o.returnCodes[1].member='cFile.Save' }
                 'read-status-changed' { [IO.File]::AppendAllText($req.expectedModelPath,'changed') }
                 'read-status-truncated' { $o.trace.truncated=$true }
                 'read-status-trace-incomplete' { $o.trace.complete=$false }
@@ -888,7 +906,7 @@ try {
     $script:FakeMode='good'
     [IO.File]::WriteAllText($scriptFile,'COMPARE C-STORY examined=1 different=0')
     Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile) -ceq 'OK') 'r15 comparison before read-status run'
-    [IO.File]::WriteAllText($scriptFile,'// two table reads')
+    [IO.File]::WriteAllText($scriptFile,'if (false) SapModel.Analyze.RunAnalysis(); // two table reads')
     $script:FakeMode='read-status'
     $answer=@(Invoke-BuildAnswer 'Write' 'two failed reads' $scriptFile)
     $session=Get-BuildSession
@@ -915,18 +933,27 @@ try {
 
     # r15(b,c,d) mutations: forgive a dispatched write, accept changed/unavailable hashes or invalid
     # completion evidence, or bury the failing members and keys behind the script log.
-    foreach ($mode in @('read-status-write','read-status-changed','read-status-unchecked','read-status-truncated',
+    $latchedModes=@('read-status-write','read-status-write-counter','read-status-return-code-write',
+            'read-status-trace-write','read-status-unlisted','read-status-changed','read-status-unchecked','read-status-truncated',
             'read-status-trace-incomplete','read-status-call-incomplete','read-status-call-threw',
-            'read-status-script-threw','read-status-table-guard')) {
+            'read-status-script-threw','read-status-table-guard')
+    foreach ($mode in $latchedModes) {
         $session=New-TestSession
         $script:FakeMode=$mode
-        $code=if ($mode -ceq 'read-status-write') { 'SapModel.SetModelIsLocked(false); // two table reads' } else { '// two table reads' }
+        $code=switch -CaseSensitive ($mode) {
+            'read-status-write' { 'SapModel.SetModelIsLocked(false); // two table reads' }
+            'read-status-return-code-write' { 'if (false) SapModel.Analyze.RunAnalysis(); // two table reads' }
+            default { '// two table reads' }
+        }
         [IO.File]::WriteAllText($scriptFile,$code)
         try { $answer=Invoke-BuildCommand 'Write' $mode $scriptFile }
         finally { [IO.File]::WriteAllText($script:FakeModel,'fixture') }
         $session=Get-BuildSession
         $row=@(Read-BuildLog $session)[-1]
-        Check ($row.gate.StartsWith('FAILED ') -and $answer.StartsWith("$($row.gate) $statuses exception=") -and
+        $expectedStatuses=if ($mode -ceq 'read-status-trace-write') {
+            $statuses.Replace('cDatabaseTables.GetTableForEditingArray','cFile.Save')
+        } else { $statuses }
+        Check ($row.gate.StartsWith('FAILED ') -and $answer.StartsWith("$($row.gate) $expectedStatuses exception=") -and
             $answer.Contains('lastLog=') -and $answer.Length -lt 1500 -and
             $session.latched -and -not $session.pending) "r15 $mode must fail and latch with statuses first: $answer"
         Expect-Failure { Invoke-BuildCommand 'Write' 'retry' $scriptFile } 'session-latched'
@@ -938,7 +965,7 @@ try {
         -not $details.Contains('member9 |') -and $details.EndsWith('(+2 more calls)')) 'r15 bounded status details'
     $details=Format-BuildFailureDetails @{observed=@{returnCodes=@(@{member='legacy.member';code=7;count=1})}}
     Check ($details -ceq ' legacy.member | 7') 'r15 legacy status details'
-    'r15 read status: 1 harmless run, 1 successful retry, 3 shared-limit runs, 9 latched failures, 2 diagnostic controls'
+    "r15 read status: 1 harmless run, 1 successful retry, 3 shared-limit runs, $($latchedModes.Count) latched failures, 2 diagnostic controls"
     # Mutations: replace an existing pin, accept invalid geometry, trust source SHA instead of hashing,
     # run without the pin, skip persisted receipt binding at completion, or allow late registration.
     $script:FakeMode='good'
@@ -1021,7 +1048,7 @@ try {
     Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'host-inputs-unsupported'
     Check ((Invoke-BuildCommand 'Write' 'legacy host write' $scriptFile) -ceq 'OK') 'legacy host can run without inputs'
     'Input record: 8 schema refusals, 3 source hashes verified, 22 bound runs and completion refuses either receipt digest mismatch'
-    'PASS: offline self-test; ETABS starts=0; live attaches=0; real ScriptHost calls=0'
+    "PASS: offline self-test; assertions=$script:Assertions; ETABS starts=0; live attaches=0; real ScriptHost calls=0"
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"
     Write-Output $_.ScriptStackTrace
