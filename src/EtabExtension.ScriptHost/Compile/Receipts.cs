@@ -247,12 +247,8 @@ public sealed class Receipts : IObserveSink
         }
     }
 
-    int IObserveSink.EnterTargeted(int site, bool invalidItemType, string? proposedGuid)
-    {
-        if (invalidItemType) return RefuseTarget(Site(site), "namedTargetsRequired", "ItemType");
-        if (!string.IsNullOrEmpty(proposedGuid)) return RefuseTarget(Site(site), "guidReadOnly", "GUID");
-        return Admit(site);
-    }
+    int IObserveSink.EnterTargeted(int site, bool invalidItemType, string? proposedGuid) =>
+        Admit(site, invalidItemType, proposedGuid);
 
     private int RefuseTarget(CallSite site, string reason, string? field = null)
     {
@@ -396,7 +392,7 @@ public sealed class Receipts : IObserveSink
         }
     }
 
-    private int Admit(int site)
+    private int Admit(int site, bool invalidItemType = false, string? proposedGuid = null)
     {
         lock (gate)
         {
@@ -405,6 +401,8 @@ public sealed class Receipts : IObserveSink
             CheckAnalysisWrite(s);
             // A cancel may clean up a refused stage, but cannot erase the run's guard failure/latch.
             if (s.Kind != CallSiteKind.TableCancel) RefuseIfLatched();
+            if (invalidItemType) return RefuseTarget(s, "namedTargetsRequired", "ItemType");
+            if (!string.IsNullOrEmpty(proposedGuid)) return RefuseTarget(s, "guidReadOnly", "GUID");
             if (s.Kind == CallSiteKind.TableApply && (stageFailed || stages.Count == 0 || editByTicket.Count != 0))
             {
                 ScopeGuardFailed = true;

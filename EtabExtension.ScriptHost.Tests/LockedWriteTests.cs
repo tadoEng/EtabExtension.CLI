@@ -110,6 +110,26 @@ public sealed class LockedWriteTests
         Assert.Empty(denied.Calls);
     }
 
+    // Mutation: validate an invalid target before the same-script solve's write guard.
+    [Theory]
+    [InlineData("""SapModel.FrameObj.Delete("F1", eItemType.SelectedObjects);""",
+        "cFrameObj.Delete", "namedTargetsRequired")]
+    [InlineData("""SapModel.PropMaterial.SetMaterial("C1", eMatType.Concrete, GUID: "override");""",
+        "cPropMaterial.SetMaterial", "guidReadOnly")]
+    public void SameScript_postAnalysisWrite_precedes_target_errors(
+        string setter, string member, string targetError)
+    {
+        using var before = new RunHarness();
+        var control = before.Run(Catch(setter), "frameObject", "material");
+        Assert.Equal(targetError, control.Result?.Observed.GuardRefusal?.Reason);
+
+        using var after = new RunHarness();
+        var run = after.Run(Solve + Catch(setter), "analysis", "frameObject", "material");
+        Refused(run, member);
+        Assert.DoesNotContain(member, run.Calls);
+        Assert.Equal(1, run.Result!.Observed.Calls.Write);
+    }
+
     // Mutations: disregard digest or input pin, permit an extra setter, replay the scope, or spend
     // the scope on each individual case rather than on the approved execution.
     [Fact]

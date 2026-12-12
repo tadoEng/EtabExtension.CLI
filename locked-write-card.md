@@ -8,6 +8,13 @@
 
 After the first analysis, refuse every model mutation except **one receipt-bound `apply-scale.cs` execution**, followed by at most one final analysis. No unlock, definition repair, flag change, table edit or raw scale setter. Preserve read-only Results checks, view refreshes, DIAG and COMPLETE restrictions.
 
+## Alpha.4 trust boundary
+
+For alpha.4, the agent reaches ETABS only through MCP `run_script`.
+The flight kit must deny direct invocation of ScriptHost.exe and both runners.
+A direct caller shares their OS identity and could read any key they hold.
+Issue #1000 tracks a broker that holds the key under a separate OS identity.
+
 ## 2. Existing behaviour
 
 Paths below use `R` = `tools/build-runner/build-runner.ps1` and `H` = `src/EtabExtension.ScriptHost`.
