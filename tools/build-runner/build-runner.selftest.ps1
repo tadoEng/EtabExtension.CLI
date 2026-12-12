@@ -402,6 +402,36 @@ try {
         Copy-Item -LiteralPath (Join-Path $committedPolicyRoot $file) -Destination $script:PolicyRoot
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'required-comparisons.v1.json') -Destination $script:ComparisonPath
+    $scriptFile=Join-Path $script:TestRoot 'script.cs'
+    $required=@(Get-BuildRequired)
+    # T32 mutation: skip journal evidence verification in Complete.
+    $null=New-TestSession
+    foreach ($item in $required) {
+        $different=if ($item.name -ceq 'C-SCALE') { 1 } else { 0 }
+        [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=$different")
+        $answer=@(Invoke-BuildArguments @('-Compare',$item.name,'-Script',$scriptFile))
+        $expected=if ($different) { 'FAILED compare-different *' } else { 'OK' }
+        Check ($answer[0] -clike $expected) "T32 fixture comparison $($item.name): $($answer[0])"
+    }
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'comparison-failed:C-SCALE'
+    $state=Get-BuildSession
+    $rows=@(Read-BuildLog $state -VerifyEvidence)
+    $scaleRows=@($rows | Where-Object name -CEQ 'C-SCALE')
+    Check ($rows.Count -eq 21 -and $scaleRows.Count -eq 1 -and $scaleRows[0].different -eq 1) 'T32 one failed C-SCALE among 21 verified comparisons'
+    $scaleRows[0].gate='OK'
+    $scaleRows[0].different=0
+    $journal=Join-Path $script:HomePath "$($state.id)/runs.jsonl"
+    [IO.File]::WriteAllLines($journal,@($rows | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
+    $answer=@(Invoke-BuildArguments @('-Complete'))
+    Check ($answer[0] -ceq 'FAILED log-evidence-journal exception=null lastLog=null' -and
+        $null -eq (Get-BuildSession).completedAtSequence) "T32 tampered C-SCALE journal: $($answer[0])"
+    [void]$state.Remove('journalSha256')
+    Save-BuildSession $state
+    $answer=@(Invoke-BuildArguments @('-Complete'))
+    Check ($answer[0] -ceq 'FAILED log-evidence-row exception=null lastLog=null' -and
+        $null -eq (Get-BuildSession).completedAtSequence) "T32 C-SCALE receipt contradicts legacy row: $($answer[0])"
+    'T32 altered C-SCALE row refused by Complete with or without a journal pin'
+
     # A-7 mutations: pre-run failure logged as failed write; latch armed before compile; ids missing on a failure.
     function Assert-AnswerIds($Answer, $Session, [string]$Code) {
         Check ($Answer.Count -eq 2) 'A-7 every answer must have exactly two lines'
@@ -413,7 +443,6 @@ try {
         return $ids
     }
     $session=New-TestSession
-    $scriptFile=Join-Path $script:TestRoot 'script.cs'
     $examined=0; $script:RunCalls=0
     [IO.File]::WriteAllText($scriptFile,'compile error')
     $answer=@(Invoke-BuildArguments @('-Write','-Label','compile failure','-Script',$scriptFile))
@@ -429,7 +458,6 @@ try {
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($answer[0] -ceq 'OK' -and -not $state.latched -and $script:RunCalls -eq 1 -and $state.sequence -eq 1 -and $rows.Count -eq 1 -and $rows[0].sequence -eq 1 -and $rows[0].runId -ceq $ids.run) 'A-7 good write after compile failure'
     $examined++
-    $required=@(Get-BuildRequired)
     Check ($required.Count -eq 21) 'A-7 required comparison count'
     $compareExamined=0
     foreach ($item in $required) {
@@ -1153,11 +1181,12 @@ try {
         $receiptPath=Join-Path $runFolder $filename
         $receipt=Read-BuildJson $receiptPath
         Check ($receipt.inputsSha256 -ceq $digest) "$filename carries the digest"
+        $receiptBytes=[IO.File]::ReadAllBytes($receiptPath)
         $receipt.inputsSha256='0'*64
         Save-BuildJson $receiptPath $receipt
-        Expect-Failure { Invoke-BuildCommand 'Complete' } 'receipt-inputs-digest'
-        $receipt.inputsSha256=$digest
-        Save-BuildJson $receiptPath $receipt
+        $predicate=if ($filename -ceq 'run.result.json') { 'log-evidence-receipt' } else { 'receipt-inputs-digest' }
+        Expect-Failure { Invoke-BuildCommand 'Complete' } $predicate
+        [IO.File]::WriteAllBytes($receiptPath,$receiptBytes)
     }
     [IO.File]::AppendAllText($state.inputs.path,' ')
     Expect-Failure { Invoke-BuildCommand 'Complete' } 'pin-inputs'
@@ -1239,6 +1268,24 @@ try {
         }
     }
     'T30 altered solve row and contradictory receipt refused before run, including legacy journal replay'
+
+    # T33 mutation: allow a receipt id to appear twice in legacy replay.
+    New-TestLockedSession
+    Check ((Invoke-TestLockedJob 'Diag' '' 'SapModel.GetModelIsLocked();') -ceq 'OK') 'T33 later unlocked DIAG'
+    $state=Get-BuildSession
+    [void]$state.Remove('journalSha256')
+    Save-BuildSession $state
+    $rows=@(Read-BuildLog $state -VerifyEvidence)
+    Check ($rows.Count -eq 2 -and $rows[0].analysisRuns -eq 1 -and $rows[1].kind -ceq 'diag' -and
+        $rows[1].unlocked -and $rows[0].runId -cne $rows[1].runId) 'T33 verified solve followed by distinct unlocked DIAG'
+    $rows[0]=Copy-Value $rows[1]
+    $rows[0].sequence=1
+    $journal=Join-Path $script:HomePath "$($state.id)/runs.jsonl"
+    [IO.File]::WriteAllLines($journal,@($rows | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
+    $calls=$script:RunCalls
+    Expect-Failure { Invoke-TestLockedJob 'Write' 'replaced legacy solve' $setter } 'log-evidence-duplicate-run'
+    Check ($script:RunCalls -eq $calls) 'T33 duplicate DIAG must never reopen writes'
+    'T33 legacy replay refused a solve row replaced by the later unlocked DIAG receipt'
 
     # T26 mutations: accept label, changed render/input/sequence, wrong session, superseded or unbound comparison, or forged factors.
     New-TestLockedSession -CatalogueSolve

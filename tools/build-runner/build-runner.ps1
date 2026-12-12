@@ -329,6 +329,7 @@ function Assert-BuildLogEvidence($Session, $Rows, [string]$Path) {
     if ($hasJournalPin) {
         Assert-Build ($Session.journalSha256 -ceq (Get-BuildHash $Path)) 'log-evidence-journal'
     }
+    $legacyRunIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($row in $Rows) {
         $run=$row['runId']
         $receiptPath=if ($run -cmatch '^[a-f0-9]{32}$') { Join-Path $script:HomePath "$($Session.id)/$run/run.result.json" }
@@ -339,6 +340,8 @@ function Assert-BuildLogEvidence($Session, $Rows, [string]$Path) {
         if ($hasJournalPin) { continue }
 
         # Earlier sessions have no journal pin. Inspect the receipt independent of the row's classification.
+        # A real run can contribute only one row. '-' is a placeholder for pre-run failures.
+        if ($receiptPath) { Assert-Build ($legacyRunIds.Add($run)) 'log-evidence-duplicate-run' }
         if (-not $hasReceipt) {
             Assert-Build ($row.gate -cne 'OK' -and $row.gate -cnotin $script:NoChangeVerdicts -and
                 $row['analysisRuns'] -in @($null,0)) 'log-evidence-receipt'
@@ -355,6 +358,10 @@ function Assert-BuildLogEvidence($Session, $Rows, [string]$Path) {
                 $receipt.class -ceq 'readOnly' -and $receipt.observed.calls.write -eq 0)) -and
                 (-not $row.Contains('modelWrites') -or $row.modelWrites -eq (Get-BuildModelWrites $receipt)) -and
                 (-not $row.Contains('unlocked') -or $row.unlocked -ceq ($locked -is [bool] -and -not $locked))) 'log-evidence-row'
+            if ($row.kind -ceq 'compare') {
+                $counts=Get-BuildComparisonCounts $receipt $row.name
+                Assert-Build ($counts.examined -eq $row.examined -and $counts.different -eq $row.different) 'log-evidence-row'
+            }
         }
     }
 }
@@ -1200,9 +1207,11 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
             return $verdict
         }
         if ($Mode -ceq 'Complete') {
-            $rows=@(Read-BuildLog $session)
             $completedAt=$session['completedAtSequence']
-            try { $verdict=Test-BuildCompletion $session $rows @(Get-BuildRequired) }
+            try {
+                $rows=@(Read-BuildLog $session -VerifyEvidence)
+                $verdict=Test-BuildCompletion $session $rows @(Get-BuildRequired)
+            }
             catch {
                 if ($null -ne $completedAt) {
                     $session['completedAtSequence']=$null
