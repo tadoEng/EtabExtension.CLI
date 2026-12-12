@@ -1,4 +1,8 @@
 #Requires -Version 7
+# For alpha.4, the agent reaches ETABS only through MCP run_script.
+# The flight kit must deny direct invocation of ScriptHost.exe and both runners.
+# A direct caller shares their OS identity and could read any key they hold.
+# Issue #1000 tracks a broker that holds the key under a separate OS identity.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:RunnerRoot = $PSScriptRoot
@@ -202,8 +206,12 @@ function Invoke-BuildHost([string]$HostPath, [string]$Verb, [string]$RequestPath
         Assert-Build ($LASTEXITCODE -eq 0) 'host-version'
         return ($output -join "`n" | ConvertFrom-Json -AsHashtable)
     }
-    & $HostPath $Verb --request $RequestPath 1> "$OutputPrefix.stdout.txt" 2> "$OutputPrefix.stderr.txt"
-    return $LASTEXITCODE
+    $previous=$env:ETABEXT_SCRIPT_RUN_REQUEST_SHA256
+    try {
+        $env:ETABEXT_SCRIPT_RUN_REQUEST_SHA256=if ($Verb -ceq 'run') { Get-BuildHash $RequestPath } else { $null }
+        & $HostPath $Verb --request $RequestPath 1> "$OutputPrefix.stdout.txt" 2> "$OutputPrefix.stderr.txt"
+        return $LASTEXITCODE
+    } finally { $env:ETABEXT_SCRIPT_RUN_REQUEST_SHA256=$previous }
 }
 function Get-BuildPins([string]$HostPath) {
     $pins = @{
@@ -279,8 +287,10 @@ function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock =
         units=@{force='kip';length='ft';temperature='F'}; clock=$(if ($TestClock) { $TestClock } else { 600 })
         testSession=($TestClock -gt 0); latched=$false; pending=$false; sequence=0; completedAtSequence=$null
     }
+    $journal=Join-Path $folder 'runs.jsonl'
+    [IO.File]::WriteAllText($journal,'')
+    $session.journalSha256=Get-BuildHash $journal
     Save-BuildJson (Join-Path $folder 'session.json') $session
-    [IO.File]::WriteAllText((Join-Path $folder 'runs.jsonl'),'')
     Save-BuildJson (Join-Path $script:HomePath 'current.json') @{id=$id}
     return $session
 }
@@ -288,17 +298,72 @@ function Get-BuildSession {
     $pointer = Read-BuildJson (Join-Path $script:HomePath 'current.json')
     Assert-Build ($pointer.id -cmatch '^[a-f0-9]{32}$') 'session-id'
     $session=Read-BuildJson (Join-Path $script:HomePath "$($pointer.id)/session.json")
+    Assert-Build ($session.id -ceq $pointer.id) 'session-id'
     $completedAt=$session['completedAtSequence']
     Assert-Build ($null -eq $completedAt -or ((Test-BuildInteger $completedAt) -and $completedAt -gt 0 -and $completedAt -le $session.sequence)) 'session-completion'
     return $session
 }
 function Save-BuildSession($Session) { Save-BuildJson (Join-Path $script:HomePath "$($Session.id)/session.json") $Session }
-function Read-BuildLog($Session) {
-    $lines = @(Get-Content -LiteralPath (Join-Path $script:HomePath "$($Session.id)/runs.jsonl") | Where-Object { $_.Length -gt 0 })
+function Read-BuildLog($Session, [switch]$VerifyEvidence) {
+    $path=Join-Path $script:HomePath "$($Session.id)/runs.jsonl"
+    $lines = @(Get-Content -LiteralPath $path | Where-Object { $_.Length -gt 0 })
     $rows = @($lines | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
     Assert-Build ($rows.Count -eq $Session.sequence) 'log-sequence'
-    for ($i=0; $i -lt $rows.Count; $i++) { Assert-Build ($rows[$i].sequence -eq ($i+1)) 'log-sequence' }
+    for ($i=0; $i -lt $rows.Count; $i++) {
+        $row=$rows[$i]
+        Assert-Build ((Test-BuildInteger $row.sequence) -and $row.sequence -eq ($i+1)) 'log-sequence'
+        if ($row.Contains('analysisRuns')) {
+            Assert-Build ((Test-BuildInteger $row.analysisRuns) -and $row.analysisRuns -le $script:AnalysisRunLimit) 'log-analysis'
+        }
+        if ($row.gate -ceq 'OK' -and $row.kind -ceq 'write') {
+            $ran=$row['analysisRuns'] -gt 0
+            Assert-Build ($ran -eq ($row['writeMembers'] -ccontains 'cAnalyze.RunAnalysis') -and
+                (-not $ran -or $row.unlocked -ceq $false)) 'log-analysis'
+        }
+    }
+    if ($VerifyEvidence) { Assert-BuildLogEvidence $Session $rows $path }
     return $rows
+}
+function Assert-BuildLogEvidence($Session, $Rows, [string]$Path) {
+    $hasJournalPin=$Session.Contains('journalSha256')
+    if ($hasJournalPin) {
+        Assert-Build ($Session.journalSha256 -ceq (Get-BuildHash $Path)) 'log-evidence-journal'
+    }
+    $legacyRunIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($row in $Rows) {
+        $run=$row['runId']
+        $receiptPath=if ($run -cmatch '^[a-f0-9]{32}$') { Join-Path $script:HomePath "$($Session.id)/$run/run.result.json" }
+        $hasReceipt=$receiptPath -and (Test-Path -LiteralPath $receiptPath -PathType Leaf)
+        if ($row.Contains('receiptSha256')) {
+            Assert-Build ($hasReceipt -and $row.receiptSha256 -ceq (Get-BuildHash $receiptPath)) 'log-evidence-receipt'
+        }
+        if ($hasJournalPin) { continue }
+
+        # Earlier sessions have no journal pin. Inspect the receipt independent of the row's classification.
+        # A real run can contribute only one row. '-' is a placeholder for pre-run failures.
+        if ($receiptPath) { Assert-Build ($legacyRunIds.Add($run)) 'log-evidence-duplicate-run' }
+        if (-not $hasReceipt) {
+            Assert-Build ($row.gate -cne 'OK' -and $row.gate -cnotin $script:NoChangeVerdicts -and
+                $row['analysisRuns'] -in @($null,0)) 'log-evidence-receipt'
+            continue
+        }
+        $receipt=Read-BuildJson $receiptPath
+        $analysisRuns=Get-BuildAnalysisRuns $receipt
+        Assert-Build ($receipt.runId -ceq $run -and $analysisRuns -eq ($row['analysisRuns'] ?? 0) -and
+            ($analysisRuns -eq 0 -or ($row.kind -ceq 'write' -and $row.gate -ceq 'OK' -and
+                $receipt.observed.modelIsLocked -is [bool] -and $receipt.observed.modelIsLocked))) 'log-analysis'
+        if ($row.gate -ceq 'OK') {
+            $locked=$receipt.observed.modelIsLocked
+            Assert-Build (($row.kind -ceq 'write' -or ($row.kind -cin @('compare','diag') -and
+                $receipt.class -ceq 'readOnly' -and $receipt.observed.calls.write -eq 0)) -and
+                (-not $row.Contains('modelWrites') -or $row.modelWrites -eq (Get-BuildModelWrites $receipt)) -and
+                (-not $row.Contains('unlocked') -or $row.unlocked -ceq ($locked -is [bool] -and -not $locked))) 'log-evidence-row'
+            if ($row.kind -ceq 'compare') {
+                $counts=Get-BuildComparisonCounts $receipt $row.name
+                Assert-Build ($counts.examined -eq $row.examined -and $counts.different -eq $row.different) 'log-evidence-row'
+            }
+        }
+    }
 }
 # Validate the closed v2 shape as well as the success facts. PowerShell equality coerces
 # operands, so shape checks must precede any reliance on an otherwise unchecked field.
@@ -595,6 +660,7 @@ function Test-BuildCompletion($Session, [array]$Rows, [array]$Required) {
                 continue
             }
             Assert-Build ($row.gate -ceq 'OK') 'failed-write'
+            if ($row.Contains('modelWrites') -and $row.modelWrites -eq 0) { continue }
             $modelMembers=@()
             if ($row.Contains('writeMembers') -and $row.writeMembers -is [array]) {
                 $modelMembers=@($row.writeMembers | Where-Object { $_ -cnotin $script:ViewRefreshMembers })
@@ -698,9 +764,193 @@ function Format-BuildFailureDetails($Result) {
     } else { '' }
     return "$statusDetail exception=$exceptionJson$scriptDetail lastLog=$lastLogJson"
 }
-function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath) {
+function Get-BuildModelWriteMembers($Check) {
+    $Check.members | Where-Object { $_.access -ceq 'write' -and $_.member -cnotin $script:ViewRefreshMembers } | ForEach-Object member
+}
+function Get-BuildAnalysisRuns($Receipt) {
+    $count=0
+    foreach ($entry in (Get-BuildField $Receipt 'observed.returnCodes')) {
+        if ($entry.member -ceq 'cAnalyze.RunAnalysis') {
+            Assert-Build ((Test-BuildInteger $entry.count) -and $entry.count -gt 0) 'log-analysis'
+            $count+=$entry.count
+        }
+    }
+    return $count
+}
+function Get-BuildModelWrites($Receipt) {
+    $writes=$Receipt.observed.calls.write
+    foreach ($entry in $Receipt.observed.returnCodes) {
+        if ($entry.member -cin $script:ViewRefreshMembers) { $writes-=$entry.count }
+    }
+    Assert-Build ($writes -ge 0) 'write-count'
+    return $writes
+}
+function Get-BuildLatestWrite($Rows) {
+    $Rows | Where-Object {
+        if ($_.kind -cne 'write' -or $_.gate -cne 'OK') { return $false }
+        if ($_['analysisRuns'] -gt 0) { return $true }
+        if ($_.Contains('modelWrites')) { return $_.modelWrites -gt 0 }
+        return @($_.writeMembers | Where-Object { $_ -cnotin $script:ViewRefreshMembers }).Count -gt 0
+    } | Select-Object -Last 1
+}
+function Assert-BuildRender($Session, $Binding, [string]$Digest, [long]$Sequence) {
+    Assert-Build ($Binding.session -ceq $Session.id -and $Binding.digest -ceq $Digest -and
+        $Binding.digest -cmatch '^[a-f0-9]{64}$' -and (Test-BuildInteger $Binding.sequence) -and
+        $Binding.sequence -eq $Sequence -and $null -ne $Session['inputs'] -and
+        $Binding.inputsSha256 -ceq $Session.inputs.sha256) 'render-identity-changed'
+}
+function Get-BuildCheckedRun($Session, $Row, [string]$Job, [bool]$IsCompare) {
+    $run=$Row.runId
+    Assert-Build ($run -cmatch '^[a-f0-9]{32}$') 'locked-write-run'
+    $folder=Join-Path $script:HomePath "$($Session.id)/$run"
+    $request=Read-BuildJson (Join-Path $folder 'run.request.json')
+    $check=Read-BuildJson (Join-Path $folder 'check.result.json')
+    $receiptPath=Join-Path $folder 'run.result.json'
+    Assert-Build ($Row['receiptSha256'] -ceq (Get-BuildHash $receiptPath)) 'locked-write-receipt-hash'
+    $receipt=Read-BuildJson $receiptPath
+    $digest=Get-BuildDigest $request.code
+    Assert-Build ($request.schema -ceq 'scripthost.request.v1' -and $request.runId -ceq $run -and
+        (Test-BuildModelPath $request.expectedModelPath $Session.modelPath) -and
+        $request.target.pid -eq $Session.target.pid -and $request.target.startTimeUtcTicks -eq $Session.target.startTimeUtcTicks -and
+        $request.target.exePath -ceq $Session.target.exePath) 'locked-write-target'
+    Assert-Build ($null -ne $Session['inputs'] -and $request.inputs.sha256 -ceq $Session.inputs.sha256 -and
+        $request.inputs.path -ceq $Session.inputs.path) 'locked-write-inputs'
+    Assert-BuildInputReceipt $Row $Session
+    Assert-BuildInputReceipt $check $Session
+    Assert-Build ($check.schema -ceq 'scripthost.check.v1' -and $check.runId -ceq $run -and
+        $check.scriptDigest -ceq $digest -and $check.hostBuildId -ceq $Session.hostBuildId -and
+        $check.passed -ceq $true -and $check.denied -is [array] -and $check.denied.Count -eq 0 -and
+        $check.members -is [array]) 'locked-write-check'
+    if ($Job) {
+        $binding=Read-BuildJson (Join-Path $folder 'render.json')
+        Assert-Build ($binding.job -ceq $Job -and $binding.runId -ceq $run) 'locked-write-job'
+        Assert-BuildRender $Session $binding $digest ($Row.sequence-1)
+    }
+    Assert-BuildGate $receipt $Session @{fresh=$true;runId=$run;digest=$digest;maxAnalysisRuns=$request.limits.maxAnalysisRuns} $IsCompare
+    Assert-Build ($receipt.observed.modelIsLocked -ceq $true) 'locked-write-lock'
+    $calls=$receipt.observed.calls
+    $successful=0
+    foreach ($family in $receipt.observed.familiesWritten) { $successful+=$family.successful }
+    Assert-Build ($calls.entered -eq ($calls.read+$calls.write) -and $calls.completed -eq $calls.entered -and
+        $receipt.observed.trace.receipts -eq $calls.entered -and $successful -eq $calls.write) 'locked-write-call-counts'
+    return @{request=$request;check=$check;receipt=$receipt}
+}
+function Get-BuildScaleRows([string]$Output, [string]$Prefix) {
+    $factors=[Collections.Generic.List[object]]::new()
+    $next=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
+    foreach ($line in ($Output -split '\r?\n')) {
+        if (-not $line.StartsWith($Prefix,[StringComparison]::Ordinal)) { continue }
+        $factor=ConvertFrom-Json -InputObject $line.Substring($Prefix.Length) -NoEnumerate
+        Assert-Build ($factor -is [array] -and $factor.Count -eq 9 -and $factor[0] -is [string] -and
+            -not [string]::IsNullOrWhiteSpace($factor[0]) -and (Test-BuildInt32 $factor[1]) -and
+            ($null -eq $factor[4] -or $factor[4] -is [string])) 'scale-factor-row'
+        foreach ($index in @(2,3,5,6,7,8)) { Assert-Build ($factor[$index] -is [string]) 'scale-factor-row' }
+        foreach ($index in @(5,6,7)) {
+            $number=0.0
+            Assert-Build ([double]::TryParse($factor[$index],[Globalization.NumberStyles]::Float,
+                [Globalization.CultureInfo]::InvariantCulture,[ref]$number) -and [double]::IsFinite($number)) 'scale-factor-number'
+        }
+        $case=$factor[0]
+        $term=0
+        [void]$next.TryGetValue($case,[ref]$term)
+        Assert-Build ($factor[1] -eq $term) 'scale-factor-order'
+        $next[$case]=$term+1
+        $factors.Add($factor)
+    }
+    Assert-Build ($factors.Count -gt 0) 'scale-factor-missing'
+    return ,($factors.ToArray())
+}
+function Get-BuildScaleDeclaration($Factors) {
+    $tuples=foreach ($factor in $Factors) {
+        $cells=foreach ($cell in $factor) {
+            $literal=ConvertTo-Json -InputObject $cell -Compress
+            $literal.Replace([string][char]0x85, '\u0085').
+                Replace([string][char]0x2028, '\u2028').Replace([string][char]0x2029, '\u2029')
+        }
+        '('+($cells -join ', ')+')'
+    }
+    'var factors = new (string Case, int Term, string Load, string Function, string System, string Angle, string Current, string New, string Axis)[] { '+($tuples -join ', ')+' };'
+}
+function Get-BuildScalePlan($Session, $Rows, $Solve) {
+    Assert-Build ($Solve.kind -ceq 'write' -and $Solve.gate -ceq 'OK' -and $Solve.analysisRuns -eq 1) 'scale-first-solve'
+    $job=if ($Solve['catalogueJob'] -ceq 'analyze/scripts/run-cases.cs') { $Solve.catalogueJob } else { '' }
+    $evidence=Get-BuildCheckedRun $Session $Solve $job $false
+    $compiled=@(Get-BuildModelWriteMembers $evidence.check)
+    $solves=@($evidence.receipt.observed.returnCodes | Where-Object member -CEQ 'cAnalyze.RunAnalysis')
+    Assert-Build ($evidence.receipt.class -ceq 'mutated' -and $solves.Count -eq 1 -and $solves[0].count -eq 1 -and
+        $compiled -ccontains 'cAnalyze.RunAnalysis' -and
+        $(if ($job) { @($compiled | Where-Object { $_ -cnotin @('cAnalyze.RunAnalysis','cAnalyze.SetRunCaseFlag') }).Count -eq 0 }
+          else { $compiled.Count -eq 1 -and (Get-BuildModelWrites $evidence.receipt) -eq 1 })) 'scale-first-solve'
+    $comparison=$Rows | Where-Object { $_.kind -ceq 'compare' -and $_.name -ceq 'C-SCALE' } | Select-Object -Last 1
+    Assert-Build ($null -ne $comparison -and $comparison.sequence -gt $Solve.sequence -and
+        $comparison.gate -ceq 'FAILED compare-different' -and (Test-BuildInteger $comparison.examined) -and
+        (Test-BuildInteger $comparison.different) -and $comparison.different -gt 0 -and
+        $comparison.examined -ge $comparison.different) 'scale-comparison-stale'
+    $evidence=Get-BuildCheckedRun $Session $comparison 'analyze/scripts/scale.compare.cs' $true
+    Assert-Build (@(Get-BuildModelWriteMembers $evidence.check).Count -eq 0 -and
+        $evidence.receipt.observed.calls.write -eq 0 -and $evidence.receipt.observed.familiesWritten.Count -eq 0) 'scale-comparison-write'
+    $counts=Get-BuildComparisonCounts $evidence.receipt 'C-SCALE'
+    Assert-Build ($counts.examined -eq $comparison.examined -and $counts.different -eq $comparison.different) 'scale-comparison-summary'
+    return @{comparison=$comparison.runId;factors=(Get-BuildScaleRows $evidence.receipt.stdout 'SCALE-FACTOR ')}
+}
+function Assert-BuildScaleReadback($Receipt, $Factors) {
+    $applied=Get-BuildScaleRows $Receipt.stdout 'APPLIED-SCALE '
+    $wanted=ConvertTo-Json -InputObject $Factors -Depth 5 -Compress
+    $got=ConvertTo-Json -InputObject $applied -Depth 5 -Compress
+    $cases=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($factor in $Factors) { [void]$cases.Add($factor[0]) }
+    $writes=$Receipt.observed.familiesWritten
+    Assert-Build ($Receipt.class -ceq 'mutated' -and $Receipt.observed.modelIsLocked -ceq $true -and
+        (Get-BuildModelWrites $Receipt) -eq $cases.Count -and
+        $writes.Count -eq 1 -and $writes[0].family -ceq 'loadCase' -and $writes[0].successful -eq $cases.Count -and
+        $wanted -ceq $got -and ($Receipt.stdout.TrimEnd() -split '\r?\n')[-1] -ceq "READBACK C-CASE examined=$($Factors.Count) different=0") 'scale-readback'
+}
+function Get-BuildLockedWrite($Session, $Rows, $Solves, $Check, $Binding, $Code) {
+    $members=@(Get-BuildModelWriteMembers $Check)
+    if ($members.Count -eq 0) { return @{phase='protected'} }
+    $member=$members[0]
+    try {
+        Assert-Build ($Solves.Count -eq 1 -and $Solves[0].analysisRuns -eq 1 -and
+            $null -eq $Session['finalSolveAttempt']) 'solve-limit'
+        $solve=$Solves[0]
+        $latest=Get-BuildLatestWrite $Rows
+        $attempt=$Session['scaleAttempt']
+        if ($null -eq $attempt) {
+            Assert-Build ($members.Count -eq 1 -and $member -ceq 'cCaseResponseSpectrum.SetLoads' -and
+                $null -ne $Binding -and $Binding.job -ceq 'analyze/scripts/apply-scale.cs') 'scale-binding-required'
+            Assert-Build ($null -ne $latest -and $latest.sequence -eq $solve.sequence) 'scale-first-solve-stale'
+            $plan=Get-BuildScalePlan $Session $Rows $solve
+            $data=[regex]::Matches($Code,'(?m)^[ \t]*// BEGIN DATA[ \t]*\r?\n(?<data>[\s\S]*?)^[ \t]*// END DATA[ \t]*\r?$')
+            Assert-Build ($data.Count -eq 1 -and $data[0].Groups['data'].Value.TrimEnd() -ceq
+                (Get-BuildScaleDeclaration $plan.factors)) 'scale-render-factors'
+            return @{phase='scale';solve=$solve.runId;comparison=$plan.comparison;factors=$plan.factors}
+        }
+
+        $member=($members | Where-Object { $_ -cne 'cAnalyze.RunAnalysis' } | Select-Object -First 1) ?? $member
+        $catalogue=$null -ne $Binding -and $Binding.job -ceq 'analyze/scripts/run-cases.cs'
+        Assert-Build ($members -ccontains 'cAnalyze.RunAnalysis' -and
+            @($members | Where-Object { $_ -cne 'cAnalyze.RunAnalysis' -and
+                (-not $catalogue -or $_ -cne 'cAnalyze.SetRunCaseFlag') }).Count -eq 0) 'final-solve-only'
+        Assert-Build ($attempt.solve -ceq $solve.runId -and $null -ne $latest -and $latest.runId -ceq $attempt.runId) 'scale-consumed'
+        $apply=Get-BuildCheckedRun $Session $latest 'analyze/scripts/apply-scale.cs' $false
+        $scope=$apply.request.analysisAdmission
+        Assert-Build ($scope.phase -ceq 'scale' -and $scope.digest -ceq $apply.check.scriptDigest -and
+            $scope.inputsSha256 -ceq $Session.inputs.sha256) 'scale-apply-scope'
+        $applyMembers=@(Get-BuildModelWriteMembers $apply.check)
+        Assert-Build ($applyMembers.Count -eq 1 -and $applyMembers[0] -ceq 'cCaseResponseSpectrum.SetLoads') 'scale-apply-member'
+        $earlier=@($Rows | Where-Object { $_.sequence -lt $latest.sequence })
+        $plan=Get-BuildScalePlan $Session $earlier $solve
+        Assert-Build ($plan.comparison -ceq $attempt.comparison) 'scale-comparison-changed'
+        Assert-BuildScaleReadback $apply.receipt $plan.factors
+        return @{phase='finalSolve'}
+    } catch { throw "post-analysis-write member=$member reason=$($_.Exception.Message)" }
+}
+
+function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath, $Binding = $null) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
-    $rows = @(Read-BuildLog $Session)
+    $rows = @(Read-BuildLog $Session -VerifyEvidence:($Kind -cne 'check'))
+    $solves=@($rows | Where-Object { $_.kind -ceq 'write' -and $_.gate -ceq 'OK' -and $_['analysisRuns'] -gt 0 })
+    Assert-Build ($solves.Count -gt 0 -or ($null -eq $Session['scaleAttempt'] -and $null -eq $Session['finalSolveAttempt'])) 'log-analysis'
     # A diag run is a read-only compare without a name or counts: it never earns, refreshes or revokes anything.
     $diagRun = $Kind -ceq 'diag'
     $compareRun = $Kind -ceq 'compare' -or $diagRun
@@ -713,9 +963,18 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     $canReleaseRefusal=-not $compareRun -and -not $completed
     $noChangeVerdict=$null; $runReceipt=$null; $families=@(); $analysisRuns=0
     $modelHashBefore=@{checked=$false;hash=$null}
+    $admission=$null; $modelWrites=0; $receiptSha256=$null
     try {
         Assert-BuildPins $Session
-        $code = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $ScriptPath).Path)
+        $scriptFile=(Resolve-Path -LiteralPath $ScriptPath).Path
+        $byteDigest=$null
+        if ($null -eq $Binding) {
+            $code=[IO.File]::ReadAllText($scriptFile)
+        } else {
+            $bytes=[IO.File]::ReadAllBytes($scriptFile)
+            $byteDigest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+            $code=[Text.UTF8Encoding]::new($false,$true).GetString($bytes)
+        }
         $runId=[guid]::NewGuid().ToString('N'); $digest=Get-BuildDigest $code
         $folder=Join-Path $script:HomePath "$($Session.id)/$runId"
         [void][IO.Directory]::CreateDirectory($folder)
@@ -739,9 +998,23 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                         $modelHashBefore.checked=$true
                     } catch { } # A failed fingerprint check only prevents the no-change verdict.
                 }
-                $alreadyRun=0
-                foreach ($row in $rows) { $alreadyRun += [int]$row['analysisRuns'] }
-                $request.limits.maxAnalysisRuns=if ($diagRun) { 0 } else { [Math]::Max(0,$script:AnalysisRunLimit-$alreadyRun) }
+                if ($null -eq $admission -and -not $compareRun) {
+                    # Every write requires a host that understands admission, including the first solve.
+                    $admission=@{phase=$(if ($completed) { 'protected' } else { 'beforeAnalysis' })}
+                }
+                $request.limits.maxAnalysisRuns=if ($compareRun -or $admission.phase -cin @('protected','scale')) { 0 } else { 1 }
+                if ($null -ne $admission) {
+                    $request.analysisAdmission=@{phase=$admission.phase;digest=$digest;inputsSha256=$(if ($null -ne $Session['inputs']) { $Session.inputs.sha256 })}
+                    if ($admission.phase -ceq 'scale') {
+                        $Session['scaleAttempt']=@{runId=$runId;solve=$admission.solve;comparison=$admission.comparison}
+                    } elseif ($admission.phase -ceq 'finalSolve') {
+                        $Session['finalSolveAttempt']=$runId
+                    }
+                }
+                if ($null -ne $Binding) {
+                    $Binding.runId=$runId
+                    Save-BuildJson (Join-Path $folder 'render.json') $Binding
+                }
                 $runEntered=$true
                 $Session.pending=$true
                 if (-not $compareRun) { $Session.latched=$true }
@@ -759,7 +1032,15 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
             Assert-Build (Test-Path -LiteralPath $request.resultPath -PathType Leaf) 'receipt-missing'
             $result=Read-BuildJson $request.resultPath
             if ($verb -ceq 'check') {
-                Assert-Build ($result.schema -ceq 'scripthost.check.v1' -and $result.runId -ceq $runId -and $result.scriptDigest -ceq $digest -and $result.passed -ceq $true -and $result.denied -is [array] -and $result.denied.Count -eq 0 -and $result.members -is [array]) 'check-receipt'
+                Assert-Build ($result.schema -ceq 'scripthost.check.v1' -and $result.runId -ceq $runId -and $result.scriptDigest -ceq $digest -and $result.denied -is [array] -and $result.members -is [array]) 'check-receipt'
+                if ($Kind -cne 'check' -and -not $compareRun -and $solves.Count -gt 0) {
+                    # A policy-denied unlock never appears in the admitted member list.
+                    $unlock='cSapModel.SetModelIsLocked'
+                    if (@($result.denied | ForEach-Object { $_.symbol }) -ccontains "ETABSv1.$unlock") {
+                        throw "post-analysis-write member=$unlock reason=policy-denied"
+                    }
+                }
+                Assert-Build ($result.passed -ceq $true -and $result.denied.Count -eq 0) 'check-receipt'
                 $checkShape=@{
                     schema='text';runId='text';hostBuildId='text';scriptDigest='text';passed='bool'
                     diagnostics=@(@{line='int';column='int';severity='text';id='text';message='text'})
@@ -777,9 +1058,30 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                     }
                 }
                 if ($compareRun) { Assert-Build (@($result.members | Where-Object { $_.access -ceq 'write' }).Count -eq 0) 'compare-write-before-attach' }
+                if ($null -ne $Binding) {
+                    Assert-Build ($byteDigest -ceq $digest) 'render-identity-changed'
+                    try { Assert-BuildRender $Session $Binding $digest $Session.sequence }
+                    catch {
+                        $write=@(Get-BuildModelWriteMembers $result)
+                        if ($solves.Count -gt 0 -and $write.Count -gt 0) {
+                            throw "post-analysis-write member=$($write[0]) reason=render-identity-changed"
+                        }
+                        throw
+                    }
+                }
+                if ($Kind -cne 'check' -and $solves.Count -gt 0) {
+                    $admission=Get-BuildLockedWrite $Session $rows $solves $result $Binding $code
+                }
                 Assert-BuildPins $Session
             } else {
                 $runReceipt=$result
+                $receiptSha256=Get-BuildHash $request.resultPath
+                $guard=if ($result['observed'] -is [System.Collections.IDictionary]) { $result.observed['guardRefusal'] }
+                if ($guard -is [System.Collections.IDictionary] -and $guard['reason'] -ceq 'postAnalysisWrite') {
+                    $refusedMember=$guard['member']
+                    Assert-Build ($refusedMember -cin @(Get-BuildModelWriteMembers $check)) 'refusal-member'
+                    throw "post-analysis-write member=$refusedMember reason=postAnalysisWrite"
+                }
                 if ($canReleaseRefusal -and $result -is [System.Collections.IDictionary] -and
                     $result['observed'] -is [System.Collections.IDictionary] -and ($result.observed.Contains('guardRefusal') -or $null -ne $result['thrown'])) {
                     $scriptThrew=-not $result.observed.Contains('guardRefusal')
@@ -801,11 +1103,22 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                     break
                 }
                 Assert-BuildGate $result $Session $context $compareRun
-                # Return-code entries include only executed CSI status members; the check list is
-                # used conservatively for data-returning writes, which have no return-code entry.
+                $modelWrites=Get-BuildModelWrites $result
+                if ($null -ne $admission -and $admission.phase -ceq 'scale') {
+                    Assert-BuildScaleReadback $result $admission.factors
+                }
+                # CSI status lines identify dispatches. Keep possible data writes only when
+                # the receipt reports entered writes not identified by status lines.
                 $writeNames=@($check.members | Where-Object { $_.access -ceq 'write' } | ForEach-Object member)
                 $members=@($result.observed.returnCodes | Where-Object { $_.member -cin $writeNames } | ForEach-Object member)
-                $dataWrites=@($check.members | Where-Object { $_.access -ceq 'write' -and $_.returns -cne 'csiStatus' } | ForEach-Object member)
+                $statusWrites=0
+                foreach ($entry in $result.observed.returnCodes) {
+                    if ($entry.member -cin $writeNames) { $statusWrites+=$entry.count }
+                }
+                $dataWrites=@()
+                if ($result.observed.calls.write -gt $statusWrites) {
+                    $dataWrites=@($check.members | Where-Object { $_.access -ceq 'write' -and $_.returns -cne 'csiStatus' } | ForEach-Object member)
+                }
                 $members=@(@($members)+@($dataWrites) | Sort-Object -Unique)
                 $families=@($result.observed.familiesWritten | Where-Object { $_.successful -gt 0 } | ForEach-Object family)
                 if ($result.observed.tableEdits.Count -gt 0) {
@@ -815,11 +1128,11 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                     $families=@($families | Where-Object { $_ -cne 'tables' })
                     $families+=@($result.observed.tableEdits | ForEach-Object { $byKey[$_.key] ?? 'model' })
                 }
-                $analysisRuns=0
-                foreach ($entry in $result.observed.returnCodes) {
-                    if ($entry.member -ceq 'cAnalyze.RunAnalysis') { $analysisRuns += $entry.count }
-                }
+                $analysisRuns=Get-BuildAnalysisRuns $result
                 Assert-Build ($analysisRuns -le $request.limits.maxAnalysisRuns) 'analysis-run-limit'
+                if ($null -ne $admission -and $admission.phase -ceq 'finalSolve') {
+                    Assert-Build ($analysisRuns -eq 1 -and $modelWrites -eq 1) 'final-solve-receipt'
+                }
                 Assert-Build ($analysisRuns -eq 0 -or $result.observed.modelIsLocked -ceq $true) 'analysis-model-lock'
                 if ($members -ccontains 'cSapModel.SetModelIsLocked') { $families=@('model') }
                 $unlocked=($result.observed.modelIsLocked -is [bool] -and -not $result.observed.modelIsLocked)
@@ -841,13 +1154,21 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     # Before completion, a refused comparison is still recorded as the latest attempt.
     if ($Kind -ceq 'check' -or (-not $runEntered -and ($completed -or -not $compareRun -or $diagRun))) { return $gate }
     $Session.sequence++
-    $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);writeFamilies=@($families | Sort-Object -CaseSensitive -Unique);analysisRuns=$analysisRuns;unlocked=$unlocked}
+    $row=@{runId=$runId;sequence=$Session.sequence;kind=$Kind;name=$Name;gate=$gate;examined=$counts.examined;different=$counts.different;writeMembers=@($members);writeFamilies=@($families | Sort-Object -CaseSensitive -Unique);analysisRuns=$analysisRuns;modelWrites=$modelWrites;unlocked=$unlocked}
+    if ($null -ne $Binding) { $row.catalogueJob=$Binding.job }
+    if ($null -ne $receiptSha256) { $row.receiptSha256=$receiptSha256 }
     if ($runReceipt -is [System.Collections.IDictionary] -and $runReceipt.Contains('inputsSha256')) { $row.inputsSha256=$runReceipt.inputsSha256 }
     if ($null -ne $refusalText) {
         $row.refusal=$refusal
         $row.refusalCount=$refusalCount
     }
-    [IO.File]::AppendAllText((Join-Path $script:HomePath "$($Session.id)/runs.jsonl"), ($row | ConvertTo-Json -Compress -Depth 10)+[Environment]::NewLine)
+    $journal=Join-Path $script:HomePath "$($Session.id)/runs.jsonl"
+    [IO.File]::AppendAllText($journal, ($row | ConvertTo-Json -Compress -Depth 10)+[Environment]::NewLine)
+    if ($Session.Contains('journalSha256')) { $Session.journalSha256=Get-BuildHash $journal }
+    if ($gate -cin $script:NoChangeVerdicts -and $Session['finalSolveAttempt'] -ceq $runId -and
+        $runReceipt.observed.calls.write -eq 0) {
+        [void]$Session.Remove('finalSolveAttempt')
+    }
     $Session.pending=$false
     if ($compareRun -and -not $diagRun -and $gate -cne 'OK') { $Session['completedAtSequence']=$null }
     if (-not $compareRun -and ($gate -ceq 'OK' -or $gate -cin $script:NoChangeVerdicts)) { $Session.latched=$false }
@@ -886,9 +1207,11 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
             return $verdict
         }
         if ($Mode -ceq 'Complete') {
-            $rows=@(Read-BuildLog $session)
             $completedAt=$session['completedAtSequence']
-            try { $verdict=Test-BuildCompletion $session $rows @(Get-BuildRequired) }
+            try {
+                $rows=@(Read-BuildLog $session -VerifyEvidence)
+                $verdict=Test-BuildCompletion $session $rows @(Get-BuildRequired)
+            }
             catch {
                 if ($null -ne $completedAt) {
                     $session['completedAtSequence']=$null
