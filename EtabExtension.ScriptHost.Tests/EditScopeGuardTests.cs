@@ -3,90 +3,38 @@
 
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace EtabExtension.ScriptHost.Tests;
 
 public sealed class EditScopeGuardTests
 {
-    internal static string Loads(bool rs, string name = "", int count = 1, string change = "")
+    [Theory]
+    [InlineData("Objects", true)]
+    [InlineData("SelectedObjects", false)]
+    public void set_releases_dispatches_only_for_named_targets(string itemType, bool admitted)
     {
-        name = name.Length == 0 ? rs ? "EXISTING_RS" : "EXISTING" : name;
-        var declarations = rs
-            ? "string[] l = { \"U1\" }, f = { \"DBE\" }, c = { \"Global\" }; double[] s = { 4.5 }, a = { 0 };"
-            : "string[] t = { \"Load\" }, l = { \"EXISTING_PATTERN\" }; double[] s = { 4.5 };";
-        var call = rs
-            ? $"SapModel.LoadCases.ResponseSpectrum.SetLoads(\"{name}\", {count}, ref l, ref f, ref s, ref c, ref a);"
-            : $"SapModel.LoadCases.StaticLinear.SetLoads(\"{name}\", {count}, ref t, ref l, ref s);";
-        return declarations + change + "try { " + call + " } catch { } try { SapModel.GetModelIsLocked(); } catch { }";
+        var run = Instrumented.Run($$"""
+            bool[] i = new bool[6], j = new bool[6];
+            double[] start = new double[6], end = new double[6];
+            var target = eItemType.{{itemType}};
+            SapModel.FrameObj.SetReleases("F1", ref i, ref j, ref start, ref end, target);
+            """, ["frameObject"]);
+        Assert.Equal(admitted, run.Thrown is null);
+        Assert.Equal(admitted ? 1 : 0, run.Trace.Calls.Count(call => call == "cFrameObj.SetReleases"));
+        if (admitted)
+            Assert.Equal(new FamilyWriteCounts(ApiFamily.FrameObject, 1, 0, 0), Assert.Single(run.Receipts!.Snapshot().FamiliesWritten));
+        else
+            Assert.Equal("namedTargetsRequired", run.Receipts!.Snapshot().GuardRefusal!.Reason);
     }
 
-    private static void Refused(FakeRun run, string setter, int reads)
+    [Fact]
+    public void an_unmapped_interface_write_is_receipted_as_model()
     {
-        Assert.False(run.Instrumented!.Refused, run.Describe());
-        Assert.Equal(0, run.Trace.Calls.Count(c => c == setter));
-        Assert.Equal(reads, run.Trace.Calls.Count(c => c == setter.Replace(".SetLoads", ".GetLoads", StringComparison.Ordinal)));
-        Assert.Equal(0, run.Receipts!.Calls.Write);
-        Assert.Equal(2, run.Receipts.Calls.Refused); // setter plus the later, caught call: latch is host-owned
-        Assert.True(run.Receipts.ScopeGuardFailed);
-    }
-
-    private static void Both(string name, int count, string change, Action<Trace>? setup, int reads)
-    {
-        var examined = 0;
-        foreach (var rs in new[] { false, true })
-        {
-            var run = Instrumented.Run(Loads(rs, name, count, change), ["loadCase"], configure: setup);
-            Refused(run, rs ? "cCaseResponseSpectrum.SetLoads" : "cCaseStaticLinear.SetLoads", reads);
-            Assert.Equal(1, run.Trace.Calls.Count(c => c == "cLoadCases.GetTypeOAPI"));
-            examined++;
-        }
-        Assert.Equal(2, examined);
-    }
-
-    [Fact(DisplayName = "readmit missing case")]
-    public void readmit_missing_case() => Both("MISSING", 1, "", null, 0);
-
-    [Fact(DisplayName = "readmit wrong case type")]
-    public void readmit_wrong_case_type() => Both("WRONG", 1, "", null, 0);
-
-    [Fact(DisplayName = "ignore failed trusted case-type read")]
-    public void failed_type_read() => Both("", 1, "", t => t.CaseTypeStatus = 7, 0);
-
-    [Fact(DisplayName = "ignore failed trusted load read")]
-    public void failed_load_read() => Both("", 1, "", t => t.LoadsReadStatus = 7, 1);
-
-    [Fact(DisplayName = "ignore throwing trusted load read")]
-    public void throwing_load_read() => Both("", 1, "", t => t.ThrowOnLoadsRead = true, 1);
-
-    [Fact(DisplayName = "readmit NumberLoads change")]
-    public void readmit_number_loads_change() => Both("", 2, "", null, 1);
-
-    [Fact(DisplayName = "readmit non-SF load entry change")]
-    public void readmit_non_sf_load_entry_change()
-    {
-        var examined = 0;
-        foreach (var rs in new[] { false, true })
-        foreach (var change in rs ? new[] { "l[0] = \"U2\";", "f[0] = \"OTHER\";", "c[0] = \"LOCAL\";", "a[0] = 90;" }
-                                  : new[] { "t[0] = \"Accel\";", "l[0] = \"OTHER\";" })
-        {
-            var run = Instrumented.Run(Loads(rs, change: change), ["loadCase"]);
-            Refused(run, rs ? "cCaseResponseSpectrum.SetLoads" : "cCaseStaticLinear.SetLoads", 1);
-            examined++;
-        }
-        Assert.Equal(6, examined);
-    }
-
-    [Fact(DisplayName = "readmit malformed load arrays")]
-    public void malformed_load_arrays()
-    {
-        var examined = 0;
-        foreach (var change in new[] { "s = null;", "s = new double[2];" })
-        {
-            Both("", 1, change, null, 1);
-            examined += 2;
-        }
-        Assert.Equal(4, examined);
+        var run = Instrumented.Run("""SapModel.Future.SetValue("F1", 3);""", ["model"]);
+        Assert.Null(run.Thrown);
+        Assert.Equal(new FamilyWriteCounts(ApiFamily.Model, 1, 0, 0), Assert.Single(run.Receipts!.Snapshot().FamiliesWritten));
     }
 
     [Fact(DisplayName = "readmit mutable table row keys")]
@@ -111,34 +59,40 @@ public sealed class EditScopeGuardTests
         Assert.Equal(9, examined);
     }
 
-    [Fact(DisplayName = "accepted factor-only edit")]
-    public void accepted_factor_only_edit()
+    [Theory]
+    [InlineData("StaticLinear", "Load", "NEW_PATTERN")]
+    [InlineData("ResponseSpectrum", "Global", "NEW_SPECTRUM")]
+    public void typed_load_changes_dispatch_without_a_scale_only_guard(string @case, string type, string target)
     {
-        var examined = 0;
-        foreach (var rs in new[] { false, true })
-        {
-            var run = Instrumented.Run(Loads(rs), ["loadCase"]);
-            Assert.Null(run.Thrown);
-            Assert.False(run.Receipts!.ScopeGuardFailed);
-            Assert.Equal(1, run.Trace.Calls.Count(c => c.EndsWith(".SetLoads", StringComparison.Ordinal)));
-            Assert.Equal(1, run.Trace.Calls.Count(c => c.EndsWith(".GetLoads", StringComparison.Ordinal)));
-            Assert.Equal(1, run.Receipts.Calls.Write);
-            Assert.Equal(0, run.Receipts.Calls.Refused);
-            examined++;
-        }
-        Assert.Equal(2, examined);
+        var args = @case == "StaticLinear" ? "ref t, ref l, ref s" : "ref l, ref t, ref s, ref c, ref a";
+        var run = Instrumented.Run($$"""
+            string[] t = { "{{type}}" }, l = { "{{target}}" }, c = { "Global" }; double[] s = { 4.5 }, a = { 25 };
+            SapModel.LoadCases.{{@case}}.SetLoads("NEW", 1, {{args}});
+            """, ["loadCase"]);
+        Assert.Null(run.Thrown);
+        Assert.Contains(run.Trace.Calls, call => call.EndsWith(".SetLoads", StringComparison.Ordinal));
+        Assert.DoesNotContain(run.Trace.Calls, call => call.EndsWith(".GetLoads", StringComparison.Ordinal));
     }
 
     private const string Wind = "Load Pattern Definitions - Auto Wind - ASCE 7-16";
-    private static FakeRun Table(string data, int count = 2, int readStatus = 0, bool repeated = false, string fields = "\"Name\", \"WindSpeed\", \"ExpType\"") => Instrumented.Run($$"""
+    private static readonly string[] WindValueFields = ["Name", "WindSpeed", "ExpType"];
+    private static readonly string[] WindIdentityFields = ["IsAuto", "TopStory", "BotStory", "Set", "Story", "Diaphragm"];
+    private static readonly string[] WindIdentityValues = ["No", "L2", "Base", "", "", ""];
+
+    private static string[] CompleteWindRows(string[] data) => data.Chunk(WindValueFields.Length)
+        .SelectMany(row => row.Concat(WindIdentityValues)).ToArray();
+
+    private static FakeRun Table(string[] data, int count = 2, int readStatus = 0, bool repeated = false, string[]? fields = null) => Instrumented.Run($$"""
         var db = SapModel.DatabaseTables;
-        int v = 0; string[] f = { {{fields}} }; string[] d = { {{data}} };
+        int v = 0;
+        string[] f = {{JsonSerializer.Serialize<string[]>([.. (fields ?? WindValueFields), .. WindIdentityFields])}};
+        string[] d = {{JsonSerializer.Serialize(CompleteWindRows(data))}};
         try { db.SetTableForEditingArray("{{Wind}}", ref v, ref f, {{count}}, ref d); } catch { }
         try { int fe = 0, e = 0, w = 0, i = 0; string log = ""; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }
         """, ["tables", "loadPattern"], configure: t =>
         {
-            t.TableFields = ["Name", "WindSpeed", "ExpType"];
-            t.TableData = repeated ? ["A", "100", "C", "A", "150", "C", "B", "200", "D"] : ["A", "100", "C", "B", "200", "D"];
+            t.TableFields = [.. WindValueFields, .. WindIdentityFields];
+            t.TableData = CompleteWindRows(repeated ? ["A", "100", "C", "A", "150", "C", "B", "200", "D"] : ["A", "100", "C", "B", "200", "D"]);
             t.TableRecords = repeated ? 3 : 2;
             t.TableReadStatus = readStatus;
         });
@@ -155,26 +109,27 @@ public sealed class EditScopeGuardTests
         Assert.Empty(run.Receipts.TableEdits);
     }
 
-    [Fact(DisplayName = "readmit table row addition")]
-    public void readmit_table_row_addition() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\", \"C\", \"300\", \"B\"", 3), TableGuardReason.RowIdentityChanged);
+    [Fact]
+    public void adding_a_distinct_wind_row_is_admitted() =>
+        Assert.True(Assert.Single(Table(["A", "110", "C", "B", "210", "D", "C", "300", "B"], 3).Receipts!.TableEdits).Applied);
 
     [Fact(DisplayName = "readmit table row deletion")]
-    public void readmit_table_row_deletion() => TableRefused(Table("\"A\", \"110\", \"C\"", 1), TableGuardReason.RowIdentityChanged);
+    public void readmit_table_row_deletion() => TableRefused(Table(["A", "110", "C"], 1), TableGuardReason.RowIdentityChanged);
 
     [Fact(DisplayName = "duplicate row")]
-    public void duplicate_row() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\", \"B\", \"220\", \"D\"", 3, repeated: true), TableGuardReason.RowIdentityChanged);
+    public void duplicate_row() => TableRefused(Table(["A", "110", "C", "B", "210", "D", "B", "220", "D"], 3, repeated: true), TableGuardReason.RowIdentityChanged);
 
     [Fact(DisplayName = "change a non-allowed field")]
-    public void change_a_non_allowed_field() => TableRefused(Table("\"RENAMED\", \"110\", \"C\", \"B\", \"210\", \"D\""), TableGuardReason.RowIdentityChanged);
+    public void change_a_non_allowed_field() => TableRefused(Table(["RENAMED", "110", "C", "B", "210", "D"]), TableGuardReason.RowIdentityChanged);
 
     [Fact(DisplayName = "failed trusted table read")]
-    public void failed_trusted_table_read() => TableRefused(Table("\"A\", \"110\", \"C\", \"B\", \"210\", \"D\"", readStatus: 7), TableGuardReason.TrustedReadFailed);
+    public void failed_trusted_table_read() => TableRefused(Table(["A", "110", "C", "B", "210", "D"], readStatus: 7), TableGuardReason.TrustedReadFailed);
 
     [Fact(DisplayName = "accepted allowed-field edit")]
     public void accepted_allowed_field_edit()
     {
         // Reorder rows and columns: identity is a multiset, never positional or a set of distinct values.
-        var run = Table("\"D\", \"210\", \"B\", \"C\", \"110\", \"A\"", fields: "\"ExpType\", \"WindSpeed\", \"Name\"");
+        var run = Table(["D", "210", "B", "C", "110", "A"], fields: ["ExpType", "WindSpeed", "Name"]);
         Assert.Null(run.Thrown);
         Assert.Null(run.Receipts!.TableGuard);
         Assert.Equal(1, run.Trace.Calls.Count(c => c == "cDatabaseTables.GetTableForEditingArray"));
@@ -189,11 +144,13 @@ public sealed class EditScopeGuardTests
 [Collection(FakeEtabsGroup.Name)]
 public sealed class EditScopePipelineTests
 {
-    private const string TableCode = """
+    private const string TableSetup = """
         int v = 0; string[] fields = { "Name", "Ordinate" }, data = { "CHANGED", "X" };
-        try { SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref v, ref fields, 1, ref data); } catch { }
-        try { SapModel.GetModelIsLocked(); } catch { }
         """;
+    private const string TableSetter = """
+        SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref v, ref fields, 1, ref data);
+        """;
+    private const string TableCode = TableSetup + "\ntry { " + TableSetter + " } catch { }";
 
     [Fact(DisplayName = "caught edit-scope refusal remains hostFailure")]
     public void caught_scope_refusal_remains_host_failure()
@@ -202,27 +159,71 @@ public sealed class EditScopePipelineTests
         foreach (var table in new[] { false, true })
         {
             using var h = new RunHarness();
-            var run = h.Run(table ? TableCode : EditScopeGuardTests.Loads(false, "WRONG"), table ? ["tables", "grid"] : ["loadCase"]);
+            var typed = """try { SapModel.FrameObj.Delete("F1", eItemType.SelectedObjects); } catch { }""";
+            var run = h.Run(table ? TableCode : typed, table ? ["tables", "grid"] : ["frameObject"]);
             Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.HostFailure), run.Class);
             Assert.Equal(0, run.Result!.Observed.Calls.Write);
-            Assert.Equal(2, run.Result.Observed.Calls.Refused);
+            Assert.Equal(1, run.Result.Observed.Calls.Refused);
             Assert.Empty(run.Result.Observed.FamiliesWritten);
             Assert.Null(run.Result.Thrown);
+            var refusal = Assert.IsType<GuardRefusal>(run.Result.Observed.GuardRefusal);
+            Assert.Equal(table ? "cDatabaseTables.SetTableForEditingArray" : "cFrameObj.Delete", refusal.Member);
+            Assert.Equal(table ? "tableGuard" : "namedTargetsRequired", refusal.Reason);
+            Assert.Equal(table ? null : "ItemType", refusal.Field);
+            Assert.Null(refusal.Row);
+            Assert.Equal(run.Result.Observed.Calls.Entered + 1, refusal.Sequence);
             examined++;
         }
         Assert.Equal(2, examined);
+    }
+
+    // Mutations: let a later script exception or a restore failure hide behind the guard's hostFailure.
+    [Theory]
+    [InlineData("uncaught original guard", "", false, true, "EtabExtension.ScriptHost.Api.EtabsCallRefusedException")]
+    [InlineData("caught script exception after guard", "try { throw new System.InvalidOperationException(\"after guard\"); } catch { }", true, false, null)]
+    [InlineData("uncaught script exception after guard", "throw new System.InvalidOperationException(\"after guard\");", true, false, "System.InvalidOperationException")]
+    [InlineData("caught cage refusal after guard", "try { SapModel.GetModelIsLocked(); } catch { }", true, false, null)]
+    [InlineData("uncaught cage refusal after guard", "SapModel.GetModelIsLocked();", true, false, "EtabExtension.ScriptHost.Api.EtabsCallRefusedException")]
+    [InlineData("host restoration throws", "", true, false, null)]
+    public void guard_attestation_requires_no_later_exception(string scenario, string afterGuard, bool catchGuard,
+        bool attested, string? thrownType)
+    {
+        using var h = new RunHarness();
+        if (scenario == "host restoration throws")
+            h.World.SetThrowsAt = 2;
+        var code = catchGuard
+            ? TableCode + "\n" + afterGuard
+            : TableSetup + "\n" + TableSetter;
+        var run = h.Run(code, "tables", "grid");
+
+        Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.HostFailure), run.Class);
+        Assert.NotNull(run.Result!.Observed.TableGuard);
+        Assert.Equal(attested, run.Result.Observed.GuardRefusal is not null);
+        Assert.Equal(thrownType, run.Result.Thrown?.Type);
+    }
+
+    [Fact(DisplayName = "throw the original guard exception again and catch it")]
+    public void caught_rethrow_of_original_guard_prevents_attestation()
+    {
+        using var h = new RunHarness();
+        var code = TableSetup + "\ntry { " + TableSetter +
+            " } catch (System.Exception error) { try { throw error; } catch { } }";
+        var run = h.Run(code, "tables", "grid");
+
+        Assert.NotNull(run.Result!.Observed.TableGuard);
+        Assert.Null(run.Result.Thrown);
+        Assert.Null(run.Result.Observed.GuardRefusal);
     }
 
     [Fact(DisplayName = "late trusted read cannot dispatch a setter")]
     public void late_trusted_read_cannot_dispatch_a_setter()
     {
         var examined = 0;
-        foreach (var member in new[] { "cLoadCases.GetTypeOAPI", "cCaseStaticLinear.GetLoads", "cDatabaseTables.GetTableForEditingArray" })
+        foreach (var member in new[] { "cDatabaseTables.GetTableForEditingArray" })
         {
             using var h = new RunHarness();
-            var table = member.StartsWith("cDatabaseTables", StringComparison.Ordinal);
             h.World.LateCall = (member, 1);
-            var req = h.Request(table ? TableCode : EditScopeGuardTests.Loads(false), table ? ["tables", "grid"] : ["loadCase"]);
+            var req = h.Request(TableCode, ["tables", "grid"]);
             req["limits"] = new JsonObject { ["wallClockSec"] = 1 };
             var run = h.Run(req);
             Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.Timeout), run.Class);
@@ -235,6 +236,6 @@ public sealed class EditScopePipelineTests
             Assert.Equal(0, before.Count(c => c.EndsWith(".SetLoads", StringComparison.Ordinal) || c.EndsWith(".SetTableForEditingArray", StringComparison.Ordinal)));
             examined++;
         }
-        Assert.Equal(3, examined);
+        Assert.Equal(1, examined);
     }
 }

@@ -6,7 +6,7 @@ namespace EtabExtension.ScriptHost.Compile;
 /// <summary>The 19 families of <c>denied[].family</c> (CM-1 card §6.3), ALL decided before any attach (CM1-M1).</summary>
 public enum DenyFamily
 {
-    // 7 ETABS families, generated into denied-members.v23.json
+    // ETABS families, generated into denied-members.v23.json
     EtabsFile,
     EtabsApplication,
     EtabsDesign,
@@ -14,8 +14,12 @@ public enum DenyFamily
     EtabsModelLock,
     EtabsUnits,
     EtabsExternalExecution,
+    EtabsOptions,
+    EtabsSelection,
+    EtabsModelMutation,
+    EtabsTableEditing,
 
-    // a member with no reviewed modelData row
+    // Reserved for older receipts issued under the reviewed-row policy.
     EtabsUnclassified,
 
     // 9 families of §6.2 (spec §5.3)
@@ -65,9 +69,10 @@ public enum ApiFamily
     Analysis,
     Design,
     Application,
+    Model,
 }
 
-/// <summary>The closed list of documented effects of a member (CM1-L1); callable effects are reviewed by <see cref="MemberPolicy.IsCallableEffect"/>.</summary>
+/// <summary>The closed list of documented effects of a member (CM1-L1); used in member metadata.</summary>
 public enum EffectClass
 {
     ModelData,
@@ -78,6 +83,7 @@ public enum EffectClass
     Analysis,
     Design,
     Unclassified,
+    ViewOnly,
 }
 
 /// <summary>What a member's return value means (CM1-L4); never inferred from <c>Int32</c>.</summary>
@@ -88,14 +94,14 @@ public enum ReturnClass
     Void,
 }
 
-/// <summary>Whether a reviewed member reads or changes the model (replaces r0's name rule).</summary>
+/// <summary>Whether a reviewed member requires write intent (replaces r0's name rule).</summary>
 public enum MemberAccess
 {
     Read,
     Write,
 }
 
-/// <summary>The 5 reasons of a run-time table-guard trip (<c>observed.tableGuard.reason</c>, CM1-M1), set by <see cref="Receipts"/>.</summary>
+/// <summary>The reasons for a run-time table-guard trip (<c>observed.tableGuard.reason</c>), set by <see cref="Receipts"/>.</summary>
 public enum TableGuardReason
 {
     UnknownKey,
@@ -103,6 +109,14 @@ public enum TableGuardReason
     FamilyOutsideIntent,
     RowIdentityChanged,
     TrustedReadFailed,
+    UnknownGridSystem,
+    DuplicateGridLineId,
+    NewRowInvalid,
+    NewRowLimitExceeded,
+    UnknownAreaObject,
+    UnknownLoadSet,
+    DuplicateAreaAssignment,
+    DeniedKey,
 }
 
 /// <summary>The 12 items of <c>DeniedSyntax</c> (§6.2).</summary>

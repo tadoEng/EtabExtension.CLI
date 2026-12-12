@@ -17,18 +17,23 @@ public sealed class ResponseSpectrumTablePolicyTests
     private static readonly string[] Existing =
         ["DBE", "0", "0.5", "1.0", "0.4", "8", "D", "1.1", "1.5", "0.73", "0.4", "0.05", "existing-guid"];
 
-    private static FakeRun Run(string change = "", int count = 1) => Instrumented.Run($$"""
-        var db = SapModel.DatabaseTables;
-        int v = 1; string[] f = {{JsonSerializer.Serialize(Fields)}}, d = {{JsonSerializer.Serialize(Existing)}};
-        {{change}}
-        try { db.SetTableForEditingArray("{{Table}}", ref v, ref f, {{count}}, ref d); } catch { }
-        try { int fe = 0, e = 0, w = 0, i = 0; string log = ""; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }
-        """, ["tables", "function"], configure: t =>
-        {
-            t.TableFields = Fields.ToArray();
-            t.TableData = Existing.ToArray();
-            t.TableRecords = 1;
-        });
+    private static FakeRun Run(string change = "", int count = 1, string[]? fields = null, string[]? existing = null)
+    {
+        fields ??= Fields;
+        existing ??= Existing;
+        return Instrumented.Run($$"""
+            var db = SapModel.DatabaseTables;
+            int v = 1; string[] f = {{JsonSerializer.Serialize(fields)}}, d = {{JsonSerializer.Serialize(existing)}};
+            {{change}}
+            try { db.SetTableForEditingArray("{{Table}}", ref v, ref f, {{count}}, ref d); } catch { }
+            try { int fe = 0, e = 0, w = 0, i = 0; string log = ""; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }
+            """, ["tables", "function"], configure: t =>
+            {
+                t.TableFields = fields;
+                t.TableData = existing;
+                t.TableRecords = 1;
+            });
+    }
 
     private static void Counts(FakeRun run, bool accepted)
     {
@@ -70,6 +75,12 @@ public sealed class ResponseSpectrumTablePolicyTests
         for (int i = 0; i < 13; i++) { added[i] = d[i]; added[i + 13] = d[i]; }
         added[13] = "NEW_RS"; added[25] = "new-guid"; d = added;
         """, count: 2), accepted: false); // 1 scenario
+
+    // Mutation: use a computed Period column as required identity for an editing read.
+    [Fact]
+    public void live_spectrum_headers_admit_an_edit_without_computed_columns() =>
+        Counts(Run("""d[1] = "1.2";""", fields: ["Name", .. Editable, "GUID"],
+            existing: ["DBE", "1.0", "0.4", "8", "D", "1.1", "1.5", "0.05", "existing-guid"]), accepted: true);
 
     [Fact(DisplayName = "allow a read-only field")]
     public void allow_a_read_only_field() => Counts(Run("d[9] = \"0.99\";"), accepted: false); // SDS, 1 scenario

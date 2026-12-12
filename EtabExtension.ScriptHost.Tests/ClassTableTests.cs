@@ -20,7 +20,7 @@ public sealed class ClassTableTests
     internal const string RejectedEdit = """
         var db = SapModel.DatabaseTables;
         int v = 0; string[] f = { "Name" }; string[] d = { "A" };
-        try { db.SetTableForEditingArray("No Such Table", ref v, ref f, 1, ref d); } catch (Exception) { Log.Info("caught"); }
+        try { db.SetTableForEditingArray("Program Control", ref v, ref f, 1, ref d); } catch (Exception) { Log.Info("caught"); }
         int n = 0; string[] s = null;
         try { SapModel.Story.GetNameList(ref n, ref s); } catch (Exception) { Log.Info("later call refused"); }
         """;
@@ -89,7 +89,7 @@ public sealed class ClassTableTests
         var o = trip.Result!.Observed;
         Assert.True(trip.Result.Attached);
         Assert.Empty(trip.Result.Denied);
-        Assert.Equal(TableGuardReason.UnknownKey, o.TableGuard!.Reason);
+        Assert.Equal(TableGuardReason.DeniedKey, o.TableGuard!.Reason);
         Assert.Equal(1, o.Calls.Write);
         Assert.Equal(o.Calls.Entered, o.Calls.Completed);
         Assert.True(o.Calls.Refused >= 2, trip.Describe());

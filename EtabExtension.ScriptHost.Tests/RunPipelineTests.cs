@@ -14,6 +14,57 @@ public sealed class RunPipelineTests
 
     private static readonly string[] ProbeFiles = ["IDialogProbe.cs", "Win32DialogProbe.cs"];
 
+    // Mutations: group failures by member/status, lose the evaluated table key, or emit every receipt past the cap.
+    [Fact]
+    public void nonzero_status_details_keep_individual_table_keys_in_call_order()
+    {
+        using var h = new RunHarness();
+        h.World.Trace.TableReadStatus = -7;
+        var run = h.Run("""
+            var tables = SapModel.DatabaseTables;
+            for (int i = 0; i < 10; i++)
+            {
+                int version = 0, count = 0;
+                string[] fields = null, data = null;
+                tables.GetTableForEditingArray("Table " + i, "", ref version, ref fields, ref count, ref data);
+            }
+            """);
+
+        Assert.True(run.Exit == 0 && run.Class == (RunClass.ReadOnly, null), run.Describe());
+        var observed = run.Result!.Observed;
+        Assert.Equal(10, observed.Calls.NonZeroStatus);
+        Assert.Equal(0, observed.Calls.Write);
+        Assert.Equal(new ReturnCodeLine("cDatabaseTables.GetTableForEditingArray", -7, 10, 6), Assert.Single(observed.ReturnCodes));
+        Assert.Equal(Enumerable.Range(0, 8).Select(i => new NonZeroStatusReceipt("cDatabaseTables.GetTableForEditingArray", $"Table {i}", -7)),
+            observed.NonZeroStatuses);
+    }
+
+    [Fact]
+    public void field_metadata_and_xml_read_failures_include_the_table_key()
+    {
+        using var h = new RunHarness();
+        h.World.Trace.TableFieldsStatus = 5;
+        h.World.Trace.TableReadStatus = -7;
+        var run = h.Run("""
+            var tables = SapModel.DatabaseTables;
+            int version = 0, count = 0;
+            string[] keys = null, names = null, descriptions = null, units = null;
+            bool[] importable = null;
+            string xml = null;
+            tables.GetAllFieldsInTable("Story Definitions", ref version, ref count, ref keys,
+                ref names, ref descriptions, ref units, ref importable);
+            tables.GetTableForDisplayXMLString(FieldKeyList: ref keys, GroupName: "", IncludeSchema: false,
+                TableVersion: ref version, XMLTableData: ref xml, TableKey: "Grid Definitions - Grid Lines");
+            """);
+
+        Assert.True(run.Exit == 0 && run.Class == (RunClass.ReadOnly, null), run.Describe());
+        Assert.Equal(new NonZeroStatusReceipt[]
+        {
+            new("cDatabaseTables.GetAllFieldsInTable", "Story Definitions", 5),
+            new("cDatabaseTables.GetTableForDisplayXMLString", "Grid Definitions - Grid Lines", -7),
+        }, run.Result!.Observed.NonZeroStatuses);
+    }
+
     /// <summary>
     /// T9: 3 NEGATIVE FIXTURES (a pid with no process, the right pid with another start time, the right pid and
     /// start time with another exe path) → uncertain / targetChanged, attached == false, no attaching line and

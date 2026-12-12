@@ -76,18 +76,13 @@ public sealed class MemberReadPolicyTests
     /// Mutations it catches: add an unreviewed cPropMaterial.SetMPUniaxial row; default an absent row to callable.
     /// </summary>
     [Fact]
-    public void the_neighbouring_unreviewed_setter_is_still_refused()
+    public void a_setter_requires_write_intent_even_when_the_neighbouring_reads_are_admitted()
     {
         using var h = new Harness();
-        var run = h.Check("SapModel.PropMaterial.SetMPUniaxial(\"M\", 200000, 0.00001);", "material");
-        Assert.Equal(0, run.Exit);
-        Assert.NotNull(run.Result);
-        Assert.False(run.Result.Passed, run.Describe());
-        Assert.DoesNotContain(run.Result.Diagnostics, d => d.Severity == "error");
-        Assert.Contains(run.Result.Denied, d => d.Symbol == "ETABSv1.cPropMaterial.SetMPUniaxial"
-            && d.Family == DenyFamily.EtabsUnclassified);
-        var member = Assert.Single(run.Result.Members, m => m.Member == "cPropMaterial.SetMPUniaxial");
-        Assert.False(member.Callable);
-        Assert.False(run.Attached);
+        const string code = """SapModel.PropMaterial.SetMPUniaxial("MAT1", 1, 1);""";
+        var refused = h.Check(code);
+        Assert.Contains(refused.Result!.Denied, d => d.Family == DenyFamily.ApiFamilyOutsideIntent);
+        var allowed = h.Check(code, "material");
+        Assert.True(allowed.Result!.Passed, allowed.Describe());
     }
 }

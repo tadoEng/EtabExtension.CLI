@@ -16,9 +16,7 @@ public sealed class InstalledApiTests
 
     /// <summary>
     /// T20 [REAL-DLL]: a fresh generation of the deny manifest is byte-equal to the committed file; the DLL has
-    /// 202 types = 143 interfaces + 58 enums + 1 class, all 143 interfaces mapped, the 15 denied types and the
-    /// 12 denied members exist; EVERY reviewed member-policy row names a real member whose return kind fits its
-    /// class; rows counted. Absent DLL = SKIPPED, which is NOT passed.
+    /// 202 types = 143 interfaces + 58 enums + 1 class, all 143 interfaces mapped, the named deny rules exist and the generated member metadata is current. Absent DLL = SKIPPED, which is NOT passed.
     /// Mutation it catches: a deny or policy row naming nothing real; an unmapped interface; a void member
     /// classed csiStatus.
     /// </summary>
@@ -30,7 +28,8 @@ public sealed class InstalledApiTests
         var fresh = PolicyGenerator.GenerateDeniedManifest(InstalledDll);
         var committed = PolicyResources.Read(DeniedManifest.ResourceName);
         Assert.Equal(System.Text.Encoding.UTF8.GetString(committed), System.Text.Encoding.UTF8.GetString(fresh));
-        Assert.Equal(7, DeniedManifest.Committed.FamilyCount);
+        Assert.Equal(11, DeniedManifest.Committed.FamilyCount);
+        Assert.Equal(312, DeniedManifest.Committed.MemberCount);
         Assert.Equal(DeniedManifest.Committed.MemberCount, DeniedManifest.Committed.Families.Sum(f => f.Members.Count));
 
         var meta = PolicyGenerator.EtabsMetadata.Read(InstalledDll);
@@ -49,12 +48,13 @@ public sealed class InstalledApiTests
             var dot = m.Member.IndexOf('.', StringComparison.Ordinal);
             return meta.Type(m.Member[..dot]) is { } t && !t.GetMembers(m.Member[(dot + 1)..]).IsEmpty;
         });
-        Assert.Equal(15, deniedTypes);
-        Assert.Equal(12, deniedMembers);
+        Assert.Equal(6, deniedTypes);
+        Assert.Equal(27, deniedMembers);
 
         var problems = PolicyGenerator.CheckMemberPolicy(InstalledDll, MemberPolicy.Committed);
         Assert.Empty(problems);
-        Assert.Equal(168, MemberPolicy.Committed.RowCount); // includes five additional reviewed members
+        Assert.Equal(1158, MemberPolicy.Committed.RowCount);
+        Assert.Equal(PolicyResources.Read(MemberPolicy.ResourceName), PolicyGenerator.GenerateMemberPolicy(InstalledDll));
 
         // the generator's own guard: a void member classed csiStatus and a row naming nothing are reported
         var broken = MemberPolicy.FromRows(
@@ -63,7 +63,7 @@ public sealed class InstalledApiTests
             new MemberPolicyRow("cFrameObj.NoSuchMember", ApiFamily.FrameObject, EffectClass.ModelData, MemberAccess.Read, ReturnClass.CsiStatus),
         ]);
         var brokenProblems = PolicyGenerator.CheckMemberPolicy(InstalledDll, broken);
-        Assert.Contains(brokenProblems, p => p.StartsWith("cPluginCallback.Finish: returns CsiStatus but the member returns void", StringComparison.Ordinal));
-        Assert.Contains(brokenProblems, p => p == "cFrameObj.NoSuchMember: no such member");
+        Assert.Contains(brokenProblems, p => p == "unexpected metadata: cPluginCallback.Finish");
+        Assert.Contains(brokenProblems, p => p == "unexpected metadata: cFrameObj.NoSuchMember");
     }
 }

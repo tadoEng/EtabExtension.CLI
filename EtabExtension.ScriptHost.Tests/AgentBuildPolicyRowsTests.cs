@@ -95,7 +95,7 @@ public sealed class AgentBuildPolicyRowsTests
 
     // Mutation: admit an entire interface instead of its reviewed members.
     [Fact]
-    public void five_unreviewed_neighbours_stay_refused()
+    public void analysis_lifecycle_calls_are_denied_and_case_definitions_are_admitted()
     {
         var cases = new (string Member, string Code)[]
         {
@@ -110,11 +110,11 @@ public sealed class AgentBuildPolicyRowsTests
         foreach (var c in cases)
         {
             var run = h.Check(c.Code, AllWritableFamilies);
-            Assert.False(run.Result!.Passed, run.Describe());
+            var analysis = c.Member.StartsWith("cAnalyze.", StringComparison.Ordinal);
+            Assert.Equal(!analysis, run.Result!.Passed);
             Assert.DoesNotContain(run.Result.Diagnostics, d => d.Severity == "error");
-            Assert.Contains(run.Result.Denied, d => d.Family == (c.Member.StartsWith("cAnalyze.", StringComparison.Ordinal)
-                    ? DenyFamily.EtabsAnalysisRun : DenyFamily.EtabsUnclassified)
-                && d.Symbol == "ETABSv1." + c.Member);
+            if (analysis)
+                Assert.Contains(run.Result.Denied, d => d.Family == DenyFamily.EtabsAnalysisRun && d.Symbol == "ETABSv1." + c.Member);
             Assert.False(run.Attached);
             examined++;
         }

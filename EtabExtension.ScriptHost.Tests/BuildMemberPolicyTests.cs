@@ -37,7 +37,7 @@ public sealed class BuildMemberPolicyTests
             ("cPropFrame.GetRebarBeam", ApiFamily.FrameSection, MemberAccess.Read, ReturnClass.CsiStatus,
                 """string a1 = "N"; string a2 = "N"; double a3 = 0; double a4 = 0; double a5 = 0; double a6 = 0; double a7 = 0; double a8 = 0; SapModel.PropFrame.GetRebarBeam("N", ref a1, ref a2, ref a3, ref a4, ref a5, ref a6, ref a7, ref a8);"""),
             ("cPropFrame.SetCircle", ApiFamily.FrameSection, MemberAccess.Write, ReturnClass.CsiStatus,
-                """SapModel.PropFrame.SetCircle("N", "N", 0, 0, "N", "N");"""),
+                """SapModel.PropFrame.SetCircle("N", "N", 0, 0, "N", "");"""),
             ("cPropFrame.GetCircle", ApiFamily.FrameSection, MemberAccess.Read, ReturnClass.CsiStatus,
                 """string a1 = "N"; string a2 = "N"; double a3 = 0; int a4 = 0; string a5 = "N"; string a6 = "N"; SapModel.PropFrame.GetCircle("N", ref a1, ref a2, ref a3, ref a4, ref a5, ref a6);"""),
             ("cPointObj.Count", ApiFamily.PointObject, MemberAccess.Read, ReturnClass.Data,
@@ -109,15 +109,15 @@ public sealed class BuildMemberPolicyTests
     }
 
     /// <summary>
-    /// Examines two neighbours. Mutation: admit unreviewed SetMPUniaxial.
+    /// Host-only unit writes remain denied while ordinary material writes are admitted.
     /// </summary>
     [Fact]
-    public void neighbouring_unreviewed_and_host_only_members_stay_refused()
+    public void material_mutations_are_admitted_and_host_only_unit_writes_are_refused()
     {
         using var h = new Harness();
         var cases = new[]
         {
-            ("""SapModel.PropMaterial.SetMPUniaxial("M", 1, 1);""", "material", DenyFamily.EtabsUnclassified),
+            ("""SapModel.PropMaterial.SetMPUniaxial("M", 1, 1);""", "material", (DenyFamily?)null),
             ("SapModel.SetPresentUnits_2(eForce.kip, eLength.ft, eTemperature.F);", "application", DenyFamily.EtabsUnits),
         };
         var examined = 0;
@@ -126,8 +126,8 @@ public sealed class BuildMemberPolicyTests
             var run = h.Check(code, family);
             Assert.Equal(0, run.Exit);
             Assert.NotNull(run.Result);
-            Assert.False(run.Result.Passed, run.Describe());
-            Assert.Single(run.Result.Denied, d => d.Family == denied);
+            Assert.Equal(denied is null, run.Result.Passed);
+            if (denied is not null) Assert.Single(run.Result.Denied, d => d.Family == denied);
             Assert.DoesNotContain(run.Result.Diagnostics, d => d.Severity == "error");
             Assert.False(run.Attached);
             examined++;
@@ -140,7 +140,7 @@ public sealed class BuildMemberPolicyTests
     /// Mutation: readmit template-owned creation/deletion.
     /// </summary>
     [Fact]
-    public void template_owned_creation_and_deletion_stay_refused_with_matching_intent()
+    public void admit_load_and_combo_creation_but_refuse_load_case_deletion()
     {
         var cases = new[]
         {
@@ -159,8 +159,9 @@ public sealed class BuildMemberPolicyTests
             Assert.Equal(0, run.Exit);
             Assert.NotNull(run.Result);
             Assert.DoesNotContain(run.Result.Diagnostics, d => d.Severity == "error");
-            Assert.False(run.Result.Passed, member + ": " + run.Describe());
-            Assert.Single(run.Result.Denied, d => d.Family == DenyFamily.EtabsUnclassified);
+            Assert.Equal(member != "cLoadCases.Delete", run.Result.Passed);
+            if (member == "cLoadCases.Delete")
+                Assert.Single(run.Result.Denied, d => d.Family == DenyFamily.EtabsModelMutation);
             Assert.False(run.Attached);
             examined++;
         }

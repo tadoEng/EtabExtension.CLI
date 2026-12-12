@@ -1,6 +1,8 @@
 // Copyright (c) Thanh Tu. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using EtabExtension.ScriptHost.Compile;
 
@@ -39,6 +41,8 @@ public sealed record ScriptResult
     public required string RunId { get; init; }
     public required string HostBuildId { get; init; }
     public required string ScriptDigest { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InputsSha256 { get; init; }
     [JsonPropertyName("class")]
     public required RunClass Class { get; init; }
     public required UncertainReason? UncertainReason { get; init; }
@@ -46,8 +50,12 @@ public sealed record ScriptResult
     public required IReadOnlyList<ResultDiagnostic> Diagnostics { get; init; }
     public required IReadOnlyList<DeniedItem> Denied { get; init; }
     public required string Stdout { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LastLogLine { get; init; }
     public required bool StdoutTruncated { get; init; }
     public required ThrownInfo? Thrown { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ComFailureInfo? ComFailure { get; init; }
     public required Observed Observed { get; init; }
     public required Claimed Claimed { get; init; }
     public required bool TimedOut { get; init; }
@@ -62,6 +70,32 @@ public sealed record DeniedItem(string Symbol, DenyFamily Family, int Line, int 
 
 public sealed record ThrownInfo(string Type, string Message, int? Line);
 
+/// <summary>Exception from a reviewed COM dispatch, captured before the run is frozen.</summary>
+public sealed record ComFailureInfo(string Type, int HResult, string Message)
+{
+    internal static ComFailureInfo Capture(Exception exception)
+    {
+        var type = exception.GetType().FullName ?? exception.GetType().Name;
+        string message;
+        try
+        {
+            message = exception.Message ?? string.Empty;
+        }
+        catch (Exception getter) when (getter is not OutOfMemoryException)
+        {
+            message = $"(the exception's Message getter threw {getter.GetType().FullName})";
+        }
+        return new(type, exception.HResult, message.Length > 500 ? message[..500] : message);
+    }
+
+    internal static ComFailureInfo? FromComException(Exception exception) => exception switch
+    {
+        COMException direct => Capture(direct),
+        TargetInvocationException { InnerException: COMException inner } => Capture(inner),
+        _ => null,
+    };
+}
+
 public sealed record Observed
 {
     public required string? ModelFileBefore { get; init; }
@@ -74,8 +108,15 @@ public sealed record Observed
     public required UnitStatuses UnitStatuses { get; init; }
     public required CallCounts Calls { get; init; }
     public required TableGuardTrip? TableGuard { get; init; }
+
+    /// <summary>A pre-dispatch policy refusal with no later script exception or independent run failure.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuardRefusal? GuardRefusal { get; init; }
     public required TraceInfo Trace { get; init; }
     public required IReadOnlyList<ReturnCodeLine> ReturnCodes { get; init; }
+    /// <summary>The first eight nonzero status receipts in call order, with table keys when captured.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NonZeroStatusReceipt>? NonZeroStatuses { get; init; }
     public required IReadOnlyList<TableEdit> TableEdits { get; init; }
     public required IReadOnlyList<FamilyWriteCounts> FamiliesWritten { get; init; }
 
@@ -109,9 +150,13 @@ public sealed record CallCounts(int Entered, int Completed, int Threw, int Incom
 
 public sealed record TableGuardTrip(string Key, TableGuardReason Reason, string? Field, int Line, int Sequence);
 
+public sealed record GuardRefusal(string Member, string Reason, string? Field, string? Row, int Line, int Sequence);
+
 public sealed record TraceInfo(int Receipts, bool Complete, bool Truncated);
 
 public sealed record ReturnCodeLine(string Member, int Code, int Count, int FirstLine);
+
+public sealed record NonZeroStatusReceipt(string Member, string? Key, int Code);
 
 public sealed record TableEdit(string Key, int FieldCount, bool Applied, bool ReadBackObserved);
 

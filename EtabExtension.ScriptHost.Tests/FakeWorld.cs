@@ -63,6 +63,7 @@ public sealed class FakeWorld : IDisposable
 
     /// <summary>The SetPresentUnits_2 call (1-based: 1 = set, 2 = restore) that throws a COM exception; null = none.</summary>
     public int? SetThrowsAt { get; set; }
+    public COMException SetFailure { get; set; } = new("fake: SetPresentUnits_2 failed");
 
     /// <summary>The unit SET opens a dialog and returns 0 (a returning call that leaves a dialog).</summary>
     public bool DialogOnSet { get; set; }
@@ -150,7 +151,7 @@ public sealed class FakeWorld : IDisposable
         var i = Interlocked.Increment(ref setCalls) - 1;
         if (SetThrowsAt == i + 1)
         {
-            throw new COMException("fake: SetPresentUnits_2 failed");
+            throw SetFailure;
         }
         if (DialogOnSet && i == 0)
         {

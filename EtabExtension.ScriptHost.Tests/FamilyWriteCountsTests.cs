@@ -23,7 +23,9 @@ public sealed class FamilyWriteCountsTests
             SapModel.PropFrame.SetRectangle("T", "M", 1, 1);
             string n = "";
             SapModel.FrameObj.AddByCoord(0, 0, 0, 1, 0, 0, ref n);
-            int version = 0; string[] fields = { "Name", "Ordinate" }; string[] data = { "A", "NONZERO" };
+            int version = 0;
+            string[] fields = { "Name", "Ordinate", "LineType", "ID", "Angle", "X1", "Y1", "X2", "Y2" };
+            string[] data = { "A", "NONZERO", "X (Cartesian)", "1", "", "", "", "", "" };
             SapModel.DatabaseTables.SetTableForEditingArray("Grid Definitions - Grid Lines", ref version, ref fields, 1, ref data);
             try { SapModel.FrameObj.SetSection("BOOM", "S"); } catch { }
             SapModel.FrameObj.Count();
@@ -33,9 +35,9 @@ public sealed class FamilyWriteCountsTests
         Assert.Equal("scripthost.result.v2", run.Result.Schema);
         var families = run.Result.Observed.FamiliesWritten;
         Assert.Equal(3, families.Count);
-        Assert.Equal(new FamilyWriteCounts(ApiFamily.FrameSection, 2, 0, 0), families[0]);
-        Assert.Equal(new FamilyWriteCounts(ApiFamily.FrameObject, 1, 0, 1), families[1]);
-        Assert.Equal(new FamilyWriteCounts(ApiFamily.Tables, 0, 1, 0), families[2]);
+        Assert.Contains(new FamilyWriteCounts(ApiFamily.FrameSection, 2, 0, 0), families);
+        Assert.Contains(new FamilyWriteCounts(ApiFamily.FrameObject, 1, 0, 1), families);
+        Assert.Contains(new FamilyWriteCounts(ApiFamily.Grid, 0, 1, 0), families);
         Assert.Equal(5, families.Sum(f => f.Successful + f.Failed + f.Uncertain));
         Assert.Equal(5, run.Result.Observed.Calls.Write);
         Assert.Equal(3, families.Sum(f => f.Successful));

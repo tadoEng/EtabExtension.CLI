@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Runtime.InteropServices;
 using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
 
@@ -95,7 +96,7 @@ public sealed class HostComDispatchException : Exception
 /// <summary>
 /// The ONLY file of the host that touches COM (§4, CM1-L8). Lifecycle dispatch goes through
 /// <see cref="Dispatch"/> and the ONE <see cref="Table"/> of 9 reviewed entries; a name outside the table is
-/// refused (<see cref="DispatchByName"/>). Edit validation uses the separate five-member read-only GuardRead list.
+/// refused (<see cref="DispatchByName"/>). Edit validation uses the separate read-only GuardRead list.
 /// The API DLL is loaded at run time from the request's path into the
 /// default load context, so the script's <c>ETABSv1</c> reference and the host's are ONE assembly (STOP 3).
 /// </summary>
@@ -231,6 +232,10 @@ public sealed class ComSession : IEtabsSession
         {
             throw new HostComDispatchException($"{e.Qualified} failed", tie.InnerException);
         }
+        catch (COMException exception)
+        {
+            throw new HostComDispatchException($"{e.Qualified} failed", exception);
+        }
     }
 
     /// <summary>A reviewed dispatch that returned null where ETABS must answer: a failure of that dispatch.</summary>
@@ -246,8 +251,11 @@ public sealed class ComSession : IEtabsSession
     /// <summary>Separate, read-only surface for pre-dispatch edit validation; never script-callable by name.</summary>
     internal static readonly IReadOnlySet<string> GuardReadMembers = new HashSet<string>(StringComparer.Ordinal)
     {
-        "cSapModel.LoadCases", "cLoadCases.GetTypeOAPI", "cCaseStaticLinear.GetLoads",
-        "cCaseResponseSpectrum.GetLoads", "cDatabaseTables.GetTableForEditingArray",
+        "cSapModel.GetModelIsLocked", "cSapModel.Analyze", "cAnalyze.GetCaseStatus",
+        "cDatabaseTables.GetTableForEditingArray",
+        "cDatabaseTables.GetAllFieldsInTable",
+        "cSapModel.GridSys", TablePolicy.GridSystemNameList,
+        "cSapModel.AreaObj", TablePolicy.AreaObjectNameList,
     };
 
     internal static object? GuardRead(object target, string qualified, object?[] args, RunGate run)
@@ -261,10 +269,20 @@ public sealed class ComSession : IEtabsSession
         return method.Invoke(target, args);
     }
 
-    private static Assembly GuardApi => AssemblyLoadContext.Default.Assemblies.Single(a => a.GetName().Name == "ETABSv1");
+    internal static bool HasAnalyzedModel(object model, RunGate run)
+    {
+        const int finished = 4; // CSI cAnalyze.GetCaseStatus
+        if (GuardRead(model, "cSapModel.GetModelIsLocked", [], run) is not true
+            || GuardRead(model, "cSapModel.Analyze", [], run) is not { } analysis)
+            return false;
 
-    internal static object GuardCaseType(string value) =>
-        System.Enum.Parse(GuardApi.GetType("ETABSv1.eLoadCaseType", throwOnError: true)!, value);
+        object?[] args = [-1, null, null];
+        return GuardRead(analysis, "cAnalyze.GetCaseStatus", args, run) is 0
+            && args[1] is string[] names && args[2] is int[] statuses
+            && Equals(args[0], names.Length) && names.Length == statuses.Length && statuses.Contains(finished);
+    }
+
+    private static Assembly GuardApi => AssemblyLoadContext.Default.Assemblies.Single(a => a.GetName().Name == "ETABSv1");
 
     private static MissingMemberException Missing(HostComEntry e) => new($"ETABSv1.{e.Type} has no {e.Member}");
 }

@@ -1,6 +1,7 @@
 // Copyright (c) Thanh Tu. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Text.Json.Serialization;
 using EtabExtension.ScriptHost.Compile;
 
 namespace EtabExtension.ScriptHost.Contract;
@@ -21,6 +22,8 @@ public sealed record CheckResult
     public required string RunId { get; init; }
     public required string HostBuildId { get; init; }
     public required string ScriptDigest { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InputsSha256 { get; init; }
     public required bool Passed { get; init; }
     public required IReadOnlyList<ResultDiagnostic> Diagnostics { get; init; }
     public required IReadOnlyList<DeniedItem> Denied { get; init; }

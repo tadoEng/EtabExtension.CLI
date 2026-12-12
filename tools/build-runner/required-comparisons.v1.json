@@ -1,86 +1,181 @@
 [
   {
     "name": "C-MATERIAL",
-    "results": false
+    "results": false,
+    "families": [
+      "material"
+    ]
   },
   {
     "name": "C-FRAME-SECTION",
-    "results": false
+    "results": false,
+    "families": [
+      "frameSection",
+      "material"
+    ]
   },
   {
     "name": "C-AREA-PROPERTY",
-    "results": false
+    "results": false,
+    "families": [
+      "areaProperty",
+      "material"
+    ]
   },
   {
     "name": "C-DIAPHRAGM",
-    "results": false
+    "results": false,
+    "families": [
+      "diaphragm",
+      "areaObject",
+      "pointObject"
+    ]
   },
   {
     "name": "C-STORY",
-    "results": false
+    "results": false,
+    "families": [
+      "story"
+    ]
   },
   {
     "name": "C-GEOMETRY",
-    "results": false
+    "results": false,
+    "families": [
+      "story",
+      "grid",
+      "pointObject",
+      "frameObject",
+      "areaObject",
+      "edit"
+    ]
   },
   {
     "name": "C-ASSIGNMENT",
-    "results": false
+    "results": false,
+    "families": [
+      "frameObject",
+      "areaObject",
+      "pointObject",
+      "frameSection",
+      "areaProperty",
+      "diaphragm",
+      "label",
+      "edit",
+      "group"
+    ]
   },
   {
     "name": "C-PATTERN",
-    "results": false
+    "results": false,
+    "families": [
+      "loadPattern"
+    ]
   },
   {
     "name": "C-AREA-LOAD",
-    "results": false
+    "results": false,
+    "families": [
+      "areaObject",
+      "loadPattern",
+      "edit"
+    ]
   },
   {
     "name": "C-LINE-LOAD",
-    "results": false
+    "results": false,
+    "families": [
+      "frameObject",
+      "loadPattern",
+      "edit"
+    ]
   },
   {
     "name": "C-MASS",
-    "results": true
+    "results": true,
+    "families": []
   },
   {
     "name": "C-WIND",
-    "results": false
+    "results": false,
+    "families": [
+      "loadPattern",
+      "story",
+      "diaphragm"
+    ]
   },
   {
     "name": "C-WIND-STEPS",
-    "results": true
+    "results": true,
+    "families": []
   },
   {
     "name": "C-ELF",
-    "results": false
+    "results": false,
+    "families": [
+      "loadPattern",
+      "story",
+      "diaphragm"
+    ]
   },
   {
     "name": "C-SPECTRUM",
-    "results": false
+    "results": false,
+    "families": [
+      "function",
+      "loadCase"
+    ]
   },
   {
     "name": "C-CASE",
-    "results": false
+    "results": false,
+    "families": [
+      "loadPattern",
+      "loadCase",
+      "function"
+    ]
   },
   {
     "name": "C-COMBO",
-    "results": false
+    "results": false,
+    "families": [
+      "combo",
+      "loadCase"
+    ]
   },
   {
     "name": "C-MESH",
-    "results": false
+    "results": false,
+    "families": [
+      "areaObject",
+      "areaProperty",
+      "options",
+      "edit"
+    ]
   },
   {
     "name": "C-PDELTA",
-    "results": false
+    "results": false,
+    "families": [
+      "options",
+      "loadCase",
+      "loadPattern"
+    ]
   },
   {
     "name": "C-GROUP",
-    "results": false
+    "results": false,
+    "families": [
+      "group",
+      "edit",
+      "frameObject",
+      "areaObject",
+      "pointObject"
+    ]
   },
   {
     "name": "C-SCALE",
-    "results": true
+    "results": true,
+    "families": []
   }
 ]

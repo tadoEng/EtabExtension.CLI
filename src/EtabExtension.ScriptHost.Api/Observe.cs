@@ -38,11 +38,16 @@ public static class __Observe
     /// <summary>Host validation of a restricted setter, before its entry receipt and dispatch.</summary>
     public static int EnterChecked(int site, object receiver, object?[] arguments) => Sink.EnterChecked(site, receiver, arguments);
 
+    public static int EnterTargeted(int site, bool invalidItemType, string? proposedGuid) => Sink.EnterTargeted(site, invalidItemType, proposedGuid);
+
     /// <summary>Entry receipt for a table READ: the host records the key for <c>readBackObserved</c>.</summary>
     public static int EnterTableRead(int site, string? tableKey) => Sink.EnterTableRead(site, tableKey);
 
     /// <summary>Completion receipt of a member whose return class is <c>csiStatus</c>.</summary>
     public static void Status(int ticket, int code) => Sink.Status(ticket, code);
+
+    public static void TableApplyStatus(int ticket, int code, int fatalErrors, int errors) =>
+        Sink.TableApplyStatus(ticket, code, fatalErrors, errors);
 
     /// <summary>Completion receipt of a member whose return class is <c>data</c> or <c>void</c>.</summary>
     public static void Done(int ticket) => Sink.Done(ticket);
@@ -63,10 +68,12 @@ internal interface IObserveSink
 
     int EnterChecked(int site, object receiver, object?[] arguments);
 
+    int EnterTargeted(int site, bool invalidItemType, string? proposedGuid);
     int EnterTableRead(int site, string? tableKey);
 
     void Status(int ticket, int code);
 
+    void TableApplyStatus(int ticket, int code, int fatalErrors, int errors);
     void Done(int ticket);
 
     void Threw(int ticket, Exception exception);

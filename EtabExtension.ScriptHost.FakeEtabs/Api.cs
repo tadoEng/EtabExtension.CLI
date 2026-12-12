@@ -75,15 +75,28 @@ namespace ETABSv1
         cPropFrame PropFrame { get; }
         cPropMaterial PropMaterial { get; }
         cStory Story { get; }
+        cView View { get; }
         string GetModelFilename(bool IncludePath = true);
         int GetPresentUnits_2(ref eForce forceUnits, ref eLength lengthUnits, ref eTemperature temperatureUnits);
         int SetPresentUnits_2(eForce forceUnits, eLength lengthUnits, eTemperature temperatureUnits);
         int SetPresentUnits(eUnits Units);
         bool GetModelIsLocked();
         int SetModelIsLocked(bool Lockit);
+        int SetProjectInfo(string Item, string Data);
+        cSelect SelectObj { get; }
+        cFuture Future { get; }
         int InitializeNewModel(eUnits Units = eUnits.kip_in_F);
         eUnits GetDatabaseUnits();
         int GetVersion(ref string Version, ref double MyVersionNumber);
+    }
+
+    public interface cFuture { int SetValue(string Name, double Value); }
+    public interface cSelect { int ClearSelection(); }
+
+    public interface cView
+    {
+        int RefreshView(int Window = 0, bool Zoom = true);
+        int RefreshWindow(int Window = 0);
     }
 
     public interface cGridSys
@@ -167,6 +180,7 @@ namespace ETABSv1
     public interface cAnalyze
     {
         int SetRunCaseFlag(string Name, bool Run, bool All = false);
+        int GetCaseStatus(ref int NumberItems, ref string[] CaseName, ref int[] Status);
         int GetRunCaseFlag(ref int NumberItems, ref string[] CaseName, ref bool[] Run);
         int RunAnalysis();
         int CreateAnalysisModel();
@@ -216,6 +230,8 @@ namespace ETABSv1
 
     public interface cFrameObj
     {
+        int SetReleases(string Name, ref bool[] II, ref bool[] JJ, ref double[] StartValue, ref double[] EndValue, eItemType ItemType = eItemType.Objects);
+        int Delete(string Name, eItemType ItemType = eItemType.Objects);
         int SetSpandrel ( string Name , string SpandrelName , eItemType ItemType = eItemType.Objects );
         int GetSpandrel ( string Name , ref string SpandrelName );
         int GetNameListOnStory ( string StoryName , ref int NumberNames , ref string[] MyName );
@@ -250,6 +266,7 @@ namespace ETABSv1
         int SetSpandrel ( string Name , string SpandrelName , eItemType ItemType = eItemType.Objects );
         int GetSpandrel ( string Name , ref string SpandrelName );
         int Count ();
+        int GetNameList(ref int NumberNames, ref string[] MyName);
         int GetNameListOnStory ( string StoryName , ref int NumberNames , ref string[] MyName );
         int GetLabelFromName(string Name, ref string Label, ref string Story);
         int GetProperty(string Name, ref string PropName);
@@ -269,9 +286,11 @@ namespace ETABSv1
         int ShowTablesInExcel(ref string[] TableKeyList, int WindowHandle);
         int GetTableForEditingArray(string TableKey, string GroupName, ref int TableVersion, ref string[] FieldsKeysIncluded, ref int NumberRecords, ref string[] TableData);
         int SetTableForEditingArray(string TableKey, ref int TableVersion, ref string[] FieldsKeysIncluded, int NumberRecords, ref string[] TableData);
+        int SetTableForEditingCSVString(string TableKey, ref int TableVersion, ref string CSVString);
         int ApplyEditedTables(bool FillImportLog, ref int NumFatalErrors, ref int NumErrorMsgs, ref int NumWarnMsgs, ref int NumInfoMsgs, ref string ImportLog);
         int CancelTableEditing();
         int GetTableForDisplayArray(string TableKey, ref string[] FieldKeyList, string GroupName, ref int TableVersion, ref string[] FieldsKeysIncluded, ref int NumberRecords, ref string[] TableData);
+        int GetTableForDisplayXMLString(string TableKey, ref string[] FieldKeyList, string GroupName, bool IncludeSchema, ref int TableVersion, ref string XMLTableData);
         int GetAllFieldsInTable(string TableKey, ref int TableVersion, ref int NumberFields, ref string[] FieldKey, ref string[] FieldName, ref string[] Description, ref string[] UnitsString, ref bool[] IsImportable);
         int GetAvailableTables(ref int NumberTables, ref string[] TableKey, ref string[] TableName, ref int[] ImportType);
     }

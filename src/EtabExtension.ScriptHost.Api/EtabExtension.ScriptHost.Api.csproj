@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The ONLY host types a script may name (4, counted in SymbolPolicy.AllowedHostTypes) plus the
+  <!-- Host types a script may name are counted in SymbolPolicy.AllowedHostTypes. The
        rewriter's hook __Observe, which the script itself can never name. No package references. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
