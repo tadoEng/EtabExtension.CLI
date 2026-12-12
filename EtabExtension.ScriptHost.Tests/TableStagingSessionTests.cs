@@ -20,7 +20,7 @@ public sealed class TableStagingSessionTests
         """;
     private const string Apply = "try { int fe = 0, e = 0, w = 0, i = 0; string log = \"\"; db.ApplyEditedTables(false, ref fe, ref e, ref w, ref i, ref log); } catch { }";
     private const string Cancel = "try { db.CancelTableEditing(); } catch { }";
-    private static readonly string[] StartupCalls = ["Helper..ctor", "cHelper.GetObjectProcess", "cOAPI.get_SapModel", "cSapModel.get_DatabaseTables", "cDatabaseTables.CancelTableEditing"];
+    private static readonly string[] StartupCalls = ["Helper..ctor", "cHelper.GetObjectProcess", "cOAPI.get_SapModel", "cSapModel.GetModelFilename", "cSapModel.GetModelIsLocked", "cSapModel.get_DatabaseTables", "cDatabaseTables.CancelTableEditing"];
 
     private static void Configure(Trace t)
     {
@@ -120,8 +120,8 @@ public sealed class TableStagingSessionTests
         h.World.Trace.PendingUncheckedTables = 1; // unrelated pending GUI/earlier-run table alongside the wind edit
         var run = h.Run(Start + Stage + Apply, "tables", "loadPattern");
         Assert.Equal((RunClass.Mutated, (UncertainReason?)null), run.Class);
-        // Attach/navigation is necessary to reach the attached database; cancel is the first operation.
-        Assert.Equal(StartupCalls, run.Calls.Take(5));
+        // Identity and live lock checks precede the first staging operation.
+        Assert.Equal(StartupCalls, run.Calls.Take(StartupCalls.Length));
         Assert.Equal(1, run.Calls.Count(c => c == "cDatabaseTables.CancelTableEditing"));
         Assert.Equal(1, run.Calls.Count(c => c == "cDatabaseTables.SetTableForEditingArray"));
         Assert.Equal(1, run.Calls.Count(c => c == "cDatabaseTables.ApplyEditedTables"));
@@ -140,7 +140,7 @@ public sealed class TableStagingSessionTests
             h.World.Trace.CancelThrows = throwing;
             var run = h.Run("SapModel.FrameObj.SetSection(\"F1\", \"S1\");", "tables", "frameObject");
             Assert.Equal((RunClass.Uncertain, (UncertainReason?)UncertainReason.ComFailure), run.Class);
-            Assert.Equal(5, run.Calls.Length);
+            Assert.Equal(StartupCalls, run.Calls);
             Assert.Equal("cDatabaseTables.CancelTableEditing", run.Calls[^1]);
             Assert.Equal(0, run.Result!.Observed.Calls.Entered);
             Assert.Equal(0, run.Result.Observed.Calls.Write);

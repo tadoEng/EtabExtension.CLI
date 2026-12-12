@@ -132,7 +132,8 @@
     "families": [
       "loadPattern",
       "loadCase",
-      "function"
+      "function",
+      "analysis"
     ]
   },
   {

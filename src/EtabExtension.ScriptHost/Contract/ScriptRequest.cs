@@ -28,8 +28,12 @@ public sealed record ScriptRequest
     public RequestLimits? Limits { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RequestInputs? Inputs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RequestAnalysisAdmission? AnalysisAdmission { get; init; }
     public required string ResultPath { get; init; }
 }
+
+public sealed record RequestAnalysisAdmission(string Phase, string Digest, string? InputsSha256);
 
 public sealed record RequestInputs
 {
@@ -79,6 +83,7 @@ public enum RequestVerb
 public sealed record ValidatedRequest(ScriptRequest Raw, RequestLimits Limits, IReadOnlySet<ApiFamily> WriteFamilies)
 {
     public ScriptInput? Input { get; init; }
+    internal bool RunnerAuthorized { get; init; }
 }
 
 /// <summary>Parsing and step 1 of §6 (size, units declared, families known). Every failure is a bad request (exit 2).</summary>
