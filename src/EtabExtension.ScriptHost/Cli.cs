@@ -78,7 +78,12 @@ public static class Cli
                 Reject(phases, stderr, runId, [.. problems, .. unitProblems]);
                 return null;
             }
-            return validated;
+            // A standalone request may narrow admission. Exceptions require the runner's exact child request.
+            return validated with
+            {
+                RunnerAuthorized = verb == RequestVerb.Run && raw.AnalysisAdmission is not null
+                    && Environment.GetEnvironmentVariable("ETABEXT_SCRIPT_RUN_REQUEST_SHA256") == Json.Sha256Hex(text),
+            };
         }
         catch (Exception e) when (e is JsonException or BadRequestException or IOException or UnauthorizedAccessException or NotSupportedException)
         {

@@ -66,7 +66,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     $tableRefusal=$script:FakeMode -clike 'refusal-table-*'
     $memberRefusal=$script:FakeMode -cin @('refusal-member','refusal-member-sequence')
     $throws=$script:FakeMode -clike 'script-throw*'
-    $readStatus=$script:FakeMode -clike 'read-status*'
+    $readStatus=$script:FakeMode -clike 'read-status*' -or $script:FakeMode -ceq 'locked-final-refusal'
     $typedWrite=switch -CaseSensitive ($script:FakeMode) {
         'releases' { @{member='cFrameObj.SetReleases'; family='frameObject'} }
         'unmapped' { @{member='cFuture.SetValue'; family='model'} }
@@ -107,7 +107,7 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
                 @{member='cDatabaseTables.GetTableForDisplayArray';family='tables';access='read';returns='csiStatus';callable=$true}
                 @{member='cDatabaseTables.GetTableForEditingArray';family='tables';access='read';returns='csiStatus';callable=$true}
             )
-            if ($req.code.Contains('.RunAnalysis(')) {
+            if ($script:FakeMode -cne 'locked-final-refusal' -and $req.code.Contains('.RunAnalysis(')) {
                 $members+=@{member='cAnalyze.RunAnalysis';family='analysis';access='write';returns='csiStatus';callable=$true}
             }
             if ($script:FakeMode -ceq 'read-status-trace-write') {
@@ -121,6 +121,19 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
         $members+=@($applicationWrites | ForEach-Object { @{member=$_;family='application';access='write';returns='csiStatus';callable=$true} })
         if ($req.code.Contains('.GetModelIsLocked(')) {
             $members+=@{member='cSapModel.GetModelIsLocked';family='analysis';access='read';returns='data';callable=$true}
+        }
+        if ($script:FakeMode -clike 'locked-*') {
+            foreach ($item in @(
+                @('RunAnalysis','cAnalyze.RunAnalysis','analysis','csiStatus'),
+                @('SetRunCaseFlag','cAnalyze.SetRunCaseFlag','analysis','csiStatus'),
+                @('SetSection','cFrameObj.SetSection','frameObject','csiStatus'),
+                @('SetTableForEditingArray','cDatabaseTables.SetTableForEditingArray','tables','csiStatus'),
+                @('SetLoads','cCaseResponseSpectrum.SetLoads','loadCase','data')
+            )) {
+                if ($req.code.Contains('.'+$item[0]+'(')) {
+                    $members+=@{member=$item[1];family=$item[2];access='write';returns=$item[3];callable=$true}
+                }
+            }
         }
         $denied=@(); $passed=$true
         if ($writing -and $req.writeFamilies.Count -eq 0 -and $script:FakeMode -cne 'passed-write-check') { $denied=@(@{symbol='cSapModel.SetModelIsLocked'});$passed=$false }
@@ -203,6 +216,38 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
                 'read-status-call-threw' { $o.calls.threw=1 }
                 'read-status-script-threw' { $result.thrown=@{type='System.Exception';message='script ended with an exception';line=5} }
                 'read-status-table-guard' { $o.tableGuard=@{key='Story Definitions';reason='unknownField';field='ID';line=5;sequence=3} }
+            }
+        }
+        if ($script:FakeMode -clike 'locked-*') {
+            $o=$result.observed
+            if ($req.code.Contains('.RunAnalysis(')) {
+                Check ($req.analysisAdmission.phase -cin @('beforeAnalysis','finalSolve') -and
+                    $req.limits.maxAnalysisRuns -eq 1) 'T28 solve requests carry a verified phase and a one-solve cap'
+                $o.modelIsLocked=$true
+                if ($req.analysisAdmission.phase -ceq 'finalSolve') {
+                    $armed=Get-BuildSession
+                    Check ($armed.pending -and $armed.latched -and
+                        $armed.finalSolveAttempt -ceq $req.runId) 'T31 final solve must be reserved before run'
+                }
+                if (-not $readStatus) {
+                    $code=if ($script:FakeMode -ceq 'locked-final-executed-failure') { 7 } else { 0 }
+                    $result.class='mutated'
+                    $o.calls.write=1; $o.calls.entered++; $o.calls.completed++; $o.trace.receipts++
+                    $o.returnCodes+=@{member='cAnalyze.RunAnalysis';code=$code;count=1;firstLine=1}
+                    $o.calls.nonZeroStatus=[int]($code -ne 0)
+                    $o.familiesWritten=@(@{family='analysis';successful=[int]($code -eq 0);failed=[int]($code -ne 0);uncertain=0})
+                }
+            } elseif ($req.code.StartsWith('SCALE-FACTOR ')) {
+                $result.stdout=$req.code; $o.modelIsLocked=$true
+            } elseif ($req.code.Contains('.SetLoads(')) {
+                $armed=Get-BuildSession
+                Check ($armed.pending -and $armed.latched -and $armed.scaleAttempt.runId -ceq $req.runId) 'T27 scale must be consumed before run'
+                if ($script:FakeMode -ceq 'locked-crash') { return 1 }
+                $result.class='mutated'; $o.modelIsLocked=$true
+                $o.calls.write=2; $o.calls.entered+=2; $o.calls.completed+=2; $o.trace.receipts+=2
+                $o.familiesWritten=@(@{family='loadCase';successful=2;failed=0;uncertain=0})
+                $result.stdout=$script:LockedApplyOutput
+                if ($script:FakeMode -ceq 'locked-readback-mismatch') { $result.stdout=$result.stdout.Replace('"4"','"9"') }
             }
         }
         if ($tableRefusal -or $memberRefusal) {
@@ -306,6 +351,33 @@ function Set-TestRefusalReceipt($Result, $Request, [bool]$IsMember) {
         }
     }
 }
+
+function Invoke-TestLockedJob([string]$Kind,[string]$Name,[string]$Code,[string]$Job='', [scriptblock]$ChangeBinding=$null) {
+    [IO.File]::WriteAllText($scriptFile,$Code)
+    if (-not $Job) { return Invoke-BuildCommand $Kind $Name $scriptFile }
+    $lock=Enter-BuildLock
+    try {
+        $state=Get-BuildSession
+        $binding=@{job=$Job;digest=(Get-BuildDigest $Code);session=$state.id;inputsSha256=$state.inputs.sha256;sequence=$state.sequence}
+        if ($null -ne $ChangeBinding) { & $ChangeBinding $binding }
+        return Invoke-BuildRun $state $Kind.ToLowerInvariant() $Name $scriptFile $binding
+    } finally { $lock.Dispose() }
+}
+function New-TestLockedSession([switch]$CatalogueSolve) {
+    $script:FakeMode='locked-fixture'
+    $null=Invoke-BuildCommand 'Start' '' '' $script:FakeModel $script:FakeHost
+    Check ((Invoke-BuildCommand 'Inputs' '' $inputPath) -ceq 'INPUTS') 'locked fixture registers input'
+    $job=if ($CatalogueSolve) { 'analyze/scripts/run-cases.cs' } else { '' }
+    $fixtureSolve=if ($CatalogueSolve) { $dormantFlag+$solveCode } else { $solveCode }
+    $verdict=Invoke-TestLockedJob 'Write' 'first solve' $fixtureSolve $job
+    Check ($verdict -ceq 'OK') "locked fixture first solve: $verdict"
+}
+function Assert-TestLockedRefusal([scriptblock]$Action,[string]$Member,[string]$Mutation) {
+    $calls=$script:RunCalls
+    $answer=& $Action
+    Check ($answer.StartsWith("FAILED post-analysis-write member=$Member reason=") -and $script:RunCalls -eq $calls) "$Mutation - $answer"
+}
+
 function New-TestSession { Start-BuildSession $script:FakeModel $script:FakeHost }
 function Read-LogFixture([string]$Name) { @(Get-Content -LiteralPath (Join-Path $PSScriptRoot "fixtures/logs/$Name.jsonl") | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable }) }
 try {
@@ -330,6 +402,36 @@ try {
         Copy-Item -LiteralPath (Join-Path $committedPolicyRoot $file) -Destination $script:PolicyRoot
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'required-comparisons.v1.json') -Destination $script:ComparisonPath
+    $scriptFile=Join-Path $script:TestRoot 'script.cs'
+    $required=@(Get-BuildRequired)
+    # T32 mutation: skip journal evidence verification in Complete.
+    $null=New-TestSession
+    foreach ($item in $required) {
+        $different=if ($item.name -ceq 'C-SCALE') { 1 } else { 0 }
+        [IO.File]::WriteAllText($scriptFile,"COMPARE $($item.name) examined=1 different=$different")
+        $answer=@(Invoke-BuildArguments @('-Compare',$item.name,'-Script',$scriptFile))
+        $expected=if ($different) { 'FAILED compare-different *' } else { 'OK' }
+        Check ($answer[0] -clike $expected) "T32 fixture comparison $($item.name): $($answer[0])"
+    }
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'comparison-failed:C-SCALE'
+    $state=Get-BuildSession
+    $rows=@(Read-BuildLog $state -VerifyEvidence)
+    $scaleRows=@($rows | Where-Object name -CEQ 'C-SCALE')
+    Check ($rows.Count -eq 21 -and $scaleRows.Count -eq 1 -and $scaleRows[0].different -eq 1) 'T32 one failed C-SCALE among 21 verified comparisons'
+    $scaleRows[0].gate='OK'
+    $scaleRows[0].different=0
+    $journal=Join-Path $script:HomePath "$($state.id)/runs.jsonl"
+    [IO.File]::WriteAllLines($journal,@($rows | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
+    $answer=@(Invoke-BuildArguments @('-Complete'))
+    Check ($answer[0] -ceq 'FAILED log-evidence-journal exception=null lastLog=null' -and
+        $null -eq (Get-BuildSession).completedAtSequence) "T32 tampered C-SCALE journal: $($answer[0])"
+    [void]$state.Remove('journalSha256')
+    Save-BuildSession $state
+    $answer=@(Invoke-BuildArguments @('-Complete'))
+    Check ($answer[0] -ceq 'FAILED log-evidence-row exception=null lastLog=null' -and
+        $null -eq (Get-BuildSession).completedAtSequence) "T32 C-SCALE receipt contradicts legacy row: $($answer[0])"
+    'T32 altered C-SCALE row refused by Complete with or without a journal pin'
+
     # A-7 mutations: pre-run failure logged as failed write; latch armed before compile; ids missing on a failure.
     function Assert-AnswerIds($Answer, $Session, [string]$Code) {
         Check ($Answer.Count -eq 2) 'A-7 every answer must have exactly two lines'
@@ -341,7 +443,6 @@ try {
         return $ids
     }
     $session=New-TestSession
-    $scriptFile=Join-Path $script:TestRoot 'script.cs'
     $examined=0; $script:RunCalls=0
     [IO.File]::WriteAllText($scriptFile,'compile error')
     $answer=@(Invoke-BuildArguments @('-Write','-Label','compile failure','-Script',$scriptFile))
@@ -357,7 +458,6 @@ try {
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($answer[0] -ceq 'OK' -and -not $state.latched -and $script:RunCalls -eq 1 -and $state.sequence -eq 1 -and $rows.Count -eq 1 -and $rows[0].sequence -eq 1 -and $rows[0].runId -ceq $ids.run) 'A-7 good write after compile failure'
     $examined++
-    $required=@(Get-BuildRequired)
     Check ($required.Count -eq 21) 'A-7 required comparison count'
     $compareExamined=0
     foreach ($item in $required) {
@@ -613,9 +713,10 @@ try {
     Expect-Failure { Test-BuildCompletion $session $locked $required } 'comparison-stale:C-MASS'
     # Exercise completion through the same persisted session/log route as the CLI.
     $session.sequence=$locked.Count
-    Save-BuildSession $session
     $logPath=Join-Path $script:HomePath "$($session.id)/runs.jsonl"
     [IO.File]::WriteAllLines($logPath,@((Read-LogFixture 'good') | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
+    $session.journalSha256=Get-BuildHash $logPath
+    Save-BuildSession $session
     Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'persisted completion'
     'T10 unlock and persistence: examined=2; locked model refused, persisted good log COMPLETE'
     # T18 mutation: drop the post-COMPLETE write-member gate and let SetPresentUnits run alongside RefreshView.
@@ -1080,11 +1181,12 @@ try {
         $receiptPath=Join-Path $runFolder $filename
         $receipt=Read-BuildJson $receiptPath
         Check ($receipt.inputsSha256 -ceq $digest) "$filename carries the digest"
+        $receiptBytes=[IO.File]::ReadAllBytes($receiptPath)
         $receipt.inputsSha256='0'*64
         Save-BuildJson $receiptPath $receipt
-        Expect-Failure { Invoke-BuildCommand 'Complete' } 'receipt-inputs-digest'
-        $receipt.inputsSha256=$digest
-        Save-BuildJson $receiptPath $receipt
+        $predicate=if ($filename -ceq 'run.result.json') { 'log-evidence-receipt' } else { 'receipt-inputs-digest' }
+        Expect-Failure { Invoke-BuildCommand 'Complete' } $predicate
+        [IO.File]::WriteAllBytes($receiptPath,$receiptBytes)
     }
     [IO.File]::AppendAllText($state.inputs.path,' ')
     Expect-Failure { Invoke-BuildCommand 'Complete' } 'pin-inputs'
@@ -1098,6 +1200,194 @@ try {
     Expect-Failure { Invoke-BuildCommand 'Inputs' '' $inputPath } 'host-inputs-unsupported'
     Check ((Invoke-BuildCommand 'Write' 'legacy host write' $scriptFile) -ceq 'OK') 'legacy host can run without inputs'
     'Input record: 8 schema refusals, 3 source hashes verified, 22 bound runs and completion refuses either receipt digest mismatch'
+
+    $solveCode='SapModel.Analyze.RunAnalysis();'
+    $dormantFlag='if (false) SapModel.Analyze.SetRunCaseFlag("RSA-X", true);'
+    $setter='SapModel.FrameObj.SetSection("F1", "S1");'
+    $scaleMember='cCaseResponseSpectrum.SetLoads'
+    $scaleJob='analyze/scripts/apply-scale.cs'
+    $runJob='analyze/scripts/run-cases.cs'
+    $compareJob='analyze/scripts/scale.compare.cs'
+    $rowsText=@(
+        '["RSA-X",0,"U1","SPEC","Global","0","1","2","X"]',
+        '["RSA-Y",0,"U2","SPEC",null,"0","2","4","Y"]'
+    )
+    $decl='var factors = new (string Case, int Term, string Load, string Function, string System, string Angle, string Current, string New, string Axis)[] { ("RSA-X", 0, "U1", "SPEC", "Global", "0", "1", "2", "X"), ("RSA-Y", 0, "U2", "SPEC", null, "0", "2", "4", "Y") };'
+    $scaleCode="// BEGIN DATA`n$decl`n// END DATA`nSapModel.LoadCases.ResponseSpectrum.SetLoads();"
+    $mismatch=(($rowsText | ForEach-Object { "SCALE-FACTOR $_" }) -join "`n") + "`nCOMPARE C-SCALE examined=4 different=2"
+    $script:LockedApplyOutput=(($rowsText | ForEach-Object { "APPLIED-SCALE $_" }) -join "`n") + "`nREADBACK C-CASE examined=2 different=0"
+
+    # T25 mutation: trust a later live unlock over the journal, or skip checking an inline model write.
+    New-TestLockedSession
+    $state=Get-BuildSession
+    $before=$script:RunCalls
+    Check ((Invoke-TestLockedJob 'Write' 'live unlocked read' 'SapModel.GetModelIsLocked();') -ceq 'OK') 'T25 unlocked live observation'
+    $unlocked=@(Read-BuildLog (Get-BuildSession))[-1]
+    Check $unlocked.unlocked 'T25 fixture observed live unlocked'
+    foreach ($case in @(
+        @($setter,'cFrameObj.SetSection'),
+        @('SapModel.SetModelIsLocked(false);','cSapModel.SetModelIsLocked'),
+        @('SapModel.DatabaseTables.SetTableForEditingArray();','cDatabaseTables.SetTableForEditingArray'),
+        @($scaleCode,$scaleMember)
+    )) {
+        Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'inline' $case[0] } $case[1] 'T25 inline post-solve setter dispatch'
+    }
+    Check ((Invoke-TestLockedJob 'Check' '' $setter) -ceq 'CHECKED' -and $script:RunCalls -eq ($before+1)) 'T25 Check remains observational'
+    'T25 journal survives live unlock and blocks inline setter, unlock, table edit and raw scale before attach'
+
+    # T30 mutation: fail open when an OK solve row is relabeled diag.
+    foreach ($legacy in @($false,$true)) {
+        New-TestLockedSession
+        Check ((Invoke-TestLockedJob 'Diag' '' 'SapModel.GetModelIsLocked();') -ceq 'OK') 'T30 later unlocked observation'
+        $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
+        Check ($rows[0].gate -ceq 'OK' -and $rows[0].kind -ceq 'write' -and $rows[0].analysisRuns -eq 1 -and
+            $rows[1].unlocked) 'T30 fixture has a successful solve followed by an unlocked observation'
+        $journal=Join-Path $script:HomePath "$($state.id)/runs.jsonl"
+        if ($legacy) {
+            [void]$state.Remove('journalSha256')
+            Save-BuildSession $state
+        }
+        $journalBytes=[IO.File]::ReadAllBytes($journal)
+        Check (@(Read-BuildLog $state -VerifyEvidence).Count -eq 2) 'T30 intact journal and receipts can replay'
+        $rows[0].kind='diag'
+        [IO.File]::WriteAllLines($journal,@($rows | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
+        $calls=$script:RunCalls
+        $predicate=if ($legacy) { 'log-analysis' } else { 'log-evidence-journal' }
+        foreach ($code in @($setter,$solveCode,'SapModel.View.RefreshView();')) {
+            Expect-Failure { Invoke-TestLockedJob 'Write' 'tampered journal' $code } $predicate
+        }
+        Check ($script:RunCalls -eq $calls) 'T30 tampered solve evidence must never attach a write'
+        if (-not $legacy) {
+            [IO.File]::WriteAllBytes($journal,$journalBytes)
+            $receiptPath=Join-Path $script:HomePath "$($state.id)/$($rows[0].runId)/run.result.json"
+            $receipt=Read-BuildJson $receiptPath
+            $receipt.observed.modelIsLocked=$false
+            Save-BuildJson $receiptPath $receipt
+            Expect-Failure { Invoke-TestLockedJob 'Write' 'receipt mismatch' $setter } 'log-evidence-receipt'
+            Check ($script:RunCalls -eq $calls) 'T30 altered receipt must never attach a write'
+        }
+    }
+    'T30 altered solve row and contradictory receipt refused before run, including legacy journal replay'
+
+    # T33 mutation: allow a receipt id to appear twice in legacy replay.
+    New-TestLockedSession
+    Check ((Invoke-TestLockedJob 'Diag' '' 'SapModel.GetModelIsLocked();') -ceq 'OK') 'T33 later unlocked DIAG'
+    $state=Get-BuildSession
+    [void]$state.Remove('journalSha256')
+    Save-BuildSession $state
+    $rows=@(Read-BuildLog $state -VerifyEvidence)
+    Check ($rows.Count -eq 2 -and $rows[0].analysisRuns -eq 1 -and $rows[1].kind -ceq 'diag' -and
+        $rows[1].unlocked -and $rows[0].runId -cne $rows[1].runId) 'T33 verified solve followed by distinct unlocked DIAG'
+    $rows[0]=Copy-Value $rows[1]
+    $rows[0].sequence=1
+    $journal=Join-Path $script:HomePath "$($state.id)/runs.jsonl"
+    [IO.File]::WriteAllLines($journal,@($rows | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 10 }))
+    $calls=$script:RunCalls
+    Expect-Failure { Invoke-TestLockedJob 'Write' 'replaced legacy solve' $setter } 'log-evidence-duplicate-run'
+    Check ($script:RunCalls -eq $calls) 'T33 duplicate DIAG must never reopen writes'
+    'T33 legacy replay refused a solve row replaced by the later unlocked DIAG receipt'
+
+    # T26 mutations: accept label, changed render/input/sequence, wrong session, superseded or unbound comparison, or forged factors.
+    New-TestLockedSession -CatalogueSolve
+    Check ((Invoke-TestLockedJob 'Compare' 'C-SCALE' $mismatch).StartsWith('FAILED compare-different ')) 'T26 inline compare mismatch fixture'
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'scale' $scaleCode $scaleJob } $scaleMember 'T26 accept unbound comparison'
+    Check ((Invoke-TestLockedJob 'Compare' 'C-SCALE' $mismatch $compareJob).StartsWith('FAILED compare-different ')) 'T26 authentic compare mismatch'
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' $scaleJob $scaleCode } $scaleMember 'T26 label as authority'
+    foreach ($key in @('digest','inputsSha256','session','sequence')) {
+        Assert-TestLockedRefusal {
+            Invoke-TestLockedJob 'Write' 'scale' $scaleCode $scaleJob { param($binding) $binding[$key]='0' }
+        } $scaleMember "T26 changed binding $key"
+    }
+    Assert-TestLockedRefusal {
+        Invoke-TestLockedJob 'Write' 'scale' ($scaleCode.Replace('"4"','"9"')) $scaleJob
+    } $scaleMember 'T26 plan mismatches render'
+    Check ((Invoke-TestLockedJob 'Compare' 'C-SCALE' 'COMPARE C-SCALE examined=3 different=0' $compareJob) -ceq 'OK') 'T26 newer comparison succeeds'
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'scale' $scaleCode $scaleJob } $scaleMember 'T26 stale C-SCALE'
+    'T26 authentic comparison and exact render required; changed code/input SHA, sequence, session, stale or fabricated evidence refused'
+
+    # T27 mutations: count cases as executions, allow replay after apply/crash, or grant a solve without matching read-back.
+    New-TestLockedSession
+    $null=Invoke-TestLockedJob 'Compare' 'C-SCALE' $mismatch $compareJob
+    $answer=Invoke-TestLockedJob 'Write' 'scale' $scaleCode $scaleJob
+    Check ($answer -ceq 'OK') "T27 genuine multi-case apply: $answer"
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'scale again' $scaleCode $scaleJob } $scaleMember 'T27 replay after success'
+    foreach ($failure in @('locked-crash','locked-readback-mismatch')) {
+        New-TestLockedSession
+        $null=Invoke-TestLockedJob 'Compare' 'C-SCALE' $mismatch $compareJob
+        $script:FakeMode=$failure
+        $answer=Invoke-TestLockedJob 'Write' 'scale' $scaleCode $scaleJob
+        $state=Get-BuildSession
+        Check ($answer.StartsWith('FAILED') -and $state.latched -and $null -ne $state['scaleAttempt']) "T27 $failure consumed before host and kept latch: $answer"
+        $calls=$script:RunCalls
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'scale retry' $scaleCode $scaleJob } 'session-latched'
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'final solve' $solveCode } 'session-latched'
+        Check ($script:RunCalls -eq $calls) "T27 $failure dispatched a retry"
+    }
+    'T27 multi-case success, consumed startup/crash, matching locked read-back required and no replay'
+
+    # T28 mutations: admit an extra solve without scale, remove the verified rerun exception, or allow a third solve.
+    New-TestLockedSession -CatalogueSolve
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'unearned solve' $solveCode } 'cAnalyze.RunAnalysis' 'T28 second solve without apply'
+    $null=Invoke-TestLockedJob 'Compare' 'C-SCALE' $mismatch $compareJob
+    $answer=Invoke-TestLockedJob 'Write' 'scale' $scaleCode $scaleJob
+    Check ($answer -ceq 'OK') "T28 scale control: $answer"
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'fake rerun' ($dormantFlag+$solveCode) } 'cAnalyze.SetRunCaseFlag' 'T28 dormant setter without bound rerun'
+    $answer=Invoke-TestLockedJob 'Write' 'catalogue rerun' ($dormantFlag+$solveCode) $runJob
+    Check ($answer -ceq 'OK') "T28 bound catalogue dormant setter: $answer"
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'third solve' $solveCode $runJob } 'cAnalyze.RunAnalysis' 'T28 third solve'
+    'T28 second solve needs apply, bound dormant setter accepted, third solve refused'
+
+    # T31 mutation: consume finalSolveAttempt on a proven zero-write final-solve refusal.
+    New-TestLockedSession
+    $null=Invoke-TestLockedJob 'Compare' 'C-SCALE' $mismatch $compareJob
+    Check ((Invoke-TestLockedJob 'Write' 'scale for retry' $scaleCode $scaleJob) -ceq 'OK') 'T31 scale control'
+    $script:FakeMode='locked-final-refusal'
+    $rerun=$dormantFlag+$solveCode
+    $answer=Invoke-TestLockedJob 'Write' 'zero-write final solve refusal' $rerun $runJob
+    $state=Get-BuildSession
+    Check ($answer.StartsWith('NO-CHANGE read-status') -and -not $state.latched -and
+        $null -eq $state['finalSolveAttempt']) "T31 consume on refusal - $answer"
+    $script:FakeMode='locked-fixture'
+    $answer=Invoke-TestLockedJob 'Write' 'final solve retry' $rerun $runJob
+    $state=Get-BuildSession; $row=@(Read-BuildLog $state)[-1]
+    Check ($answer -ceq 'OK' -and $row.analysisRuns -eq 1 -and
+        $state.finalSolveAttempt -ceq $row.runId) "T31 one retry admitted and consumed: $answer"
+    Assert-TestLockedRefusal { Invoke-TestLockedJob 'Write' 'extra retry' $solveCode } 'cAnalyze.RunAnalysis' 'T31 additional retry'
+
+    New-TestLockedSession
+    $null=Invoke-TestLockedJob 'Compare' 'C-SCALE' $mismatch $compareJob
+    Check ((Invoke-TestLockedJob 'Write' 'scale for failed final solve' $scaleCode $scaleJob) -ceq 'OK') 'T31 failure control'
+    $script:FakeMode='locked-final-executed-failure'
+    $answer=Invoke-TestLockedJob 'Write' 'executed final solve failure' $rerun $runJob
+    $state=Get-BuildSession
+    Check ($answer.StartsWith('FAILED calls-nonZeroStatus') -and $state.latched -and
+        $null -ne $state['finalSolveAttempt']) "T31 executed final solve remains consumed: $answer"
+    Expect-Failure { Invoke-TestLockedJob 'Write' 'failed final solve retry' $rerun $runJob } 'session-latched'
+    'T31 proven zero-write refusal permits one successful retry; an executed failure stays consumed'
+
+    # T29 mutations: preserve old C-CASE after analysis, disturb Results or DIAG credit, or clear a nonzero write latch.
+    $script:FakeMode='locked-fixture'
+    $session=New-TestSession
+    $required=@(Get-BuildRequired)
+    foreach ($item in $required) {
+        $null=Invoke-TestLockedJob 'Compare' $item.name "COMPARE $($item.name) examined=1 different=0"
+    }
+    $answer=Invoke-TestLockedJob 'Write' 'first solve' $solveCode
+    Check ($answer -ceq 'OK') "T29 solve control: $answer"
+    foreach ($item in ($required | Where-Object { $_.results })) {
+        $null=Invoke-TestLockedJob 'Compare' $item.name "COMPARE $($item.name) examined=1 different=0"
+    }
+    Expect-Failure { Invoke-BuildCommand 'Complete' } 'comparison-stale:C-CASE'
+    $null=Invoke-TestLockedJob 'Compare' 'C-CASE' 'COMPARE C-CASE examined=1 different=0'
+    Check ((Invoke-TestLockedJob 'Diag' '' 'DIAG COMPARE C-CASE examined=1 different=1') -ceq 'OK') 'T29 DIAG after solve'
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T29 refreshed Results and C-CASE survive DIAG'
+    Check ((Invoke-TestLockedJob 'Write' 'refresh' 'SapModel.View.RefreshView();') -ceq 'OK') 'T29 view refresh remains available after COMPLETE'
+    Check ((Invoke-BuildCommand 'Complete') -ceq 'COMPLETE') 'T29 view refresh preserves completion'
+    $script:FakeMode='read-status'
+    $answer=Invoke-TestLockedJob 'Write' 'failed read plus view write' 'SapModel.View.RefreshView();'
+    Check ($answer.StartsWith('FAILED calls-nonZeroStatus') -and (Get-BuildSession).latched) "T29 failed status after executed view write keeps latch: $answer"
+    'T29 C-CASE invalidation, Results/DIAG/COMPLETE credit and nonzero write latch'
+
     "PASS: offline self-test; assertions=$script:Assertions; ETABS starts=0; live attaches=0; real ScriptHost calls=0"
 } catch {
     Write-Output "FAIL $($_.Exception.Message)"

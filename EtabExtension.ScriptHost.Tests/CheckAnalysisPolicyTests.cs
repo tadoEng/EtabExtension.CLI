@@ -132,15 +132,14 @@ public sealed class CheckAnalysisPolicyTests
     }
 
     [Fact]
-    public void two_analysis_runs_are_admitted_and_the_third_is_refused_before_dispatch()
+    public void zero_analysis_budget_refuses_dispatch_even_on_an_unlocked_model()
     {
-        var run = Instrumented.Run("""
-            SapModel.Analyze.RunAnalysis();
-            SapModel.Analyze.RunAnalysis();
-            SapModel.Analyze.RunAnalysis();
-            """, ["analysis"]);
-        Assert.Equal(2, run.Trace.Calls.Count(call => call == "cAnalyze.RunAnalysis"));
-        Assert.Equal("analysisRunLimit", run.Receipts!.Snapshot().GuardRefusal!.Reason);
+        using var h = new RunHarness();
+        var request = h.Request("SapModel.Analyze.RunAnalysis();", "analysis");
+        request["limits"] = new JsonObject { ["maxAnalysisRuns"] = 0 };
+        var run = h.Run(request);
+        Assert.DoesNotContain("cAnalyze.RunAnalysis", run.ScriptCalls);
+        Assert.Equal("analysisRunLimit", run.Result!.Observed.GuardRefusal!.Reason);
     }
 
     /// <summary>
@@ -152,11 +151,11 @@ public sealed class CheckAnalysisPolicyTests
     {
         using var h = new RunHarness();
         var run = h.Run("""
-            SapModel.Analyze.RunAnalysis();
             SapModel.Analyze.SetRunCaseFlag("EXISTING", true);
             SapModel.Analyze.SetRunCaseFlag("FAIL", true); // fake returns status 7
             string[] t = { "Load" }, l = { "EXISTING_PATTERN" }; double[] s = { 4.5 };
             SapModel.LoadCases.StaticLinear.SetLoads("EXISTING", 1, ref t, ref l, ref s);
+            SapModel.Analyze.RunAnalysis();
             SapModel.Results.Setup.DeselectAllCasesAndCombosForOutput();
             SapModel.Results.Setup.SetCaseSelectedForOutput("EXISTING");
             SapModel.GetModelIsLocked();

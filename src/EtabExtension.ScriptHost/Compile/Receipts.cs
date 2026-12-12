@@ -64,6 +64,8 @@ public sealed class Receipt(int sequence, CallSite site)
     public string? ExceptionType { get; internal set; }
 }
 
+public enum AnalysisAdmission { Open, Protected, Scale, FinalSolve }
+
 /// <summary>
 /// The host's receipt book for ONE run (card §6.4, CM1-L3, L4, L5; the run-time table guard of §6.3, CM1-L2 / M1).
 /// <para>
@@ -89,6 +91,7 @@ public sealed class Receipts : IObserveSink
     private readonly int maxReceipts;
     private readonly int maxAnalysisRuns;
     private int analysisRuns;
+    private AnalysisAdmission admission;
     private readonly List<Receipt> entries = [];
     private readonly List<EditState> edits = [];
     private readonly Dictionary<int, EditState> editByTicket = [];
@@ -105,7 +108,7 @@ public sealed class Receipts : IObserveSink
     private bool stageFailed;
 
     /// <param name="run">The run's terminal state (CM1-C1 ruling 2); a new one when the book stands alone (tests).</param>
-    public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts, RunGate? run = null, object? model = null, int maxAnalysisRuns = 2)
+    public Receipts(IEnumerable<CallSite> sites, TablePolicy tables, IReadOnlySet<ApiFamily> writeFamilies, int maxReceipts, RunGate? run = null, object? model = null, int maxAnalysisRuns = 2, AnalysisAdmission admission = AnalysisAdmission.Open)
     {
         ArgumentNullException.ThrowIfNull(sites);
         this.run = run ?? new RunGate();
@@ -117,6 +120,7 @@ public sealed class Receipts : IObserveSink
         this.writeFamilies = writeFamilies;
         this.maxReceipts = maxReceipts;
         this.maxAnalysisRuns = maxAnalysisRuns;
+        this.admission = admission;
     }
 
     /// <summary>Installs this book as the receipt sink of the calling flow (the script runs inside the scope).</summary>
@@ -243,12 +247,8 @@ public sealed class Receipts : IObserveSink
         }
     }
 
-    int IObserveSink.EnterTargeted(int site, bool invalidItemType, string? proposedGuid)
-    {
-        if (invalidItemType) return RefuseTarget(Site(site), "namedTargetsRequired", "ItemType");
-        if (!string.IsNullOrEmpty(proposedGuid)) return RefuseTarget(Site(site), "guidReadOnly", "GUID");
-        return Admit(site);
-    }
+    int IObserveSink.EnterTargeted(int site, bool invalidItemType, string? proposedGuid) =>
+        Admit(site, invalidItemType, proposedGuid);
 
     private int RefuseTarget(CallSite site, string reason, string? field = null)
     {
@@ -270,6 +270,7 @@ public sealed class Receipts : IObserveSink
         {
             RefuseIfClosed();
             RefuseIfLatched();
+            CheckAnalysisWrite(s);
         }
         (TableGuardReason Reason, string? Field)? trip = null;
         Exception? failure = null;
@@ -391,14 +392,17 @@ public sealed class Receipts : IObserveSink
         }
     }
 
-    private int Admit(int site)
+    private int Admit(int site, bool invalidItemType = false, string? proposedGuid = null)
     {
         lock (gate)
         {
             var s = Site(site);
             RefuseIfClosed();
+            CheckAnalysisWrite(s);
             // A cancel may clean up a refused stage, but cannot erase the run's guard failure/latch.
             if (s.Kind != CallSiteKind.TableCancel) RefuseIfLatched();
+            if (invalidItemType) return RefuseTarget(s, "namedTargetsRequired", "ItemType");
+            if (!string.IsNullOrEmpty(proposedGuid)) return RefuseTarget(s, "guidReadOnly", "GUID");
             if (s.Kind == CallSiteKind.TableApply && (stageFailed || stages.Count == 0 || editByTicket.Count != 0))
             {
                 ScopeGuardFailed = true;
@@ -417,11 +421,25 @@ public sealed class Receipts : IObserveSink
             {
                 if (analysisRuns >= maxAnalysisRuns) return RefuseTarget(s, "analysisRunLimit");
                 analysisRuns++;
+                admission = AnalysisAdmission.Protected;
             }
             var r = new Receipt(entries.Count + 1, s);
             entries.Add(r);
             return r.Sequence;
         }
+    }
+
+    private void CheckAnalysisWrite(CallSite site)
+    {
+        if (site.Access != MemberAccess.Write || ApiFamilies.IsViewRefresh(site.Member)) return;
+        var allowed = admission switch
+        {
+            AnalysisAdmission.Open => true,
+            AnalysisAdmission.Scale => site.Member == "cCaseResponseSpectrum.SetLoads",
+            AnalysisAdmission.FinalSolve => site.Member == "cAnalyze.RunAnalysis",
+            _ => false,
+        };
+        if (!allowed) RefuseTarget(site, "postAnalysisWrite");
     }
 
     /// <summary>One consistent copy of every receipt fact, taken under the run's lock (CM1-C1 ruling 2).</summary>
@@ -443,7 +461,7 @@ public sealed class Receipts : IObserveSink
                 .ToArray();
             return new ReceiptSnapshot(Calls, Trace, ReturnCodes, TableEdits, TableGuard, families, ScopeGuardFailed)
             {
-                GuardRefusal = exceptionAfterGuard ? null : guardRefusal,
+                GuardRefusal = exceptionAfterGuard && guardRefusal?.Reason != "postAnalysisWrite" ? null : guardRefusal,
                 ComFailure = comFailure,
                 NonZeroStatuses = [.. entries.Where(e => e.Code is not null and not 0).Take(8)
                     .Select(e => new NonZeroStatusReceipt(e.Site.Member,

@@ -95,7 +95,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         try
         {
             var sta = StaRunner.Run(
-                () => EtabsPhase(instrumented.Script!, instrumented.Sites, target.Pid, deadline),
+                () => EtabsPhase(instrumented.Script!, instrumented.Sites, outcome.ScriptDigest, target.Pid, deadline),
                 target.Pid,
                 deps.Dialogs,
                 deadline,
@@ -139,11 +139,11 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
     /// run ends the steps silently. The script's own exceptions never leave <c>RunAsync</c>: they are
     /// <c>thrown</c>.
     /// </summary>
-    private void EtabsPhase(Microsoft.CodeAnalysis.Scripting.Script<object> script, IReadOnlyList<CallSite> sites, int pid, Deadline deadline)
+    private void EtabsPhase(Microsoft.CodeAnalysis.Scripting.Script<object> script, IReadOnlyList<CallSite> sites, string digest, int pid, Deadline deadline)
     {
         try
         {
-            EtabsSteps(script, sites, pid, deadline);
+            EtabsSteps(script, sites, digest, pid, deadline);
         }
         catch (RunClosedException)
         {
@@ -161,16 +161,10 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         }
     }
 
-    private void EtabsSteps(Microsoft.CodeAnalysis.Scripting.Script<object> script, IReadOnlyList<CallSite> sites, int pid, Deadline deadline)
+    private void EtabsSteps(Microsoft.CodeAnalysis.Scripting.Script<object> script, IReadOnlyList<CallSite> sites, string digest, int pid, Deadline deadline)
     {
         var sw = Stopwatch.StartNew();
         var session = ComSession.Attach(raw.EtabsApiDll, pid, gate);
-        // Own the staging session before any model operation or script call.
-        if (request.WriteFamilies.Contains(ApiFamily.Tables) && session.CancelTableEditing() != 0)
-        {
-            gate.Commit(() => reasons.Add(UncertainReason.ComFailure));
-            return;
-        }
         var before = session.GetModelFilename();
         gate.Commit(() =>
         {
@@ -193,6 +187,18 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
                 dialog = open;
                 reasons.Add(UncertainReason.DialogBeforeRun);
             });
+            return;
+        }
+
+        var ownsStaging = request.WriteFamilies.Contains(ApiFamily.Tables);
+        var mayWrite = ownsStaging || sites.Any(site => site.Access == MemberAccess.Write && !ApiFamilies.IsViewRefresh(site.Member));
+        var liveLocked = mayWrite && session.GetModelIsLocked();
+        var admission = GetAnalysisAdmission(liveLocked, digest);
+        // Verify model identity and admission before taking ownership of table staging.
+        if (admission == AnalysisAdmission.Open && ownsStaging
+            && session.CancelTableEditing() != 0)
+        {
+            gate.Commit(() => reasons.Add(UncertainReason.ComFailure));
             return;
         }
 
@@ -242,7 +248,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             }
 
             // step 12: the script, with the host receipts installed on ITS flow
-            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate, session.SapModel, request.Limits.MaxAnalysisRuns);
+            var book = new Receipts(sites, TablePolicy.Committed, request.WriteFamilies, request.Limits.MaxReceipts, gate, session.SapModel, request.Limits.MaxAnalysisRuns, admission);
             gate.Commit(() =>
             {
                 receipts = book;
@@ -304,6 +310,36 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
                 reasons.Add(UncertainReason.ModelFileChanged);
             }
         });
+    }
+
+    private AnalysisAdmission GetAnalysisAdmission(bool liveLocked, string digest)
+    {
+        if (raw.AnalysisAdmission is not { } scope)
+            return liveLocked ? AnalysisAdmission.Protected : AnalysisAdmission.Open;
+        if (!request.RunnerAuthorized || scope.Digest != digest || scope.InputsSha256 != raw.Inputs?.Sha256)
+            return AnalysisAdmission.Protected;
+        if (scope.Phase == "beforeAnalysis" && !liveLocked)
+            return AnalysisAdmission.Open;
+        if (!liveLocked || request.Input is null)
+            return AnalysisAdmission.Protected;
+        var admission = scope.Phase switch
+        {
+            "scale" => AnalysisAdmission.Scale,
+            "finalSolve" => AnalysisAdmission.FinalSolve,
+            _ => AnalysisAdmission.Protected,
+        };
+        if (admission == AnalysisAdmission.Protected) return admission;
+
+        // Claim before any script dispatch, including when the child dies before writing a result.
+        try
+        {
+            using var claim = File.Open(raw.ResultPath + ".analysis-claim", FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            return admission;
+        }
+        catch (IOException)
+        {
+            return AnalysisAdmission.Protected;
+        }
     }
 
     /// <summary>
@@ -439,10 +475,11 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         var reasons = new HashSet<UncertainReason>([.. f.Reasons, .. watcher]);
         // The table-guard classifier takes precedence even over independent failures.
         // The receipt snapshot also withholds attestation after a later script exception, including a caught one.
-        var guardRefusal = reasons.Count == 0 &&
-            (f.Thrown is null || f.Thrown.Type == typeof(EtabsCallRefusedException).FullName)
-            ? f.Receipts?.GuardRefusal
-            : null;
+        var guardRefusal = f.Receipts?.GuardRefusal;
+        // Post-analysis refusals remain evidence even when the script catches them and tries again.
+        if (guardRefusal?.Reason != "postAnalysisWrite" && (reasons.Count != 0
+            || f.Thrown is not null && f.Thrown.Type != typeof(EtabsCallRefusedException).FullName))
+            guardRefusal = null;
         if (f.Receipts?.ScopeGuardFailed == true) reasons.Add(UncertainReason.HostFailure);
         var facts = new RunFacts { Attached = attached, Reasons = reasons, Calls = calls, TableGuard = f.Receipts?.TableGuard };
         var (cls, reason) = Classifier.Classify(facts);
