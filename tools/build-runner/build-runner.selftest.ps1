@@ -1235,6 +1235,39 @@ try {
     Check ((Invoke-TestLockedJob 'Check' '' $setter) -ceq 'CHECKED' -and $script:RunCalls -eq ($before+1)) 'T25 Check remains observational'
     'T25 journal survives live unlock and blocks inline setter, unlock, table edit and raw scale before attach'
 
+    # Mutations: skip the rollback gate or remove the mode check around the post-solve guard.
+    $started=@(Invoke-BuildArguments @('-Start','-ModelPath',$script:FakeModel,'-ScriptHostPath',$script:FakeHost,'-SessionMode','existing-model'))
+    $state=Get-BuildSession
+    Check ($started[0] -ceq 'STARTED' -and $state.mode -ceq 'existing-model') 'explicit existing-model session start'
+    $previousRollback=$env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION
+    try {
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$null
+        $calls=$script:RunCalls
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'before save' $setter } 'rollback-version-required'
+        Check ($script:RunCalls -eq $calls) 'rollback refusal never attaches'
+
+        New-TestLockedSession
+        $state=Get-BuildSession
+        $state.completedAtSequence=$state.sequence
+        Save-BuildSession $state
+        $calls=$script:RunCalls
+        $answer=Invoke-TestLockedJob 'Write' 'build after completion' $setter
+        Check ($answer.StartsWith('FAILED complete-write-before-attach:') -and $script:RunCalls -eq $calls) 'completed build still refuses repair'
+
+        # Seed the same verified prior-solve journal into the existing-model test lane.
+        $state.mode='existing-model'
+        Save-BuildSession $state
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION='0'*32
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'foreign save' $setter } 'rollback-version-required'
+        Check ($script:RunCalls -eq $calls) 'another session cannot arm the write'
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$state.id
+        $answer=Invoke-TestLockedJob 'Write' 'repair after solve' $setter
+        Check ($answer -ceq 'OK' -and $script:RunCalls -eq ($calls+1)) "saved existing-model repair dispatches: $answer"
+        $last=@(Read-BuildLog (Get-BuildSession))[-1]
+        $request=Read-BuildJson (Join-Path $script:HomePath "$($state.id)/$($last.runId)/run.request.json")
+        Check ($request.analysisAdmission.phase -ceq 'existingModel' -and $request.limits.maxAnalysisRuns -eq 1) 'repair uses the existing-model host scope'
+    } finally { $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$previousRollback }
+
     # T30 mutation: fail open when an OK solve row is relabeled diag.
     foreach ($legacy in @($false,$true)) {
         New-TestLockedSession

@@ -208,7 +208,7 @@ function Invoke-BuildHost([string]$HostPath, [string]$Verb, [string]$RequestPath
     }
     $previous=$env:ETABEXT_SCRIPT_RUN_REQUEST_SHA256
     try {
-        $env:ETABEXT_SCRIPT_RUN_REQUEST_SHA256=if ($Verb -ceq 'run') { Get-BuildHash $RequestPath } else { $null }
+        $env:ETABEXT_SCRIPT_RUN_REQUEST_SHA256=Get-BuildHash $RequestPath
         & $HostPath $Verb --request $RequestPath 1> "$OutputPrefix.stdout.txt" 2> "$OutputPrefix.stderr.txt"
         return $LASTEXITCODE
     } finally { $env:ETABEXT_SCRIPT_RUN_REQUEST_SHA256=$previous }
@@ -261,7 +261,8 @@ function Write-BuildLockRefusal {
     try { [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read).Dispose() }
     catch [IO.IOException] { if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw } }
 }
-function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock = 0) {
+function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock = 0, [string]$SessionMode = 'build') {
+    Assert-Build ($SessionMode -cin @('build','existing-model')) 'session-mode'
     $processes = @(Get-BuildProcesses)
     Assert-Build (@($processes | Where-Object { $_.name -in @('cargo','rustc','ScriptHost') }).Count -eq 0) 'build-process'
     $etabs = @($processes | Where-Object { $_.name -ieq 'ETABS' })
@@ -280,7 +281,7 @@ function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock =
     $folder = Join-Path $script:HomePath $id
     [void][IO.Directory]::CreateDirectory($folder)
     $session = @{
-        id=$id; target=@{pid=$target.pid;startTimeUtcTicks=$target.startTimeUtcTicks;exePath=$target.exePath}
+        id=$id; mode=$SessionMode; target=@{pid=$target.pid;startTimeUtcTicks=$target.startTimeUtcTicks;exePath=$target.exePath}
         modelPath=[IO.Path]::GetFullPath($Model); hostPath=$hostFull; hostBuildId=$version.hostBuildId
         schema='scripthost.result.v2'; families=$script:FixedFamilies; pins=$pins
         supportsInputRecord=($version['supportsInputRecord'] -is [bool] -and $version.supportsInputRecord)
@@ -299,6 +300,7 @@ function Get-BuildSession {
     Assert-Build ($pointer.id -cmatch '^[a-f0-9]{32}$') 'session-id'
     $session=Read-BuildJson (Join-Path $script:HomePath "$($pointer.id)/session.json")
     Assert-Build ($session.id -ceq $pointer.id) 'session-id'
+    Assert-Build (-not $session.Contains('mode') -or $session.mode -cin @('build','existing-model')) 'session-mode'
     $completedAt=$session['completedAtSequence']
     Assert-Build ($null -eq $completedAt -or ((Test-BuildInteger $completedAt) -and $completedAt -gt 0 -and $completedAt -le $session.sequence)) 'session-completion'
     return $session
@@ -954,7 +956,11 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     # A diag run is a read-only compare without a name or counts: it never earns, refreshes or revokes anything.
     $diagRun = $Kind -ceq 'diag'
     $compareRun = $Kind -ceq 'compare' -or $diagRun
-    $completed = $null -ne $Session['completedAtSequence']
+    $existingModel = $Session['mode'] -ceq 'existing-model'
+    if ($Kind -ceq 'write' -and ($existingModel -or $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION)) {
+        Assert-Build ($existingModel -and $Session.id -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION) 'rollback-version-required'
+    }
+    $completed = -not $existingModel -and $null -ne $Session['completedAtSequence']
     if ($compareRun -and -not $diagRun) { Assert-Build ($Name -cin (Get-BuildRequired).name) "unknown-comparison:$Name" }
     if ($diagRun) { Assert-Build ([string]::IsNullOrEmpty($Name)) 'diag-name' }
     $runId='-'; $runEntered=$false
@@ -987,7 +993,13 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
         if ($null -ne $Session['inputs']) {
             $request.inputs=@{path=$Session.inputs.path;sha256=$Session.inputs.sha256}
         }
-        if (-not $compareRun) { $request.writeFamilies=@($Session.families) }
+        if (-not $compareRun) {
+            $request.writeFamilies=@($Session.families)
+            if ($existingModel) {
+                $request.analysisAdmission=@{phase='existingModel';digest=$digest;inputsSha256=$(if ($null -ne $Session['inputs']) { $Session.inputs.sha256 })}
+                $admission=@{phase='existingModel'}
+            }
+        }
         $verbs=if ($Kind -ceq 'check') { @('check') } else { @('check','run') }
         foreach ($verb in $verbs) {
             if ($verb -ceq 'run') {
@@ -1033,7 +1045,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
             $result=Read-BuildJson $request.resultPath
             if ($verb -ceq 'check') {
                 Assert-Build ($result.schema -ceq 'scripthost.check.v1' -and $result.runId -ceq $runId -and $result.scriptDigest -ceq $digest -and $result.denied -is [array] -and $result.members -is [array]) 'check-receipt'
-                if ($Kind -cne 'check' -and -not $compareRun -and $solves.Count -gt 0) {
+                if (-not $existingModel -and $Kind -cne 'check' -and -not $compareRun -and $solves.Count -gt 0) {
                     # A policy-denied unlock never appears in the admitted member list.
                     $unlock='cSapModel.SetModelIsLocked'
                     if (@($result.denied | ForEach-Object { $_.symbol }) -ccontains "ETABSv1.$unlock") {
@@ -1069,7 +1081,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
                         throw
                     }
                 }
-                if ($Kind -cne 'check' -and $solves.Count -gt 0) {
+                if (-not $existingModel -and $Kind -cne 'check' -and $solves.Count -gt 0) {
                     $admission=Get-BuildLockedWrite $Session $rows $solves $result $Binding $code
                 }
                 Assert-BuildPins $Session
@@ -1178,7 +1190,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     if ($gate.StartsWith('FAILED')) { return "$gate$(Format-BuildFailureDetails $runReceipt)" }
     return $gate
 }
-function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0) {
+function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0, [string]$SessionMode='build') {
     $script:AnswerIds=@{session='-';run='-';digest='-';inputs=$null}
     try { $lock = Enter-BuildLock }
     catch {
@@ -1193,7 +1205,7 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
     try {
         $latchPath=Join-Path $script:HomePath 'lock-refused.latch'
         if ($Mode -ceq 'Start') {
-            $session=Start-BuildSession $Model $HostPath $TestClock
+            $session=Start-BuildSession $Model $HostPath $TestClock $SessionMode
             $script:AnswerIds.session=$session.id
             [IO.File]::Delete($latchPath)
             return 'STARTED'
@@ -1230,11 +1242,11 @@ function Invoke-BuildCommand([string]$Mode, [string]$Name='', [string]$ScriptPat
     } finally { $lock.Dispose() }
 }
 # One answer boundary for the CLI and offline tests, including early refusals.
-function Invoke-BuildAnswer([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0) {
+function Invoke-BuildAnswer([string]$Mode, [string]$Name='', [string]$ScriptPath='', [string]$Model='', [string]$HostPath='', [int]$TestClock=0, [string]$SessionMode='build') {
     $script:AnswerIds=@{session='-';run='-';digest='-';inputs=$null}
     try {
         Assert-Build ($Mode -cne 'Library') 'arguments'
-        $answer=Invoke-BuildCommand $Mode $Name $ScriptPath $Model $HostPath $TestClock
+        $answer=Invoke-BuildCommand $Mode $Name $ScriptPath $Model $HostPath $TestClock $SessionMode
     } catch { $answer="FAILED $($_.Exception.Message)" }
     if (($answer.StartsWith('FAILED') -or @($script:NoChangeVerdicts | Where-Object { $answer.StartsWith($_+' ') }).Count -gt 0) -and
         -not $answer.Contains(' lastLog=')) { $answer+=' exception=null lastLog=null' }
@@ -1250,6 +1262,7 @@ function Invoke-BuildCli {
         [Parameter(Mandatory,ParameterSetName='Start')][string]$ModelPath,
         [Parameter(Mandatory,ParameterSetName='Start')][string]$ScriptHostPath,
         [Parameter(ParameterSetName='Start')][ValidateRange(1,599)][int]$TestClockSec,
+        [Parameter(ParameterSetName='Start')][ValidateSet('build','existing-model')][string]$SessionMode='build',
         [Parameter(Mandatory,ParameterSetName='Check')][switch]$Check,
         [Parameter(Mandatory,ParameterSetName='Inputs')][string]$Inputs,
         [Parameter(Mandatory,ParameterSetName='Write')][switch]$Write,
@@ -1264,7 +1277,7 @@ function Invoke-BuildCli {
     )
     $name=if ($Write) { $Label } elseif ($Diag) { '' } else { $Compare }
     $path=if ($PSCmdlet.ParameterSetName -ceq 'Inputs') { $Inputs } else { $Script }
-    Invoke-BuildAnswer $PSCmdlet.ParameterSetName $name $path $ModelPath $ScriptHostPath $TestClockSec
+    Invoke-BuildAnswer $PSCmdlet.ParameterSetName $name $path $ModelPath $ScriptHostPath $TestClockSec $SessionMode
 }
 function Invoke-BuildArguments([object[]]$RawArguments) {
     try {

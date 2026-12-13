@@ -164,10 +164,14 @@ public static class SymbolPolicy
         "cLinkObj", "cTendonObj", "cConstraint", "cGenDispl", "cSectionCut", "cTower",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    internal static DenyFamily? EtabsDenial(string owner, string name, MemberAccess? access)
+    internal const string ExistingModelUnlock = "cSapModel.SetModelIsLocked";
+
+    internal static DenyFamily? EtabsDenial(string owner, string name, MemberAccess? access, bool unlock = false)
     {
         if (DeniedEtabsTypeMap.TryGetValue(owner, out var typeFamily)) return typeFamily;
-        if (DeniedEtabsMemberMap.TryGetValue(owner + "." + name, out var memberFamily)) return memberFamily;
+        var member = owner + "." + name;
+        if (DeniedEtabsMemberMap.TryGetValue(member, out var memberFamily)
+            && !(unlock && member == ExistingModelUnlock)) return memberFamily;
         if (owner == "cAnalyze" && name.StartsWith("SetSolverOption", StringComparison.Ordinal))
             return DenyFamily.EtabsAnalysisRun;
         if (owner == "cCombo" && name.StartsWith("AddDesignDefaultCombos", StringComparison.Ordinal))
