@@ -300,7 +300,7 @@ function Get-BuildSession {
     Assert-Build ($pointer.id -cmatch '^[a-f0-9]{32}$') 'session-id'
     $session=Read-BuildJson (Join-Path $script:HomePath "$($pointer.id)/session.json")
     Assert-Build ($session.id -ceq $pointer.id) 'session-id'
-    Assert-Build (-not $session.Contains('mode') -or $session.mode -cin @('build','existing-model')) 'session-mode'
+    Assert-Build ($session['mode'] -cin @('build','existing-model')) 'session-mode'
     $completedAt=$session['completedAtSequence']
     Assert-Build ($null -eq $completedAt -or ((Test-BuildInteger $completedAt) -and $completedAt -gt 0 -and $completedAt -le $session.sequence)) 'session-completion'
     return $session
@@ -948,6 +948,21 @@ function Get-BuildLockedWrite($Session, $Rows, $Solves, $Check, $Binding, $Code)
     } catch { throw "post-analysis-write member=$member reason=$($_.Exception.Message)" }
 }
 
+function Assert-BuildWriteIdentity($Session) {
+    if ($env:ETABEXT_EXPECTED_WRITE_SESSION) {
+        Assert-Build ($Session.id -ceq $env:ETABEXT_EXPECTED_WRITE_SESSION) 'write-session-changed'
+    }
+    if ($Session['mode'] -ceq 'existing-model' -or $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION) {
+        Assert-Build ($Session['mode'] -ceq 'existing-model' -and
+            $Session.id -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION) 'rollback-version-required'
+        # MCP has verified the canonical path and saved bytes. Check the same
+        # runner path and bytes under the writer lock before dispatch.
+        Assert-Build ($Session.modelPath -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH) 'rollback-model-path-mismatch'
+        Assert-Build ($env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256 -cmatch '^[a-f0-9]{64}$' -and
+            (Get-BuildModelHash $Session.modelPath) -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256) 'rollback-model-hash-mismatch'
+    }
+}
+
 function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$ScriptPath, $Binding = $null) {
     Assert-Build (-not $Session.latched -and -not $Session.pending) 'session-latched'
     $rows = @(Read-BuildLog $Session -VerifyEvidence:($Kind -cne 'check'))
@@ -957,9 +972,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
     $diagRun = $Kind -ceq 'diag'
     $compareRun = $Kind -ceq 'compare' -or $diagRun
     $existingModel = $Session['mode'] -ceq 'existing-model'
-    if ($Kind -ceq 'write' -and ($existingModel -or $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION)) {
-        Assert-Build ($existingModel -and $Session.id -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION) 'rollback-version-required'
-    }
+    if ($Kind -ceq 'write') { Assert-BuildWriteIdentity $Session }
     $completed = -not $existingModel -and $null -ne $Session['completedAtSequence']
     if ($compareRun -and -not $diagRun) { Assert-Build ($Name -cin (Get-BuildRequired).name) "unknown-comparison:$Name" }
     if ($diagRun) { Assert-Build ([string]::IsNullOrEmpty($Name)) 'diag-name' }
@@ -1039,6 +1052,7 @@ function Invoke-BuildRun($Session, [string]$Kind, [string]$Name, [string]$Script
             Save-BuildJson $requestPath $request
             $context=@{fresh=$fresh;runId=$runId;digest=$digest;maxReceipts=$request.limits.maxReceipts}
             if ($verb -ceq 'run') { $context.maxAnalysisRuns=$request.limits.maxAnalysisRuns }
+            if ($Kind -ceq 'write' -and $verb -ceq 'run') { Assert-BuildWriteIdentity $Session }
             $exitCode=Invoke-BuildHost $Session.hostPath $verb $requestPath (Join-Path $folder $verb)
             Assert-Build ($exitCode -eq 0) "host-$verb-exit"
             Assert-Build (Test-Path -LiteralPath $request.resultPath -PathType Leaf) 'receipt-missing'

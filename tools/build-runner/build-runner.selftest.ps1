@@ -256,6 +256,9 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     }
     if ($req.Contains('inputs')) { $result.inputsSha256=Get-BuildHash $req.inputs.path }
     Save-BuildJson $req.resultPath $result
+    if ($Verb -ceq 'check' -and $script:FakeMode -ceq 'rollback-replaced-after-check') {
+        [IO.File]::AppendAllText($script:FakeModel,'changed during compilation')
+    }
     if ($Verb -ceq 'check' -and $req.code -ceq 'compile error') { return 1 }
     return 0
 }
@@ -1239,7 +1242,13 @@ try {
     $started=@(Invoke-BuildArguments @('-Start','-ModelPath',$script:FakeModel,'-ScriptHostPath',$script:FakeHost,'-SessionMode','existing-model'))
     $state=Get-BuildSession
     Check ($started[0] -ceq 'STARTED' -and $state.mode -ceq 'existing-model') 'explicit existing-model session start'
-    $previousRollback=$env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION
+    $rollbackNames=@('ETABEXT_EXPECTED_WRITE_SESSION','ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION',
+        'ETABEXT_EXISTING_MODEL_ROLLBACK_PATH','ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256')
+    $previousRollback=@{}
+    foreach ($envName in $rollbackNames) {
+        $previousRollback[$envName]=[Environment]::GetEnvironmentVariable($envName)
+        [Environment]::SetEnvironmentVariable($envName,$null)
+    }
     try {
         $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$null
         $calls=$script:RunCalls
@@ -1261,12 +1270,49 @@ try {
         Expect-Failure { Invoke-TestLockedJob 'Write' 'foreign save' $setter } 'rollback-version-required'
         Check ($script:RunCalls -eq $calls) 'another session cannot arm the write'
         $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$state.id
+
+        # Mutations: default an absent mode to BUILD or ignore the session,
+        # path or content binding. The foreign EDB has the same bytes.
+        $oldMode=$state.mode
+        [void]$state.Remove('mode')
+        Save-BuildSession $state
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'missing mode' $setter } 'session-mode'
+        $state.mode=$oldMode
+        Save-BuildSession $state
+        $env:ETABEXT_EXPECTED_WRITE_SESSION='0'*32
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'different session' $setter } 'write-session-changed'
+        $env:ETABEXT_EXPECTED_WRITE_SESSION=$state.id
+        $foreign=Join-Path $script:TestRoot 'foreign.edb'
+        [IO.File]::Copy($state.modelPath,$foreign,$true)
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH=$foreign
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256=Get-BuildHash $foreign
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'foreign model' $setter } 'rollback-model-path-mismatch'
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH=$state.modelPath
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256='0'*64
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'foreign bytes' $setter } 'rollback-model-hash-mismatch'
+        Check ($script:RunCalls -eq $calls) 'identity refusals never attach'
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256=Get-BuildHash $state.modelPath
         $answer=Invoke-TestLockedJob 'Write' 'repair after solve' $setter
         Check ($answer -ceq 'OK' -and $script:RunCalls -eq ($calls+1)) "saved existing-model repair dispatches: $answer"
         $last=@(Read-BuildLog (Get-BuildSession))[-1]
         $request=Read-BuildJson (Join-Path $script:HomePath "$($state.id)/$($last.runId)/run.request.json")
         Check ($request.analysisAdmission.phase -ceq 'existingModel' -and $request.limits.maxAnalysisRuns -eq 1) 'repair uses the existing-model host scope'
-    } finally { $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$previousRollback }
+        # Mutation: check the rollback only before compiling the script.
+        $modelBytes=[IO.File]::ReadAllBytes($state.modelPath)
+        $script:FakeMode='rollback-replaced-after-check'
+        try {
+            $answer=Invoke-TestLockedJob 'Write' 'replaced before attach' $setter
+            Check ($answer.StartsWith('FAILED rollback-model-hash-mismatch') -and
+                $script:RunCalls -eq ($calls+1)) 'model replaced during compile never attaches'
+        } finally {
+            $script:FakeMode='good'
+            [IO.File]::WriteAllBytes($state.modelPath,$modelBytes)
+        }
+    } finally {
+        foreach ($envName in $rollbackNames) {
+            [Environment]::SetEnvironmentVariable($envName,$previousRollback[$envName])
+        }
+    }
 
     # T30 mutation: fail open when an OK solve row is relabeled diag.
     foreach ($legacy in @($false,$true)) {
