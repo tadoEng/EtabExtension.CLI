@@ -64,7 +64,7 @@ public sealed class Receipt(int sequence, CallSite site)
     public string? ExceptionType { get; internal set; }
 }
 
-public enum AnalysisAdmission { Open, Protected, Scale, FinalSolve }
+public enum AnalysisAdmission { Open, Protected, Scale, FinalSolve, ExistingModel }
 
 /// <summary>
 /// The host's receipt book for ONE run (card §6.4, CM1-L3, L4, L5; the run-time table guard of §6.3, CM1-L2 / M1).
@@ -434,7 +434,7 @@ public sealed class Receipts : IObserveSink
         if (site.Access != MemberAccess.Write || ApiFamilies.IsViewRefresh(site.Member)) return;
         var allowed = admission switch
         {
-            AnalysisAdmission.Open => true,
+            AnalysisAdmission.Open or AnalysisAdmission.ExistingModel => true,
             AnalysisAdmission.Scale => site.Member == "cCaseResponseSpectrum.SetLoads",
             AnalysisAdmission.FinalSolve => site.Member == "cAnalyze.RunAnalysis",
             _ => false,

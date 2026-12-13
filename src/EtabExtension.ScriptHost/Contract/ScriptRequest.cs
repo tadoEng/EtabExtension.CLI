@@ -84,6 +84,10 @@ public sealed record ValidatedRequest(ScriptRequest Raw, RequestLimits Limits, I
 {
     public ScriptInput? Input { get; init; }
     internal bool RunnerAuthorized { get; init; }
+
+    internal bool IsExistingModel(string digest) =>
+        RunnerAuthorized && Raw.AnalysisAdmission is { Phase: "existingModel" } scope
+        && scope.Digest == digest && scope.InputsSha256 == Raw.Inputs?.Sha256;
 }
 
 /// <summary>Parsing and step 1 of §6 (size, units declared, families known). Every failure is a bad request (exit 2).</summary>

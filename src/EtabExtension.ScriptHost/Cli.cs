@@ -81,7 +81,8 @@ public static class Cli
             // A standalone request may narrow admission. Exceptions require the runner's exact child request.
             return validated with
             {
-                RunnerAuthorized = verb == RequestVerb.Run && raw.AnalysisAdmission is not null
+                RunnerAuthorized = raw.AnalysisAdmission is { } admission
+                    && (verb == RequestVerb.Run || admission.Phase == "existingModel")
                     && Environment.GetEnvironmentVariable("ETABEXT_SCRIPT_RUN_REQUEST_SHA256") == Json.Sha256Hex(text),
             };
         }

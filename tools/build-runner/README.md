@@ -24,6 +24,13 @@ ScriptHost verifies that it is the open model before and after each script. Star
 COM connection. The model path and host location are engineer setup inputs, available only at Start.
 The state directory is fixed; environment overrides are ignored.
 
+Sessions from runners that omitted `mode` use BUILD admission. The historical
+comparisons and analysis phases continue to apply. The engineer selects
+`-SessionMode existing-model` explicitly to enable rollback-backed repairs.
+The runner compares the final path of the opened EDB with the canonical path
+verified against the save. It hashes that same handle before compilation and
+again just before ScriptHost dispatch.
+
 Start also fixes a 600-second run budget, default script units (kip, ft, F), write families, host
 build ID, and SHA-256 pins for the executable, managed payload, ScriptHost API assembly, the member, deny and table policy files and comparison
 list. The policies beside this source tree must match the embedded policies reported by the

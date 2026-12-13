@@ -35,7 +35,7 @@ public static class ScriptChecker
 
         var c = ScriptCompiler.Compile(code, request.Raw.EtabsApiDll, request.Limits.MaxDiagnostics);
         compiled = c;
-        var walk = SymbolWalker.Walk(c, members, request.WriteFamilies);
+        var walk = SymbolWalker.Walk(c, members, request.WriteFamilies, request.IsExistingModel(digest));
         return new CheckOutcome(digest, c.Diagnostics, c.ErrorCount, walk.Denied, walk.Members, sw.ElapsedMilliseconds);
     }
 

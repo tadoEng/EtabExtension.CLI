@@ -195,7 +195,7 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
         var liveLocked = mayWrite && session.GetModelIsLocked();
         var admission = GetAnalysisAdmission(liveLocked, digest);
         // Verify model identity and admission before taking ownership of table staging.
-        if (admission == AnalysisAdmission.Open && ownsStaging
+        if ((admission is AnalysisAdmission.Open or AnalysisAdmission.ExistingModel) && ownsStaging
             && session.CancelTableEditing() != 0)
         {
             gate.Commit(() => reasons.Add(UncertainReason.ComFailure));
@@ -318,6 +318,8 @@ public sealed class RunPipeline(ValidatedRequest request, MemberPolicy members, 
             return liveLocked ? AnalysisAdmission.Protected : AnalysisAdmission.Open;
         if (!request.RunnerAuthorized || scope.Digest != digest || scope.InputsSha256 != raw.Inputs?.Sha256)
             return AnalysisAdmission.Protected;
+        if (request.IsExistingModel(digest))
+            return AnalysisAdmission.ExistingModel;
         if (scope.Phase == "beforeAnalysis" && !liveLocked)
             return AnalysisAdmission.Open;
         if (!liveLocked || request.Input is null)

@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Text.Json.Nodes;
+using EtabExtension.ScriptHost.Compile;
 using EtabExtension.ScriptHost.Contract;
 
 namespace EtabExtension.ScriptHost.Tests;
@@ -79,6 +80,59 @@ public sealed class LockedWriteTests
             AddPinnedInputs(request);
             SetPhase(request, "scale");
             Refused(h.Run(request), ScaleMember);
+        }
+    }
+
+    // Mutations: bypass the rollback scope, or keep refusing repairs in existing-model mode.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExistingModel_repairs_a_locked_model_only_with_runner_admission(bool authorized)
+    {
+        using var h = new RunHarness();
+        h.World.Locked = true;
+        var request = h.Request(Flag, "analysis");
+        SetPhase(request, "existingModel");
+
+        var run = authorized ? AuthorizedRun(h, request) : h.Run(request);
+
+        if (authorized)
+        {
+            Assert.Equal(RunClass.Mutated, run.Result!.Class);
+            Assert.Single(run.Calls, call => call == FlagMember);
+        }
+        else
+        {
+            Refused(run, FlagMember);
+            Assert.DoesNotContain(FlagMember, run.Calls);
+        }
+    }
+
+    // Mutation: remove the mode or false-argument check from the unlock exception.
+    [Theory]
+    [InlineData("beforeAnalysis", false, false)]
+    [InlineData("existingModel", true, false)]
+    [InlineData("existingModel", false, true)]
+    public void Unlock_is_admitted_only_in_existing_model_mode_with_false(string phase, bool lockIt, bool unlocks)
+    {
+        using var h = new RunHarness();
+        h.World.Locked = true;
+        const string unlock = "cSapModel.SetModelIsLocked";
+        var request = h.Request(lockIt ? "SapModel.SetModelIsLocked(true);" : "SapModel.SetModelIsLocked(false);", "analysis");
+        SetPhase(request, phase);
+
+        var run = AuthorizedRun(h, request);
+
+        if (unlocks)
+        {
+            Assert.DoesNotContain(run.Result!.Denied, entry => entry.Family == DenyFamily.EtabsModelLock);
+            Assert.Single(run.Calls, call => call == unlock);
+        }
+        else
+        {
+            Assert.Equal(RunClass.CompileFailed, run.Result!.Class);
+            Assert.Contains(run.Result.Denied, entry => entry.Family == DenyFamily.EtabsModelLock);
+            Assert.Empty(run.Calls);
         }
     }
 

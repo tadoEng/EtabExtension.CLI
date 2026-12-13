@@ -18,21 +18,23 @@ public sealed class SymbolWalker
     private readonly SemanticModel model;
     private readonly MemberPolicy members;
     private readonly IReadOnlySet<ApiFamily> writeFamilies;
+    private readonly bool existingModel;
     private readonly SortedSet<DeniedItem> denied = new(DeniedOrder.Instance);
     private readonly SortedDictionary<string, NamedMember> named = new(StringComparer.Ordinal);
 
-    private SymbolWalker(SemanticModel model, MemberPolicy members, IReadOnlySet<ApiFamily> writeFamilies)
+    private SymbolWalker(SemanticModel model, MemberPolicy members, IReadOnlySet<ApiFamily> writeFamilies, bool existingModel)
     {
         this.model = model;
         this.members = members;
         this.writeFamilies = writeFamilies;
+        this.existingModel = existingModel;
     }
 
     /// <summary>Walks the user tree of <paramref name="compiled"/>.</summary>
-    public static WalkResult Walk(CompiledScript compiled, MemberPolicy members, IReadOnlySet<ApiFamily> writeFamilies)
+    public static WalkResult Walk(CompiledScript compiled, MemberPolicy members, IReadOnlySet<ApiFamily> writeFamilies, bool existingModel = false)
     {
         var model = compiled.Compilation.GetSemanticModel(compiled.UserTree);
-        var w = new SymbolWalker(model, members, writeFamilies);
+        var w = new SymbolWalker(model, members, writeFamilies, existingModel);
         w.Run(compiled.UserTree.GetRoot());
         return new WalkResult([.. w.denied], [.. w.named.Values]);
     }
@@ -188,7 +190,8 @@ public sealed class SymbolWalker
         var key = owner.Name + "." + member.Name;
         var loc = node.GetLocation();
         var row = members.Resolve(member);
-        if (SymbolPolicy.EtabsDenial(owner.Name, member.Name, row.Access) is { } denial)
+        var unlock = existingModel && key == SymbolPolicy.ExistingModelUnlock && IsUnlockCall(node);
+        if (SymbolPolicy.EtabsDenial(owner.Name, member.Name, row.Access, unlock) is { } denial)
         {
             Deny("ETABSv1." + key, denial, loc);
             return;
@@ -202,6 +205,16 @@ public sealed class SymbolWalker
         }
         if (row.Access == MemberAccess.Write && !writeFamilies.Contains(row.Family))
             Deny("ETABSv1." + key, DenyFamily.ApiFamilyOutsideIntent, loc);
+    }
+
+    private bool IsUnlockCall(SyntaxNode node)
+    {
+        var callee = node.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
+            ? node.Parent : node;
+        return callee.Parent is InvocationExpressionSyntax invocation
+            && invocation.Expression == callee
+            && invocation.ArgumentList.Arguments is [{ Expression: var argument }]
+            && model.GetConstantValue(argument) is { HasValue: true, Value: false };
     }
 
     /// <summary>An ETABSv1 member may appear ONLY as a direct method call or a property read (§6.1).</summary>

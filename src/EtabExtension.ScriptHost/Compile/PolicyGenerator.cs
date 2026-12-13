@@ -75,7 +75,8 @@ public static partial class PolicyGenerator
             new EtabsApiIdentity(meta.Assembly.Identity.GetDisplayName(), FileVersionInfo.GetVersionInfo(dll).FileVersion ?? string.Empty, Json.Sha256Hex(File.ReadAllBytes(dll))),
             SymbolPolicy.EtabsManifestFamilies.Length,
             byFamily.Values.Sum(s => s.Count),
-            SymbolPolicy.EtabsManifestFamilies.Select(f => new DeniedFamilyEntry(f, byFamily[f].Count, [.. byFamily[f]])).ToList());
+            SymbolPolicy.EtabsManifestFamilies.Select(f => new DeniedFamilyEntry(f, byFamily[f].Count, [.. byFamily[f]],
+                f == DenyFamily.EtabsModelLock ? SymbolPolicy.ExistingModelUnlock : null)).ToList());
         var json = JsonSerializer.Serialize(file, Json.Pretty) + "\n";
         return System.Text.Encoding.UTF8.GetBytes(json);
     }
@@ -217,7 +218,9 @@ public sealed record DeniedManifestFile(string Schema, EtabsApiIdentity EtabsApi
 
 public sealed record EtabsApiIdentity(string Assembly, string FileVersion, string Sha256);
 
-public sealed record DeniedFamilyEntry(DenyFamily Family, int Count, IReadOnlyList<string> Members);
+public sealed record DeniedFamilyEntry(DenyFamily Family, int Count, IReadOnlyList<string> Members,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ExistingModelUnlock = null);
 
 /// <summary>The committed, generated manifest.</summary>
 public static class DeniedManifest

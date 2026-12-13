@@ -254,7 +254,8 @@
       "count": 1,
       "members": [
         "cSapModel.SetModelIsLocked"
-      ]
+      ],
+      "existingModelUnlock": "cSapModel.SetModelIsLocked"
     },
     {
       "family": "etabsUnits",
