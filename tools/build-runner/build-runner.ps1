@@ -300,7 +300,7 @@ function Get-BuildSession {
     Assert-Build ($pointer.id -cmatch '^[a-f0-9]{32}$') 'session-id'
     $session=Read-BuildJson (Join-Path $script:HomePath "$($pointer.id)/session.json")
     Assert-Build ($session.id -ceq $pointer.id) 'session-id'
-    Assert-Build ($session['mode'] -cin @('build','existing-model')) 'session-mode'
+    Assert-Build (-not $session.Contains('mode') -or $session['mode'] -cin @('build','existing-model')) 'session-mode'
     $completedAt=$session['completedAtSequence']
     Assert-Build ($null -eq $completedAt -or ((Test-BuildInteger $completedAt) -and $completedAt -gt 0 -and $completedAt -le $session.sequence)) 'session-completion'
     return $session
@@ -948,6 +948,43 @@ function Get-BuildLockedWrite($Session, $Rows, $Solves, $Check, $Binding, $Code)
     } catch { throw "post-analysis-write member=$member reason=$($_.Exception.Message)" }
 }
 
+function Get-BuildFinalModelPath([IO.FileStream]$File) {
+    if (-not ('EtabExtension.BuildRunner.FinalPath' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace EtabExtension.BuildRunner
+{
+    public static class FinalPath
+    {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        private static extern uint GetFinalPathNameByHandleW(
+            SafeFileHandle handle, StringBuilder path, uint size, uint flags);
+
+        public static string FromHandle(SafeFileHandle handle)
+        {
+            var path = new StringBuilder(512);
+            while (true)
+            {
+                uint length = GetFinalPathNameByHandleW(handle, path, (uint)path.Capacity, 0);
+                if (length == 0)
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (length < path.Capacity)
+                    return path.ToString();
+                path.Capacity = checked((int)length);
+            }
+        }
+    }
+}
+'@
+    }
+    [EtabExtension.BuildRunner.FinalPath]::FromHandle($File.SafeFileHandle)
+}
+
 function Assert-BuildWriteIdentity($Session) {
     if ($env:ETABEXT_EXPECTED_WRITE_SESSION) {
         Assert-Build ($Session.id -ceq $env:ETABEXT_EXPECTED_WRITE_SESSION) 'write-session-changed'
@@ -955,11 +992,17 @@ function Assert-BuildWriteIdentity($Session) {
     if ($Session['mode'] -ceq 'existing-model' -or $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION) {
         Assert-Build ($Session['mode'] -ceq 'existing-model' -and
             $Session.id -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION) 'rollback-version-required'
-        # MCP has verified the canonical path and saved bytes. Check the same
-        # runner path and bytes under the writer lock before dispatch.
-        Assert-Build ($Session.modelPath -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH) 'rollback-model-path-mismatch'
-        Assert-Build ($env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256 -cmatch '^[a-f0-9]{64}$' -and
-            (Get-BuildModelHash $Session.modelPath) -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256) 'rollback-model-hash-mismatch'
+        # A junction can change while session.json and the file bytes stay the
+        # same. Resolve and hash the file opened by this check under the lock.
+        try { $file=[IO.File]::OpenRead($Session.modelPath) }
+        catch { throw 'rollback-model-file-unreadable' }
+        try {
+            try { $finalPath=Get-BuildFinalModelPath $file }
+            catch { throw 'rollback-model-path-unreadable' }
+            Assert-Build ([StringComparer]::Ordinal.Equals($finalPath, $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH)) 'rollback-model-path-mismatch'
+            $sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($file)).ToLowerInvariant()
+            Assert-Build ($sha256 -ceq $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256) 'rollback-model-hash-mismatch'
+        } finally { $file.Dispose() }
     }
 }
 

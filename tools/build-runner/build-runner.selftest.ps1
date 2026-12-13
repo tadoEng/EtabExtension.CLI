@@ -21,6 +21,19 @@ function Expect-Failure([scriptblock]$Action,[string]$Predicate) {
     try { $null=& $Action } catch { $caught=$_.Exception.Message }
     Check ($caught -ceq $Predicate) "expected $Predicate, got $caught"
 }
+$script:RealFinalModelPath=${function:Get-BuildFinalModelPath}
+function Get-BuildFinalModelPath([IO.FileStream]$File) {
+    $resolved=& $script:RealFinalModelPath $File
+    if ($script:FakeMode -ceq 'rollback-junction-after-open') {
+        Set-TestRollbackJunction $script:RollbackForeign
+        $script:FakeMode='good'
+    }
+    $resolved
+}
+function Set-TestRollbackJunction([string]$Target) {
+    [IO.Directory]::Delete($script:RollbackJunction)
+    $null=New-Item -ItemType Junction -Path $script:RollbackJunction -Target $Target
+}
 $script:RealModelHash=${function:Get-BuildModelHash}
 function Get-BuildModelHash([string]$Path) {
     if ($script:FakeMode -ceq 'read-status-unchecked') { throw 'fixture: model hash unavailable' }
@@ -259,6 +272,9 @@ function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[
     if ($Verb -ceq 'check' -and $script:FakeMode -ceq 'rollback-replaced-after-check') {
         [IO.File]::AppendAllText($script:FakeModel,'changed during compilation')
     }
+    if ($Verb -ceq 'check' -and $script:FakeMode -ceq 'rollback-junction-after-check') {
+        Set-TestRollbackJunction $script:RollbackForeign
+    }
     if ($Verb -ceq 'check' -and $req.code -ceq 'compile error') { return 1 }
     return 0
 }
@@ -435,7 +451,7 @@ try {
         $null -eq (Get-BuildSession).completedAtSequence) "T32 C-SCALE receipt contradicts legacy row: $($answer[0])"
     'T32 altered C-SCALE row refused by Complete with or without a journal pin'
 
-    # A-7 mutations: pre-run failure logged as failed write; latch armed before compile; ids missing on a failure.
+    # A-7 mutations: refuse a mode-less BUILD; log a pre-run failure; latch before compile; omit failure IDs.
     function Assert-AnswerIds($Answer, $Session, [string]$Code) {
         Check ($Answer.Count -eq 2) 'A-7 every answer must have exactly two lines'
         Check ($Answer[1] -cmatch '^IDS session=([a-f0-9]{32}) run=([a-f0-9]{32}) digest=([a-f0-9]{64})$') 'A-7 IDS line'
@@ -446,6 +462,8 @@ try {
         return $ids
     }
     $session=New-TestSession
+    [void]$session.Remove('mode')
+    Save-BuildSession $session
     $examined=0; $script:RunCalls=0
     [IO.File]::WriteAllText($scriptFile,'compile error')
     $answer=@(Invoke-BuildArguments @('-Write','-Label','compile failure','-Script',$scriptFile))
@@ -454,9 +472,11 @@ try {
     Check ($state.sequence -eq 0 -and $rows.Count -eq 0) 'A-7 pre-run failure must not log or advance sequence'
     Check ($answer[0].StartsWith('FAILED host-check-exit ') -and -not $state.latched -and -not $state.pending -and $script:RunCalls -eq 0) 'A-7 compile failure must not latch or attach'
     $examined++
-    $code='SapModel.SetModelIsLocked(false);'
+    $code='SapModel.FrameObj.SetReleases();'
     [IO.File]::WriteAllText($scriptFile,$code)
+    $script:FakeMode='releases'
     $answer=@(Invoke-BuildArguments @('-Write','-Label','good','-Script',$scriptFile))
+    $script:FakeMode='good'
     $ids=Assert-AnswerIds $answer $session $code
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($answer[0] -ceq 'OK' -and -not $state.latched -and $script:RunCalls -eq 1 -and $state.sequence -eq 1 -and $rows.Count -eq 1 -and $rows[0].sequence -eq 1 -and $rows[0].runId -ceq $ids.run) 'A-7 good write after compile failure'
@@ -477,6 +497,7 @@ try {
     $state=Get-BuildSession; $rows=@(Read-BuildLog $state)
     Check ($answer.Count -eq 2 -and $answer[0] -ceq 'COMPLETE' -and $answer[1] -ceq "IDS session=$($session.id) run=- digest=-") 'A-7 compile failure retry must reach COMPLETE'
     Check ($state.sequence -eq 22 -and $rows.Count -eq 22 -and $script:RunCalls -eq 22 -and ($rows | Where-Object kind -CEQ 'compare' | Measure-Object examined -Sum).Sum -eq 231) 'A-7 completed sequence and comparison examined counts'
+    Check (-not $state.Contains('mode')) 'A-7 fixtures keep the completed BUILD mode-less'
     $examined++
     $code='SapModel.View.RefreshView(0, false);'
     [IO.File]::WriteAllText($scriptFile,$code)
@@ -1271,12 +1292,25 @@ try {
         Check ($script:RunCalls -eq $calls) 'another session cannot arm the write'
         $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$state.id
 
-        # Mutations: default an absent mode to BUILD or ignore the session,
+        # Mutations: treat missing mode as existing-model or ignore the session,
         # path or content binding. The foreign EDB has the same bytes.
         $oldMode=$state.mode
+        $state.mode=$null
+        Save-BuildSession $state
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'invalid mode' $setter } 'session-mode'
         [void]$state.Remove('mode')
         Save-BuildSession $state
-        Expect-Failure { Invoke-TestLockedJob 'Write' 'missing mode' $setter } 'session-mode'
+        Expect-Failure { Invoke-TestLockedJob 'Write' 'missing mode' $setter } 'rollback-version-required'
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$null
+        $state.completedAtSequence=$null
+        Save-BuildSession $state
+        foreach ($repair in @($setter, 'SapModel.SetModelIsLocked(false);')) {
+            $answer=Invoke-TestLockedJob 'Write' 'legacy repair after solve' $repair
+            Check ($answer.StartsWith('FAILED post-analysis-write') -and $script:RunCalls -eq $calls) 'mode-less BUILD rejects repair and unlock after solve'
+            $state=Get-BuildSession
+            if ($state.latched) { $state.latched=$false; Save-BuildSession $state }
+        }
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$state.id
         $state.mode=$oldMode
         Save-BuildSession $state
         $env:ETABEXT_EXPECTED_WRITE_SESSION='0'*32
@@ -1284,10 +1318,10 @@ try {
         $env:ETABEXT_EXPECTED_WRITE_SESSION=$state.id
         $foreign=Join-Path $script:TestRoot 'foreign.edb'
         [IO.File]::Copy($state.modelPath,$foreign,$true)
-        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH=$foreign
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH='\\?\'+$foreign
         $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256=Get-BuildHash $foreign
         Expect-Failure { Invoke-TestLockedJob 'Write' 'foreign model' $setter } 'rollback-model-path-mismatch'
-        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH=$state.modelPath
+        $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH='\\?\'+$state.modelPath
         $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256='0'*64
         Expect-Failure { Invoke-TestLockedJob 'Write' 'foreign bytes' $setter } 'rollback-model-hash-mismatch'
         Check ($script:RunCalls -eq $calls) 'identity refusals never attach'
@@ -1307,6 +1341,53 @@ try {
         } finally {
             $script:FakeMode='good'
             [IO.File]::WriteAllBytes($state.modelPath,$modelBytes)
+        }
+
+        # Mutations: compare the literal input path, skip either identity check,
+        # or open the name again for SHA-256. The compile-barrier case retargets
+        # the junction to identical bytes. The open-handle case uses other bytes.
+        foreach ($when in @('before-check','after-check','after-open')) {
+            $env:ETABEXT_EXPECTED_WRITE_SESSION=$null
+            $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$null
+            New-TestLockedSession
+            $state=Get-BuildSession
+            $state.mode='existing-model'
+            $original=Join-Path $script:TestRoot "rollback-original-$when"
+            $script:RollbackForeign=Join-Path $script:TestRoot "rollback-foreign-$when"
+            $script:RollbackJunction=Join-Path $script:TestRoot "rollback-alias-$when"
+            [void][IO.Directory]::CreateDirectory($original)
+            [void][IO.Directory]::CreateDirectory($script:RollbackForeign)
+            foreach ($target in @($original,$script:RollbackForeign)) {
+                [IO.File]::Copy($script:FakeModel,(Join-Path $target 'model.edb'))
+            }
+            if ($when -ceq 'after-open') {
+                [IO.File]::AppendAllText((Join-Path $script:RollbackForeign 'model.edb'),'other bytes')
+            }
+            $state.modelPath=Join-Path $script:RollbackJunction 'model.edb'
+            Save-BuildSession $state
+            $first=if ($when -ceq 'before-check') { $script:RollbackForeign } else { $original }
+            $null=New-Item -ItemType Junction -Path $script:RollbackJunction -Target $first
+            $env:ETABEXT_EXPECTED_WRITE_SESSION=$state.id
+            $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SESSION=$state.id
+            $env:ETABEXT_EXISTING_MODEL_ROLLBACK_PATH='\\?\'+(Join-Path $original 'model.edb')
+            $env:ETABEXT_EXISTING_MODEL_ROLLBACK_SHA256=Get-BuildHash $state.modelPath
+            $calls=$script:RunCalls
+            $checks=$script:CheckCalls
+            try {
+                if ($when -ceq 'before-check') {
+                    Expect-Failure { Invoke-TestLockedJob 'Write' 'junction retargeted' $setter } 'rollback-model-path-mismatch'
+                    Check ($script:CheckCalls -eq $checks) 'retarget before compile never checks'
+                } else {
+                    $script:FakeMode=if ($when -ceq 'after-open') { 'rollback-junction-after-open' } else { 'rollback-junction-after-check' }
+                    $answer=Invoke-TestLockedJob 'Write' 'junction retargeted after compile' $setter
+                    Check ($answer.StartsWith('FAILED rollback-model-path-mismatch') -and
+                        $script:CheckCalls -eq ($checks+1)) "retarget $when fails at the second check: $answer"
+                }
+                Check ($script:RunCalls -eq $calls) 'retargeted junction never attaches'
+            } finally {
+                $script:FakeMode='good'
+                [IO.Directory]::Delete($script:RollbackJunction)
+            }
         }
     } finally {
         foreach ($envName in $rollbackNames) {
