@@ -31,6 +31,7 @@ public class SaveModelService : ISaveModelService
     /// v2.3 §2): the stamp would describe a file this call did not write.
     /// </summary>
     public const string SaveNotObservedCode = "ETABS_SAVE_NOT_OBSERVED";
+    public const string SaveReadbackUnverifiedCode = "ETABS_SAVE_READBACK_UNVERIFIED";
 
     /// <summary>
     /// The requested file is not the document the caller expected (<c>expectedDocument</c>),
@@ -130,6 +131,7 @@ public class SaveModelService : ISaveModelService
         }
 
         var activeOperation = EtabsModelOpen.ReadCurrentPathOperation;
+        var saveReturnedZero = false;
         try
         {
             var before = api.GetModelFilename();
@@ -160,6 +162,7 @@ public class SaveModelService : ISaveModelService
                     EtabsApiDiagnosticFormatter.ApiReturn(activeOperation, saveReturnCode));
             }
 
+            saveReturnedZero = true;
             // IMMEDIATELY after SaveFile returned 0, in this same call: the flag is read
             // before anything else runs (card v2.4 §1).
             var signal = ReadSignal(api);
@@ -175,7 +178,13 @@ public class SaveModelService : ISaveModelService
             }
 
             activeOperation = EtabsModelOpen.ReadCurrentPathOperation;
-            var after = api.GetModelFilename();
+            var after = api.ReadCurrentModel().FilePath;
+            if (after is null
+                || !string.Equals(Path.GetFullPath(after), requested, StringComparison.OrdinalIgnoreCase))
+            {
+                return UnverifiedReadback($"ETABS reported '{EtabsCurrentModelPath.Describe(after)}' for '{requested}'.");
+            }
+
             Console.Error.WriteLine($"✓ Saved: {Path.GetFileName(requested)}");
             return Result.Ok(new SaveModelData
             {
@@ -192,10 +201,16 @@ public class SaveModelService : ISaveModelService
         }
         catch (Exception exception)
         {
-            return Result.Fail<SaveModelData>(
-                EtabsApiDiagnosticFormatter.Exception(activeOperation, exception));
+            var diagnostic = EtabsApiDiagnosticFormatter.Exception(activeOperation, exception);
+            return saveReturnedZero && activeOperation == EtabsModelOpen.ReadCurrentPathOperation
+                ? UnverifiedReadback(diagnostic)
+                : Result.Fail<SaveModelData>(diagnostic);
         }
     }
+
+    private static Result<SaveModelData> UnverifiedReadback(string detail) =>
+        Result.Fail<SaveModelData>(EtabsApiDiagnosticFormatter.Bounded(
+            $"[{SaveReadbackUnverifiedCode}] cFile.Save returned 0 but the save outcome is uncertain. {detail}"));
 
     /// <summary>
     /// Null when ETABS's current model is the requested file, otherwise the refusal.

@@ -42,14 +42,8 @@ public class CloseModelService : ICloseModelService
 
     private static Result<CloseModelData> CloseOnApp(ETABSApplication app, bool save)
     {
-        var reportedPath = EtabsCurrentModelPath.Read(app);
-        var currentFile = EtabsCurrentModelPath.ResolveOpenFile(reportedPath);
-
-        Console.Error.WriteLine(
-            $"ℹ Currently open: {(currentFile is null ? "(none)" : Path.GetFileName(currentFile))}");
-
         return CompleteClose(
-            reportedPath,
+            EtabsCurrentModelPath.Read(app),
             save,
             path =>
             {
@@ -74,40 +68,19 @@ public class CloseModelService : ICloseModelService
             });
     }
 
-    /// <summary>
-    /// The close sequence over injectable CSI calls.
-    ///
-    /// <para><paramref name="reportedPath"/> is what ETABS answered for "which model is
-    /// current", and only a value that names a FILE may reach <c>cFile.Save</c>. Saving
-    /// to a folder is not a harmless no-op: at best the call fails, at worst ETABS writes
-    /// an extensionless file named after the folder.</para>
-    ///
-    /// <para>A non-blank answer that names no file therefore fails a requested save
-    /// outright rather than silently skipping it, while an unsaved close still clears the
-    /// workspace, because that is the recovery path and it does not depend on the path. A
-    /// BLANK answer is the separate, long-standing case and keeps its behavior: nothing is
-    /// loaded, so a requested save has nothing to write and the close succeeds with
-    /// <c>wasSaved: false</c>.</para>
-    /// </summary>
+    /// <summary>Closes an identified model or clears a verified empty workspace.</summary>
     internal static Result<CloseModelData> CompleteClose(
-        string? reportedPath,
+        ModelPathReading current,
         bool save,
         Func<string, int> saveFile,
         Func<eUnits, int> initializeNewModel)
     {
-        var currentFile = EtabsCurrentModelPath.ResolveOpenFile(reportedPath);
-        if (EtabsCurrentModelPath.ReportedWithoutFileName(reportedPath))
-        {
-            var reported = EtabsCurrentModelPath.Describe(reportedPath);
-            if (save)
-            {
-                return Result.Fail<CloseModelData>(EtabsApiDiagnosticFormatter.Bounded(
-                    $"Save requested but ETABS names no current model file (reported '{reported}'); " +
-                    "model remains open"));
-            }
+        if (current.State == ModelPathState.Unverified)
+            return Result.Fail<CloseModelData>(current.IdentityError());
 
-            Console.Error.WriteLine($"⚠ ETABS names no current model file (reported '{reported}')");
-        }
+        var currentFile = current.FilePath;
+        Console.Error.WriteLine(
+            $"ℹ Currently open: {(currentFile is null ? "(none)" : Path.GetFileName(currentFile))}");
 
         var hasFile = currentFile is not null;
         if (save && hasFile)

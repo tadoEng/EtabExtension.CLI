@@ -88,7 +88,7 @@ internal sealed class EtabsInspectionApi(ETABSApplication application) : IEtabsI
 
     public int SetPresentUnits(eUnits units) => Model.SetPresentUnits(units);
 
-    public string? GetModelFilename() => EtabsCurrentModelPath.Read(application);
+    public string? GetModelFilename() => EtabsCurrentModelPath.Read(application).FilePath;
 
     public bool GetModelIsLocked() => Model.GetModelIsLocked();
 

@@ -66,15 +66,28 @@ public sealed class CurrentModelPathTests
 
     // ── get-status ───────────────────────────────────────────────────────────
 
-    [Theory]
-    [InlineData(Folder)]
-    [InlineData(@"D:\Models")]
-    public void StatusNeverReportsSomethingThatIsNotAFileAsTheOpenModel(string reported)
+    // Mutation: collapse an unverified read to NoModel.
+    [Fact]
+    public void StatusReportsAnUnverifiedIdentityWithoutPublishingAnEmptyWorkspace()
     {
-        var data = Compose(reported);
+        var current = EtabsCurrentModelPath.Read(() => Folder, _ => "model.$et");
+        var result = GetStatusService.ComposeStatus(
+            current, () => throw new InvalidOperationException("status details must not be read"));
 
-        Assert.Null(data.OpenFilePath);
-        Assert.False(data.IsModelOpen);
+        Assert.False(result.Success);
+        Assert.Null(result.Data);
+        Assert.Contains(EtabsApiErrorCodes.ModelIdentityUnverified, result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StatusPublishesAnEmptyWorkspaceWhenEtabsReportsOne()
+    {
+        var current = EtabsCurrentModelPath.Read(() => Folder, _ => "");
+        var result = Compose(current);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Null(result.Data!.OpenFilePath);
+        Assert.False(result.Data.IsModelOpen);
     }
 
     /// <summary>
@@ -85,7 +98,9 @@ public sealed class CurrentModelPathTests
     [Fact]
     public void StatusReportsTheFullFilePathOfTheOpenModelAndCarriesEveryFieldThrough()
     {
-        var data = Compose(ModelFile);
+        var result = Compose(ModelPathReading.FromFilename(ModelFile));
+        Assert.True(result.Success, result.Error);
+        var data = result.Data!;
 
         Assert.Equal(ModelFile, data.OpenFilePath);
         Assert.True(data.IsModelOpen);
@@ -99,16 +114,17 @@ public sealed class CurrentModelPathTests
         Assert.Null(data.UnitSystem);
     }
 
-    private static GetStatusData Compose(string? reported) =>
-        GetStatusService.ComposeStatus(
-            reported,
-            pid: 1234,
-            EtabsInstanceOwnership.Managed,
-            [1234],
-            etabsVersion: "23.3.0",
-            isLocked: true,
-            isAnalyzed: false,
-            unitSystem: null);
+    private static EtabExtension.CLI.Shared.Common.Result<GetStatusData> Compose(ModelPathReading current) =>
+        GetStatusService.ComposeStatus(current, () => new GetStatusData
+        {
+            IsRunning = true,
+            Pid = 1234,
+            Ownership = EtabsInstanceOwnership.Managed,
+            ObservedPids = [1234],
+            EtabsVersion = "23.3.0",
+            IsLocked = true,
+            IsAnalyzed = false
+        });
 
     // ── unlock-model ─────────────────────────────────────────────────────────
 
@@ -151,15 +167,18 @@ public sealed class CurrentModelPathTests
 
     // ── close-model ──────────────────────────────────────────────────────────
 
-    [Fact]
-    public void CloseNeverHandsAValueThatNamesNoFileToSaveFile()
+    // Mutation: collapse an unverified read to NoModel.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CloseWithUnverifiedIdentityNeverSavesOrInitializes(bool save)
     {
         var savedPaths = new List<string>();
         var initializeCount = 0;
 
         var result = CloseModelService.CompleteClose(
-            Folder,
-            save: true,
+            EtabsCurrentModelPath.Read(() => Folder, _ => "model.$et"),
+            save,
             path =>
             {
                 savedPaths.Add(path);
@@ -174,16 +193,16 @@ public sealed class CurrentModelPathTests
         Assert.False(result.Success);
         Assert.Empty(savedPaths);
         Assert.Equal(0, initializeCount);
-        Assert.Contains(Folder, result.Error, StringComparison.Ordinal);
+        Assert.Contains(EtabsApiErrorCodes.ModelIdentityUnverified, result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void CloseWithoutSavingClearsAWorkspaceThatNamesNoFile()
+    public void CloseWithSaveClearsAVerifiedEmptyWorkspaceWithoutSaving()
     {
         var result = CloseModelService.CompleteClose(
-            Folder,
-            save: false,
-            _ => 0,
+            EtabsCurrentModelPath.Read(() => Folder, _ => ""),
+            save: true,
+            _ => throw new InvalidOperationException("save must not run"),
             _ => 0);
 
         Assert.True(result.Success);
@@ -198,7 +217,7 @@ public sealed class CurrentModelPathTests
         eUnits? initializedUnits = null;
 
         var result = CloseModelService.CompleteClose(
-            ModelFile,
+            ModelPathReading.FromFilename(ModelFile),
             save: true,
             path =>
             {
@@ -226,8 +245,10 @@ public sealed class CurrentModelPathTests
     public void ReadsTheEdbIdentityFromTheReportedFolderAndShortName(
         string folder, string shortName, string expected)
     {
-        Assert.Equal(expected, EtabsCurrentModelPath.Read(
-            () => folder, includePath => includePath ? @"C:\Working\model.$et" : shortName));
+        var current = EtabsCurrentModelPath.Read(
+            () => folder, includePath => includePath ? @"C:\Working\model.$et" : shortName);
+        Assert.Equal(ModelPathState.Path, current.State);
+        Assert.Equal(expected, current.FilePath);
     }
 
     // Mutations: fall back to the full path or allow an unusable folder or filename.
@@ -237,21 +258,28 @@ public sealed class CurrentModelPathTests
     [InlineData(@"Working\Nested", "model.EDB")]
     [InlineData(@"C:\Working", "model.$et")]
     [InlineData(@"C:\Working", @"D:\Other\model.EDB")]
-    public void UnusableIdentityInputsGiveNoIdentity(string folder, string shortName)
+    [InlineData(@"C:\Working", "invalid?.edb")]
+    [InlineData(@"C:\Working", ".edb")]
+    public void UnusableIdentityInputsAreUnverified(string folder, string shortName)
     {
-        Assert.Null(EtabsCurrentModelPath.Read(
-            () => folder, includePath => includePath ? @"C:\Working\model.$et" : shortName));
+        var current = EtabsCurrentModelPath.Read(
+            () => folder, includePath => includePath ? @"C:\Working\model.$et" : shortName);
+        Assert.Equal(ModelPathState.Unverified, current.State);
+        Assert.Null(current.FilePath);
     }
-    // Mutation: swallow a failed COM read and continue as if the model were unset.
+    // Mutation: collapse a failed COM read to NoModel.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void FailedIdentityReadsReachTheCommandErrorPath(bool folderFails)
+    public void FailedIdentityReadsAreUnverified(bool folderFails)
     {
         var failure = new InvalidOperationException("simulated COM read failure");
-        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
-            EtabsCurrentModelPath.Read(
-                () => folderFails ? throw failure : Folder,
-                _ => throw failure)));
+        var current = EtabsCurrentModelPath.Read(
+            () => folderFails ? throw failure : Folder,
+            _ => throw failure);
+
+        Assert.Equal(ModelPathState.Unverified, current.State);
+        Assert.Null(current.FilePath);
+        Assert.Contains("simulated COM read failure", current.IdentityError(), StringComparison.Ordinal);
     }
 }

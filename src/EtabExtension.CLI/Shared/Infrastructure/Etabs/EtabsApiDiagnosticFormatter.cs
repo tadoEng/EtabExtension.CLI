@@ -5,6 +5,7 @@ public static class EtabsApiErrorCodes
     public const string ComOperationFailed = "ETABS_COM_OPERATION_FAILED";
     public const string ApiCallFailed = "ETABS_API_CALL_FAILED";
     public const string InfrastructureOperationFailed = "ETABS_INFRASTRUCTURE_OPERATION_FAILED";
+    public const string ModelIdentityUnverified = "ETABS_MODEL_IDENTITY_UNVERIFIED";
 
     /// <summary>
     /// A CSI call reported success but the resulting model state contradicts it —

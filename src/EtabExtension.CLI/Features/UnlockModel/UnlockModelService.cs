@@ -42,7 +42,11 @@ public class UnlockModelService : IUnlockModelService
     private static Result<UnlockModelData> UnlockOnApp(ETABSApplication app, string filePath)
     {
             // Guard: file must already be open
-            var notOpen = ValidateRequestedFileIsOpen(EtabsCurrentModelPath.Read(app), filePath);
+            var current = EtabsCurrentModelPath.Read(app);
+            if (current.State == ModelPathState.Unverified)
+                return Result.Fail<UnlockModelData>(current.IdentityError());
+
+            var notOpen = ValidateRequestedFileIsOpen(current.FilePath, filePath);
             if (notOpen is not null)
             {
                 return Result.Fail<UnlockModelData>(notOpen);

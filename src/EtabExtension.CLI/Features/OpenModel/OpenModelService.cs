@@ -105,8 +105,12 @@ public class OpenModelService : IOpenModelService
             if (app is null)
                 return Result.Fail<OpenModelData>("ETABS process identity was selected but COM attach failed.");
 
-            var currentPath = EtabsCurrentModelPath.Read(app);
-            var hasCurrentFile = !string.IsNullOrEmpty(currentPath);
+            var current = EtabsCurrentModelPath.Read(app);
+            if (current.State == ModelPathState.Unverified)
+                return Result.Fail<OpenModelData>(current.IdentityError());
+
+            var currentPath = current.FilePath;
+            var hasCurrentFile = currentPath is not null;
 
             Console.Error.WriteLine(
                 $"ℹ Currently open: {(hasCurrentFile ? Path.GetFileName(currentPath) : "(none)")}");

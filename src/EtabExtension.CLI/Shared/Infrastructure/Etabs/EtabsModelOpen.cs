@@ -21,6 +21,9 @@ public interface IEtabsModelFileApi
     /// <summary>The fully qualified EDB path, or null when ETABS supplies no identity.</summary>
     string? GetModelFilename();
 
+    /// <summary>The identity reading used before a destructive transition.</summary>
+    ModelPathReading ReadCurrentModel() => ModelPathReading.FromFilename(GetModelFilename());
+
     /// <summary><c>cFile.Save</c> — zero on success.</summary>
     int SaveFile(string filePath);
 
@@ -45,7 +48,9 @@ internal sealed class EtabsModelFileApi(
     public ChangeSignalReading ReadChangeSignal() =>
         (changeSignal ?? new UnsupportedChangeSignalSource()).Read(application);
 
-    public string? GetModelFilename() => EtabsCurrentModelPath.Read(application);
+    public ModelPathReading ReadCurrentModel() => EtabsCurrentModelPath.Read(application);
+
+    public string? GetModelFilename() => ReadCurrentModel().FilePath;
 
     public int SaveFile(string filePath) => application.Model.Files.SaveFile(filePath);
 
@@ -176,14 +181,16 @@ public static class EtabsModelOpen
         var activeOperation = ReadCurrentPathOperation;
         try
         {
-            var currentPath = api.GetModelFilename();
-            var hasCurrentFile = !string.IsNullOrEmpty(currentPath);
+            var current = api.ReadCurrentModel();
+            if (current.State == ModelPathState.Unverified)
+                return Result.Fail<ModelOpenOutcome>(current.IdentityError());
 
-            if (hasCurrentFile && save)
+            var currentPath = current.FilePath;
+            if (currentPath is not null && save)
             {
                 Console.Error.WriteLine("ℹ Saving current file...");
                 activeOperation = SaveOperation;
-                var saveReturnCode = api.SaveFile(currentPath!);
+                var saveReturnCode = api.SaveFile(currentPath);
                 if (saveReturnCode != 0)
                 {
                     return Result.Fail<ModelOpenOutcome>(
@@ -214,7 +221,7 @@ public static class EtabsModelOpen
             return Result.Ok(new ModelOpenOutcome(
                 filePath,
                 resolvedPath,
-                hasCurrentFile ? currentPath : null));
+                currentPath));
         }
         catch (Exception exception)
         {

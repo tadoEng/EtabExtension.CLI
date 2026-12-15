@@ -1,4 +1,5 @@
 using EtabExtension.CLI.Features.CloseModel;
+using EtabExtension.CLI.Shared.Infrastructure.Etabs;
 using ETABSv1;
 using Xunit;
 
@@ -12,7 +13,7 @@ public sealed class CloseModelServiceTests
         var initializeCount = 0;
 
         var result = CloseModelService.CompleteClose(
-            @"C:\models\tower.edb",
+            ModelPathReading.FromFilename(@"C:\models\tower.edb"),
             save: true,
             _ => 7,
             _ =>
@@ -34,7 +35,7 @@ public sealed class CloseModelServiceTests
         eUnits? initializedUnits = null;
 
         var result = CloseModelService.CompleteClose(
-            path,
+            ModelPathReading.FromFilename(path),
             save: true,
             value =>
             {
@@ -61,7 +62,7 @@ public sealed class CloseModelServiceTests
         var initializeCount = 0;
 
         var result = CloseModelService.CompleteClose(
-            @"C:\models\tower.edb",
+            ModelPathReading.FromFilename(@"C:\models\tower.edb"),
             save: false,
             _ =>
             {

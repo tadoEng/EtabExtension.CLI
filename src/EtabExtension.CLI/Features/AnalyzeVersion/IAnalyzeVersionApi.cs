@@ -76,7 +76,7 @@ internal sealed class EtabsAnalyzeVersionApi(
 {
     private cSapModel Model => application.SapModel;
 
-    public string? GetModelFilename() => EtabsCurrentModelPath.Read(application);
+    public string? GetModelFilename() => EtabsCurrentModelPath.Read(application).FilePath;
 
     public int GetDatabaseUnits(out int force, out int length, out int temperature)
     {

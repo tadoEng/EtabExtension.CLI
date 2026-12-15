@@ -25,6 +25,25 @@ public sealed class SaveModelServiceTests
         Assert.Equal(Working, api.SavedPath);
         Assert.Equal(Working, result.Data!.FilePath);
         Assert.Equal(Working, result.Data.ReportedBefore);
+        Assert.Equal(Working, result.Data.ReportedAfter);
+    }
+
+    // Mutation: accept cFile.Save and a changed stamp without matching readback.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(@"D:\Project\.etabs-ext\main\working\model.$et")]
+    [InlineData(@"D:\Project\.etabs-ext\main\working\another.edb")]
+    public void AChangedStampWithUnverifiedOrDifferentReadbackIsAnUncertainSave(string? reportedAfter)
+    {
+        var api = new FakeModelFileApi { CurrentPath = Working, AfterSave = () => reportedAfter };
+
+        var result = Save(Working, api);
+
+        Assert.Equal(1, api.SaveCalls);
+        Assert.Equal(Working, api.SavedPath);
+        Assert.False(result.Success);
+        Assert.Null(result.Data);
+        Assert.Contains(SaveModelService.SaveReadbackUnverifiedCode, result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -109,7 +128,10 @@ public sealed class SaveModelServiceTests
         public int SaveReturn { get; init; }
         public bool ThrowOnSave { get; init; }
 
-        public string? GetModelFilename() => CurrentPath;
+        public Func<string?>? AfterSave { get; init; }
+
+        public string? GetModelFilename() =>
+            SaveCalls > 0 && AfterSave is not null ? AfterSave() : CurrentPath;
 
         public int SaveFile(string filePath)
         {
