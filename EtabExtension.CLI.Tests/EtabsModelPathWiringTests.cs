@@ -7,7 +7,10 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using EtabExtension.CLI.Features.AnalyzeVersion;
 using EtabExtension.CLI.Features.CloseModel;
+using EtabExtension.CLI.Features.OpenModel;
+using EtabExtension.CLI.Features.Serve.Inspection;
 using EtabExtension.CLI.Features.GetStatus;
 using EtabExtension.CLI.Features.UnlockModel;
 using EtabExtension.CLI.Shared.Infrastructure.Etabs;
@@ -15,23 +18,7 @@ using Xunit;
 
 namespace EtabExtension.CLI.Tests;
 
-/// <summary>
-/// The revert guard for #21.
-///
-/// <para>Every behavioral test in this repo reaches the ETABS boundary through an
-/// injected seam, because <c>ETABSApplication</c> and <c>ETABSModel</c> are sealed and
-/// cannot be faked. That is exactly where this bug lived: the seams were right and the
-/// wiring — the one line that picks which CSI call to make — was wrong, so swapping the
-/// call back left every test green.</para>
-///
-/// <para>These tests therefore assert on compiled IL, and they scan the WHOLE production
-/// assembly rather than a list of known files. A hand-enumerated list rots toward a false
-/// pass: it certifies a tree in which some other command still calls the folder-returning
-/// API. Instead every production type is walked, and only an explicitly named allow-list
-/// may make the call at all — a new caller fails on the day it is written. The test
-/// project compiles the production sources directly, so the assembly inspected here is
-/// the same code the sidecar ships.</para>
-/// </summary>
+/// <summary>Guards the production routes to the shared EDB identity read.</summary>
 public sealed class EtabsModelPathWiringTests
 {
     private const string FolderReturningCall = "GetModelFilepath";
@@ -43,128 +30,26 @@ public sealed class EtabsModelPathWiringTests
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> ProductionCalls =
         ILCalls.ByProductionType(typeof(EtabsCurrentModelPath).Assembly);
 
-    /// <summary>
-    /// The complete set of production types permitted to ask ETABS which model is open.
-    /// Deliberately a set rather than a claim of uniqueness: the Mode A commands and the
-    /// model-open path are separate readers. Anything not listed must go through one of
-    /// them.
-    /// </summary>
-    private static readonly string[] ModelPathReaders =
-    [
-        // The Mode A reader (#21): get-status, unlock-model, close-model.
-        "EtabExtension.CLI.Shared.Infrastructure.Etabs.EtabsCurrentModelPath",
-
-        // The serve inspection wrapper. Already correct before #21 — the in-repo
-        // precedent that the right call was known all along.
-        "EtabExtension.CLI.Features.Serve.Inspection.EtabsInspectionApi",
-
-        // The model-open path. Today that is OpenModelService reading directly; on
-        // codex/alpha-19-snapshot-export it becomes EtabsModelFileApi behind
-        // IEtabsModelFileApi. Both are named so this list is true before AND after those
-        // two branches compose. Folding either onto EtabsCurrentModelPath.Read is
-        // follow-up work, not something this guard should pre-empt.
-        "EtabExtension.CLI.Features.OpenModel.OpenModelService",
-        "EtabExtension.CLI.Shared.Infrastructure.Etabs.EtabsModelFileApi"
-    ];
-
-    /// <summary>
-    /// Types permitted to call the folder-returning API. CLI #19 repaired
-    /// <c>OpenModelService</c>, so this list has reached its intended terminal state:
-    /// empty.
-    ///
-    /// <para>Empty is the strong state, not a disabled one —
-    /// <see cref="NothingOutsideThePendingRepairsCallsTheFolderReturningApi"/> subtracts
-    /// this list from a whole-assembly scan, so with nothing to subtract it now bans the
-    /// call everywhere. Do not add an entry without a tracked defect and a reason;
-    /// <see cref="ThePendingFolderApiRepairListHasNoStaleEntries"/> forces any entry back
-    /// out once its type is repaired.</para>
-    /// </summary>
-    private static readonly string[] PendingFolderApiRepairs = [];
-
-    /// <summary>
-    /// The whole-assembly rule. A fifth command that reads the current model itself,
-    /// rather than through a declared reader, fails here the day it is written.
-    /// </summary>
     [Fact]
-    public void OnlyTheDeclaredReadersAskEtabsForTheCurrentModelPath()
+    public void OnlyTheCanonicalReaderCallsBothCsiModelPathApis()
     {
-        var offenders = ProductionCalls
-            .Where(type => type.Value.Any(IsCsiModelPathCall))
-            .Select(type => type.Key)
-            .Where(name => !ModelPathReaders.Contains(name, StringComparer.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+        var readers = ProductionCalls.Where(type => type.Value.Any(IsCsiModelPathCall)).ToArray();
 
-        Assert.True(
-            offenders.Length == 0,
-            $"These types ask ETABS for the current model path directly: {string.Join(", ", offenders)}. " +
-            $"Read it through {typeof(EtabsCurrentModelPath).FullName}.Read instead, or — if this is a " +
-            "genuinely new reader — add it to ModelPathReaders with the reason.");
+        var reader = Assert.Single(readers);
+        Assert.Equal(typeof(EtabsCurrentModelPath).FullName, reader.Key);
+        Assert.Contains(reader.Value, call => IsCall(call, FolderReturningCall));
+        Assert.Contains(reader.Value, call => IsCall(call, FileReturningCall));
     }
 
-    /// <summary>
-    /// The folder-returning call is banned outright, everywhere, save for the named
-    /// holdouts another branch is repairing.
-    /// </summary>
-    [Fact]
-    public void NothingOutsideThePendingRepairsCallsTheFolderReturningApi()
-    {
-        var offenders = ProductionCalls
-            .Where(type => type.Value.Any(call => IsCall(call, FolderReturningCall)))
-            .Select(type => type.Key)
-            .Where(name => !PendingFolderApiRepairs.Contains(name, StringComparer.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.True(
-            offenders.Length == 0,
-            $"These types call {FolderReturningCall}(): {string.Join(", ", offenders)}. It returns the " +
-            "model's FOLDER, not its file path — it cannot be saved back, cannot confirm which model is " +
-            $"open, and can never path-match a .edb. Use {FileReturningCall}(includePath: true).");
-    }
-
-    /// <summary>
-    /// Keeps the holdout list honest in the other direction: an entry that no longer makes
-    /// the call is a repaired type, and leaving it listed quietly re-opens the hole.
-    /// </summary>
-    [Fact]
-    public void ThePendingFolderApiRepairListHasNoStaleEntries()
-    {
-        // Report every stale entry at once, not just the first: these are deleted during
-        // composition with the branch that repairs them.
-        var repaired = PendingFolderApiRepairs
-            .Where(name => !Calls(name).Any(call => IsCall(call, FolderReturningCall)))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.True(
-            repaired.Length == 0,
-            $"These types no longer call {FolderReturningCall}(): {string.Join(", ", repaired)}. " +
-            "Delete their entries from PendingFolderApiRepairs so the whole-assembly ban covers them too.");
-    }
-
-    /// <summary>
-    /// The one line the whole issue turns on. Also proves the scanner is not vacuous: it
-    /// has to find a real call for this to pass.
-    /// </summary>
-    [Fact]
-    public void TheCanonicalReaderAsksEtabsForTheModelFileNameAndNeverTheFilepath()
-    {
-        var calls = Calls(typeof(EtabsCurrentModelPath).FullName!);
-
-        Assert.Contains(calls, call => IsCall(call, FileReturningCall));
-        Assert.DoesNotContain(calls, call => IsCall(call, FolderReturningCall));
-    }
-
-    /// <summary>
-    /// The routing rule for the three commands #21 repairs, stated positively: they must
-    /// go THROUGH the canonical reader, not merely avoid the wrong call.
-    /// </summary>
     [Theory]
     [InlineData(typeof(GetStatusService))]
     [InlineData(typeof(UnlockModelService))]
     [InlineData(typeof(CloseModelService))]
-    public void ModeACommandsReadTheCurrentModelOnlyThroughTheCanonicalReader(Type service)
+    [InlineData(typeof(EtabsModelFileApi))]
+    [InlineData(typeof(EtabsInspectionApi))]
+    [InlineData(typeof(EtabsAnalyzeVersionApi))]
+    [InlineData(typeof(OpenModelService))]
+    public void ModelPathReadersUseTheCanonicalReader(Type service)
     {
         ArgumentNullException.ThrowIfNull(service);
         var calls = Calls(service.FullName!);

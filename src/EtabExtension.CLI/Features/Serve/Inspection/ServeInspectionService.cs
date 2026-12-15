@@ -29,7 +29,8 @@ public sealed class ServeInspectionService : IServeInspectionService
                 "Managed ETABS session record is unavailable; model identity cannot be established.");
         }
 
-        var modelPath = api.GetModelFilename();
+        var modelPath = api.GetModelFilename()
+            ?? throw new InvalidOperationException("ETABS did not report an open EDB.");
         var ret = api.GetCaseStatus(out var caseNames, out var statuses);
         RequireSuccess("cAnalyze.GetCaseStatus", ret);
         var finishedCaseCount = statuses.Count(status => status == 4);

@@ -20,8 +20,7 @@ namespace EtabExtension.CLI.Features.SaveModel;
 ///
 /// <para>Why it must be the open model. Saving one model's content over a different
 /// <c>.edb</c> would be a silent overwrite of its own. The requested file must be the
-/// model ETABS has open, by path or by file identity. The <c>.$et</c> sibling ETABS
-/// reports after a UI save of that same model counts as the model.</para>
+/// model ETABS has open, by EDB path or by file identity.</para>
 /// </summary>
 public class SaveModelService : ISaveModelService
 {
@@ -202,9 +201,7 @@ public class SaveModelService : ISaveModelService
     /// Null when ETABS's current model is the requested file, otherwise the refusal.
     ///
     /// <para>Accepted: the same full path (case-insensitive), a different spelling of the
-    /// same file by identity, or the <c>.$et</c> sibling of the requested file (same
-    /// folder, same name). Nothing else — in particular not a blank answer, a folder, or
-    /// an <c>.e2k</c> that an export left as the current name.</para>
+    /// same EDB by file identity.</para>
     /// </summary>
     internal static string? ValidateOpenModelIs(
         string? reportedPath,
@@ -220,11 +217,6 @@ public class SaveModelService : ISaveModelService
                 return null;
             }
 
-            if (IsLockSiblingOf(currentFull, requestedFullPath))
-            {
-                return null;
-            }
-
             if (File.Exists(currentFull)
                 && compareIdentity(requestedFullPath, currentFull).Match == FileIdentityMatch.Same)
             {
@@ -236,13 +228,6 @@ public class SaveModelService : ISaveModelService
             $"Refusing to save: ETABS has '{EtabsCurrentModelPath.Describe(reportedPath)}' open, " +
             $"not '{requestedFullPath}'. Saving would write one model over another.");
     }
-
-    internal static bool IsLockSiblingOf(string currentFull, string requestedFullPath) =>
-        string.Equals(Path.GetExtension(currentFull), ".$et", StringComparison.OrdinalIgnoreCase)
-        && string.Equals(
-            Path.ChangeExtension(currentFull, null),
-            Path.ChangeExtension(requestedFullPath, null),
-            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A signal that throws is not "clean": it is an incomplete signal, so the stamp is

@@ -105,12 +105,7 @@ public class OpenModelService : IOpenModelService
             if (app is null)
                 return Result.Fail<OpenModelData>("ETABS process identity was selected but COM attach failed.");
 
-            // GetModelFilename(true) is Cardex-verified to return the full path.
-            // GetModelFilepath() is NOT interchangeable with it: a supervised live run
-            // observed that call answering with the model's folder and no file name,
-            // which cFile.Save cannot write back to. See EtabsModelOpen.OpenOnApp for
-            // the evidence.
-            var currentPath = app.Model.ModelInfo.GetModelFilename(includePath: true);
+            var currentPath = EtabsCurrentModelPath.Read(app);
             var hasCurrentFile = !string.IsNullOrEmpty(currentPath);
 
             Console.Error.WriteLine(

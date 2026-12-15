@@ -27,21 +27,6 @@ public sealed class SaveModelServiceTests
         Assert.Equal(Working, result.Data.ReportedBefore);
     }
 
-    [Fact]
-    public void AcceptsTheLockSiblingEtabsReportsAfterAUiSave()
-    {
-        // Observed live: after Ctrl+S ETABS named its document model.$et.
-        var api = new FakeModelFileApi
-        {
-            CurrentPath = @"D:\Project\.etabs-ext\main\working\model.$et",
-        };
-
-        var result = Save(Working, api);
-
-        Assert.True(result.Success, result.Error);
-        Assert.Equal(Working, api.SavedPath);
-    }
-
     [Theory]
     [InlineData(@"D:\Project\.etabs-ext\main\v2\model.e2k")]
     [InlineData(@"D:\Project\.etabs-ext\main\v2\model.edb")]

@@ -15,24 +15,10 @@ public sealed record ModelOpenOutcome(
     string ResolvedPath,
     string? PreviousFilePath);
 
-/// <summary>
-/// The three CSI calls a model open needs, behind one named seam.
-///
-/// <para>This exists so the calls are chosen once, in one reviewable place, instead
-/// of being spelled out as anonymous lambdas at each call site. The choice of
-/// <c>GetModelFilename</c> over <c>GetModelFilepath</c> was a shipped defect; naming
-/// the contract here — and testing through this interface — is what keeps it
-/// chosen.</para>
-/// </summary>
+/// <summary>The CSI operations used to open and verify a model.</summary>
 public interface IEtabsModelFileApi
 {
-    /// <summary>
-    /// The FULL PATH of the currently loaded model, or empty when none is loaded.
-    ///
-    /// <para>Implementations must use <c>cSapModel.GetModelFilename(IncludePath: true)</c>.
-    /// The folder-returning call is NOT a substitute — see
-    /// <see cref="EtabsModelFileApi.GetModelFilename"/> for the evidence.</para>
-    /// </summary>
+    /// <summary>The fully qualified EDB path, or null when ETABS supplies no identity.</summary>
     string? GetModelFilename();
 
     /// <summary><c>cFile.Save</c> — zero on success.</summary>
@@ -59,26 +45,7 @@ internal sealed class EtabsModelFileApi(
     public ChangeSignalReading ReadChangeSignal() =>
         (changeSignal ?? new UnsupportedChangeSignalSource()).Read(application);
 
-    /// <summary>
-    /// Reads the current model with GetModelFilename, NOT the folder-returning call.
-    ///
-    /// <para>Cardex verifies only the call used here: <c>cSapModel.GetModelFilename</c>
-    /// returns the full path when <c>IncludePath</c> is true. It says nothing about
-    /// the other one beyond "returns the filepath of the current model", and
-    /// EtabSharp's own XML doc calls that one the "full filepath" — so the docs do not
-    /// distinguish them.</para>
-    ///
-    /// <para>The distinction is an OBSERVED behavior, not a documented one. The
-    /// supervised live run of snapshot-export against
-    /// <c>D:\Work\tadoEng\TestModel\sample_v2.EDB</c> (ETABS 23.3.0) had the primitive
-    /// wired to the folder call and failed its own confirmation with an empty
-    /// <c>opened=</c> field; the same session's <c>get-status</c> reported
-    /// <c>openFilePath</c> as <c>"D:\Work\tadoEng\TestModel\"</c> — the FOLDER, with no
-    /// file name. Re-verify empirically before trusting the folder call as a file path
-    /// anywhere.</para>
-    /// </summary>
-    public string? GetModelFilename() =>
-        application.Model.ModelInfo.GetModelFilename(includePath: true);
+    public string? GetModelFilename() => EtabsCurrentModelPath.Read(application);
 
     public int SaveFile(string filePath) => application.Model.Files.SaveFile(filePath);
 

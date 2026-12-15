@@ -34,6 +34,7 @@ public sealed class CurrentModelPathTests
     [InlineData(@"D:\")]                        // drive root
     [InlineData(@"\\server\share")]             // UNC root
     [InlineData(@"D:\Models")]                  // separator-less folder: names "Models"
+    [InlineData(@"D:\Models\model.$et")]
     [InlineData("sample_v2.EDB")]               // relative: names a file, resolves nowhere
     [InlineData(@"TestModel\sample_v2.EDB")]    // relative with a folder segment
     public void NothingButAFullyQualifiedFileNamesAnOpenModel(string reported)
@@ -215,5 +216,42 @@ public sealed class CurrentModelPathTests
         Assert.Equal(eUnits.kip_ft_F, initializedUnits);
         Assert.Equal(ModelFile, result.Data!.ClosedFilePath);
         Assert.True(result.Data.WasSaved);
+    }
+
+    // Mutations: request the full name, reuse a previous folder, or reuse a previous stem.
+    [Theory]
+    [InlineData(@"C:\Working", "model.EDB", @"C:\Working\model.EDB")]
+    [InlineData(@"D:\Other", "model.EDB", @"D:\Other\model.EDB")]
+    [InlineData(@"C:\Working", "other.EDB", @"C:\Working\other.EDB")]
+    public void ReadsTheEdbIdentityFromTheReportedFolderAndShortName(
+        string folder, string shortName, string expected)
+    {
+        Assert.Equal(expected, EtabsCurrentModelPath.Read(
+            () => folder, includePath => includePath ? @"C:\Working\model.$et" : shortName));
+    }
+
+    // Mutations: fall back to the full path or allow an unusable folder or filename.
+    [Theory]
+    [InlineData(@"C:\Working", "")]
+    [InlineData("", "model.EDB")]
+    [InlineData(@"Working\Nested", "model.EDB")]
+    [InlineData(@"C:\Working", "model.$et")]
+    [InlineData(@"C:\Working", @"D:\Other\model.EDB")]
+    public void UnusableIdentityInputsGiveNoIdentity(string folder, string shortName)
+    {
+        Assert.Null(EtabsCurrentModelPath.Read(
+            () => folder, includePath => includePath ? @"C:\Working\model.$et" : shortName));
+    }
+    // Mutation: swallow a failed COM read and continue as if the model were unset.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedIdentityReadsReachTheCommandErrorPath(bool folderFails)
+    {
+        var failure = new InvalidOperationException("simulated COM read failure");
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
+            EtabsCurrentModelPath.Read(
+                () => folderFails ? throw failure : Folder,
+                _ => throw failure)));
     }
 }

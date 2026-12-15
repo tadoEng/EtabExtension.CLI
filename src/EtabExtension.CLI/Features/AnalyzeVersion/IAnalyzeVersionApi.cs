@@ -21,7 +21,7 @@ namespace EtabExtension.CLI.Features.AnalyzeVersion;
 /// </summary>
 public interface IAnalyzeVersionApi
 {
-    /// <summary>The model ETABS currently holds (<c>GetModelFilename(true)</c>).</summary>
+    /// <summary>The fully qualified EDB path ETABS currently holds.</summary>
     string? GetModelFilename();
 
     /// <summary>Raw <c>cSapModel.GetDatabaseUnits_2</c>: the model's own units.</summary>

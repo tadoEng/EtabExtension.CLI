@@ -1,3 +1,4 @@
+using EtabExtension.CLI.Shared.Infrastructure.Etabs;
 using EtabSharp.Core;
 using ETABSv1;
 
@@ -24,7 +25,7 @@ public interface IEtabsInspectionApi
 {
     eUnits GetPresentUnits();
     int SetPresentUnits(eUnits units);
-    string GetModelFilename();
+    string? GetModelFilename();
     bool GetModelIsLocked();
     int GetCaseStatus(out string[] caseNames, out int[] statuses);
     int GetWall(string name, out RawWallProperty property);
@@ -87,7 +88,7 @@ internal sealed class EtabsInspectionApi(ETABSApplication application) : IEtabsI
 
     public int SetPresentUnits(eUnits units) => Model.SetPresentUnits(units);
 
-    public string GetModelFilename() => Model.GetModelFilename(true);
+    public string? GetModelFilename() => EtabsCurrentModelPath.Read(application);
 
     public bool GetModelIsLocked() => Model.GetModelIsLocked();
 

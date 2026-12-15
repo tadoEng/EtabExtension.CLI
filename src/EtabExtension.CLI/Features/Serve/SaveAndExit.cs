@@ -221,7 +221,7 @@ public sealed record SaveAndExitData(
 /// and - on the same thread, with no host round-trip - exits ETABS.
 ///
 /// <para><b>Document identity (A1).</b> Before ANY save the observed model filename must be the
-/// recorded EDB or its same-stem <c>.$et</c>, the file on disk must still have the recorded
+/// recorded EDB, the file on disk must still have the recorded
 /// file id, and the request must not name a different destination. The observed filename is
 /// never the destination. Anything else answers <c>ETABS_DOCUMENT_UNVERIFIED</c>: no save, no
 /// exit.</para>
@@ -722,8 +722,7 @@ public sealed class SaveAndExitService
             return "the requested destination is not the recorded path";
         }
 
-        // (a) The model ETABS has open: the recorded EDB, or its same-stem .$et. Never an .e2k
-        // an export left behind, never another model.
+        // (a) The model ETABS has open must be the recorded EDB.
         var current = EtabsCurrentModelPath.ResolveOpenFile(observedFilename);
         if (current is null)
         {
@@ -742,7 +741,7 @@ public sealed class SaveAndExitService
             return $"the observed model path could not be resolved: {EtabsApiDiagnosticFormatter.Bounded(exception.Message)}";
         }
 
-        if (!SamePath(currentFull, recordedFull) && !SaveModelService.IsLockSiblingOf(currentFull, recordedFull))
+        if (!SamePath(currentFull, recordedFull))
         {
             return $"ETABS has '{EtabsCurrentModelPath.Describe(observedFilename)}' open, not the recorded model";
         }

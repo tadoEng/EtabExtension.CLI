@@ -146,14 +146,11 @@ public sealed class SaveAndExitDocumentTests
     private static string Error(object result) =>
         Assert.IsType<Result>(result, exactMatch: false).Error ?? string.Empty;
 
-    // The normal names proceed: the EDB itself, and the same-stem .$et ETABS reports after a save.
-    [Theory]
-    [InlineData(Edb)]
-    [InlineData(SaveAndExitRig.Et)]
-    public void TheNormalEdbOrEtNamesProceedToASaveAndOneExit(string observed)
+    [Fact]
+    public void TheEdbIdentityProceedsToASaveAndOneExit()
     {
         var rig = new SaveAndExitRig();
-        rig.Api.CurrentPath = observed;
+        rig.Api.CurrentPath = Edb.ToUpperInvariant();
 
         var result = rig.Run().Within("the command");
 
@@ -162,24 +159,10 @@ public sealed class SaveAndExitDocumentTests
         Assert.True(typed.Data!.Saved);
         Assert.True(typed.Data.Exited);
         Assert.Equal(1, rig.Api.SaveCalls);
+        Assert.Equal(Path.GetFullPath(Edb), rig.Api.SavedTo);
         Assert.Equal(1, rig.Session.NormalShutdowns);
         Assert.Equal(0, rig.Session.BlockedShutdowns);
         Assert.True(rig.Events.IndexOf("SaveFile") > rig.Events.IndexOf("GetModelFilename"));
-    }
-
-    // save_and_exit_uses_the_record_edb_path_not_get_model_filename.
-    // Mutation: the destination is the observed filename (the .$et), not the recorded EDB.
-    [Fact]
-    public void SaveAndExitUsesTheRecordEdbPathNotGetModelFilename()
-    {
-        var rig = new SaveAndExitRig();
-        rig.Api.CurrentPath = SaveAndExitRig.Et;
-
-        var result = rig.Run().Within("the command");
-
-        Assert.True(Assert.IsType<Result<SaveAndExitData>>(result).Success);
-        Assert.Equal(Path.GetFullPath(Edb), rig.Api.SavedTo);
-        Assert.NotEqual(SaveAndExitRig.Et, rig.Api.SavedTo);
     }
 
     // The user opened another model: refuse, with nothing saved. Mutation: skip the observed-name check.
@@ -187,6 +170,7 @@ public sealed class SaveAndExitDocumentTests
     [InlineData(@"D:\Project\.etabs-ext\other\working\model.edb")]
     [InlineData(@"D:\Project\.etabs-ext\main\working\other.edb")]
     [InlineData(@"D:\Project\.etabs-ext\main\working\other.$et")]
+    [InlineData(SaveAndExitRig.Et)]
     public void AnotherModelTheUserOpenedRefusesWithNothingSaved(string observed)
     {
         var rig = new SaveAndExitRig();
