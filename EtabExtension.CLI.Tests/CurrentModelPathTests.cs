@@ -267,6 +267,33 @@ public sealed class CurrentModelPathTests
         Assert.Equal(ModelPathState.Unverified, current.State);
         Assert.Null(current.FilePath);
     }
+    // Mutation: remove the untitled-workspace branch.
+    [Theory]
+    [InlineData("(Untitled)", "(Untitled)", "(Untitled)")]
+    [InlineData("", "  (Untitled)  ", " ")]
+    public void UntitledWorkspaceIsNoModel(string folder, string shortName, string fullName)
+    {
+        var current = EtabsCurrentModelPath.Read(
+            () => folder, includePath => includePath ? fullName : shortName);
+
+        Assert.Equal(ModelPathState.NoModel, current.State);
+        Assert.Null(current.FilePath);
+    }
+
+    // Mutation: classify any non-fully-qualified folder as NoModel.
+    [Theory]
+    [InlineData(@"D:\x", "(Untitled)", "(Untitled)")]
+    [InlineData("(Untitled)", "(Untitled)", @"D:\x\m.edb")]
+    [InlineData("(Untitled)", "(untitled)", "(Untitled)")]
+    public void MixedUntitledIdentityInputsAreUnverified(string folder, string shortName, string fullName)
+    {
+        var current = EtabsCurrentModelPath.Read(
+            () => folder, includePath => includePath ? fullName : shortName);
+
+        Assert.Equal(ModelPathState.Unverified, current.State);
+        Assert.Null(current.FilePath);
+    }
+
     // Mutation: collapse a failed COM read to NoModel.
     [Theory]
     [InlineData(true)]

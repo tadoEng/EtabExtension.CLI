@@ -68,15 +68,27 @@ public static class EtabsCurrentModelPath
         try
         {
             var folder = getFolder();
+            operation = EtabsModelOpen.ReadCurrentPathOperation;
+            // ETABS 23.3 can report the text twin after Save when IncludePath is true.
+            var filename = getFilename(false);
+
+            const string untitled = "(Untitled)";
+            if (string.Equals(filename?.Trim(), untitled, StringComparison.Ordinal)
+                && (string.IsNullOrWhiteSpace(folder) || string.Equals(folder, untitled, StringComparison.Ordinal)))
+            {
+                var fullName = getFilename(true);
+                if (string.IsNullOrWhiteSpace(fullName) || string.Equals(fullName, untitled, StringComparison.Ordinal))
+                {
+                    return ModelPathReading.NoModel;
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(folder)
                 && (!Path.IsPathFullyQualified(folder) || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0))
             {
                 return ModelPathReading.Unverified("ETABS reported an invalid model folder.");
             }
 
-            operation = EtabsModelOpen.ReadCurrentPathOperation;
-            // ETABS 23.3 can report the text twin after Save when IncludePath is true.
-            var filename = getFilename(false);
             if (string.IsNullOrWhiteSpace(filename))
             {
                 // The old empty-workspace signal was a blank full-name read. Use
