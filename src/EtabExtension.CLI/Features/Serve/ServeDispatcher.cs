@@ -160,7 +160,10 @@ public sealed class ServeDispatcher : IServeDispatcher
             ["unlock-model"] = DispatchUnlockModelAsync
         };
         _handlers = handlers;
-        Capabilities = handlers.Keys.Order(StringComparer.Ordinal).ToArray();
+        Capabilities = handlers.Keys
+            .Append("analysis.caseSelection.modelFlags")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
     }
 
     public Task<object> DispatchAsync(

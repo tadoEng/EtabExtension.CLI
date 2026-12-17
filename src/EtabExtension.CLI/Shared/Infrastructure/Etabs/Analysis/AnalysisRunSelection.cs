@@ -24,6 +24,8 @@ public sealed record AnalysisRunSet
 
     /// <summary>How many load cases the model defines in total.</summary>
     public required int ModelCaseCount { get; init; }
+
+    internal ModelFlagCensus? SavedFlags { get; init; }
 }
 
 /// <summary>What the model says about the run set once the analysis has returned.</summary>
@@ -40,6 +42,8 @@ public sealed record AnalysisRunOutcome
 
     /// <summary>Members of the run set that did not, each with the status the model reported.</summary>
     public required IReadOnlyList<string> NotFinished { get; init; }
+
+    internal CaseSelectionEvidence? CaseSelection { get; init; }
 }
 
 /// <summary>
@@ -63,6 +67,43 @@ public static class AnalysisRunSelection
 
     private static readonly StringComparer CaseNameComparer = StringComparer.OrdinalIgnoreCase;
 
+    internal const string NoCasesMarkedRun =
+        "No load cases are marked Run in this saved version. Set at least one case to Run in ETABS and save a new version.";
+
+    internal static Result<ModelFlagCensus> ReadModelFlags(IEtabsAnalysisApi api)
+    {
+        var ret = api.GetRunCaseFlags(out var count, out var names, out var flags);
+        return ValidateReport("GetRunCaseFlag", ret, count, names, flags.Length) is { } error
+            ? Result.Fail<ModelFlagCensus>(error)
+            : Result.Ok(new ModelFlagCensus(
+                names.Where((_, i) => flags[i]).Order(StringComparer.Ordinal).ToArray(),
+                names.Where((_, i) => !flags[i]).Order(StringComparer.Ordinal).ToArray()));
+    }
+
+    private static string? ValidateReport(string method, int ret, int count, string[] names, int values)
+    {
+        if (ret != 0)
+        {
+            return $"cAnalyze.{method} failed (ret={ret}).";
+        }
+
+        if (count != names.Length || count != values)
+        {
+            return $"cAnalyze.{method} reported NumberItems={count}, {names.Length} names and {values} values.";
+        }
+
+        var seen = new HashSet<string>(CaseNameComparer);
+        foreach (var name in names)
+        {
+            if (string.IsNullOrWhiteSpace(name) || !seen.Add(name))
+            {
+                return $"cAnalyze.{method} reported a blank or duplicate case name.";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Refuses a selective request that names any case the model does not define, WITHOUT
     /// changing anything in the model. A default request (null or empty) always passes.
@@ -84,7 +125,7 @@ public static class AnalysisRunSelection
             return Result.Ok();
         }
 
-        var censusRet = api.GetRunCaseFlags(out var modelCases, out _);
+        var censusRet = api.GetRunCaseFlags(out _, out var modelCases, out _);
         if (censusRet != 0)
         {
             return Result.Fail(
@@ -117,13 +158,41 @@ public static class AnalysisRunSelection
     /// <para>Every CSI call is checked. A nonzero return is a failed call and fails the
     /// request; it is never converted into a claim about the model.</para>
     /// </summary>
-    public static Result<AnalysisRunSet> Establish(
+    internal static Result<AnalysisRunSet> Establish(
         IEtabsAnalysisApi api,
-        IReadOnlyList<string>? requestedCases)
+        IReadOnlyList<string>? requestedCases,
+        ModelFlagCensus? savedFlags,
+        bool clearedEarlierResults)
     {
         ArgumentNullException.ThrowIfNull(api);
 
-        var censusRet = api.GetRunCaseFlags(out var modelCases, out _);
+        if (savedFlags is not null)
+        {
+            if (clearedEarlierResults)
+            {
+                var after = ReadModelFlags(api);
+                if (after.Data is null)
+                {
+                    return Result.Fail<AnalysisRunSet>(after.Error!);
+                }
+
+                if (!savedFlags.Selected.SequenceEqual(after.Data.Selected, StringComparer.Ordinal)
+                    || !savedFlags.Excluded.SequenceEqual(after.Data.Excluded, StringComparer.Ordinal))
+                {
+                    return Result.Fail<AnalysisRunSet>("The model's run flags changed during results cleanup.");
+                }
+            }
+
+            return Result.Ok(new AnalysisRunSet
+            {
+                Cases = savedFlags.Selected,
+                IsAllCases = false,
+                ModelCaseCount = savedFlags.Count,
+                SavedFlags = savedFlags
+            });
+        }
+
+        var censusRet = api.GetRunCaseFlags(out _, out var modelCases, out _);
         if (censusRet != 0)
         {
             return Result.Fail<AnalysisRunSet>(
@@ -223,15 +292,21 @@ public static class AnalysisRunSelection
         ArgumentNullException.ThrowIfNull(api);
         ArgumentNullException.ThrowIfNull(runSet);
 
-        var ret = api.GetCaseStatus(out var caseNames, out var statuses);
-        if (ret != 0)
+        var ret = api.GetCaseStatus(out var count, out var caseNames, out var statuses);
+        if (runSet.SavedFlags is not null)
+        {
+            if (ValidateReport("GetCaseStatus", ret, count, caseNames, statuses.Length) is { } invalid)
+            {
+                return Result.Fail<AnalysisRunOutcome>(invalid);
+            }
+        }
+        else if (ret != 0)
         {
             return Result.Fail<AnalysisRunOutcome>(
                 $"cAnalyze.GetCaseStatus failed (ret={ret}). The analysis ran but its outcome " +
                 "could not be read, so this run cannot be reported as successful.");
         }
-
-        if (caseNames.Length != statuses.Length)
+        else if (caseNames.Length != statuses.Length)
         {
             return Result.Fail<AnalysisRunOutcome>(
                 $"cAnalyze.GetCaseStatus reported {caseNames.Length} case name(s) against " +
@@ -244,18 +319,25 @@ public static class AnalysisRunSelection
             byCase[caseNames[i]] = statuses[i];
         }
 
-        var finished = 0;
+        var finished = new List<string>();
+        var unfinishedEvidence = new List<UnfinishedAnalysisCase>();
         var notFinished = new List<string>();
         foreach (var caseName in runSet.Cases)
         {
-            if (byCase.TryGetValue(caseName, out var status) && status == FinishedStatus)
+            var hasStatus = byCase.TryGetValue(caseName, out var status);
+            if (hasStatus && status == FinishedStatus)
             {
-                finished++;
+                finished.Add(caseName);
                 continue;
             }
 
+            if (runSet.SavedFlags is not null)
+            {
+                unfinishedEvidence.Add(new UnfinishedAnalysisCase(caseName, hasStatus ? status : "noStatus"));
+            }
+
             notFinished.Add(
-                byCase.ContainsKey(caseName)
+                hasStatus
                     ? $"{caseName} ({DescribeStatus(status)})"
                     : $"{caseName} (no status reported)");
         }
@@ -264,8 +346,14 @@ public static class AnalysisRunSelection
         {
             ModelCaseCount = caseNames.Length,
             ModelFinishedCaseCount = statuses.Count(s => s == FinishedStatus),
-            RunSetFinishedCount = finished,
-            NotFinished = notFinished
+            RunSetFinishedCount = finished.Count,
+            NotFinished = notFinished,
+            CaseSelection = runSet.SavedFlags is null ? null : runSet.SavedFlags.Submitted() with
+            {
+                CasesFinished = finished,
+                CasesNotFinished = unfinishedEvidence,
+                FailureKind = notFinished.Count == 0 ? null : CaseSelectionEvidence.SelectedCaseUnfinished
+            }
         };
 
         if (notFinished.Count > 0)
@@ -340,7 +428,7 @@ public static class AnalysisRunSelection
     /// </summary>
     private static Result Verify(IEtabsAnalysisApi api, IReadOnlyList<string> intended, bool wantsAll)
     {
-        var ret = api.GetRunCaseFlags(out var caseNames, out var run);
+        var ret = api.GetRunCaseFlags(out _, out var caseNames, out var run);
         if (ret != 0)
         {
             return Result.Fail(

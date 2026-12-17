@@ -12,10 +12,8 @@ namespace EtabExtension.CLI.Shared.Infrastructure.Etabs.Analysis;
 /// One analysis run on an already-open model: establish the selection, run, then judge
 /// the result against that selection.
 ///
-/// <para>Both entry points that analyse a model — the standalone <c>run-analysis</c>
-/// command and the combined <c>analyze-and-extract</c> session — go through here. They
-/// used to carry two copies of this sequence, which is why CLI #31's two defects existed
-/// twice over.</para>
+/// <para>Shared by <c>run-analysis</c>, <c>analyze-and-extract</c> and <c>analyze-version</c>.
+/// Analyze Version may request the saved run flags on its verified analysis copy.</para>
 /// </summary>
 internal static class AnalysisRunner
 {
@@ -23,29 +21,67 @@ internal static class AnalysisRunner
         IEtabsAnalysisApi api,
         string filePath,
         List<string>? cases,
-        UnitInfo? units)
+        UnitInfo? units,
+        bool modelFlags = false)
     {
         var requested = cases is { Count: > 0 } ? cases : null;
 
-        // A request this command will refuse must not cost anything first: ask the
-        // read-only question before any earlier result is deleted (CLI #34 review).
-        var precheck = AnalysisRunSelection.RefuseAbsentCases(api, requested);
-        if (!precheck.Success)
+        ModelFlagCensus? savedFlags = null;
+        Result<AnalysisRunSet> selection;
+        try
         {
-            return Result.Fail<RunAnalysisData>(precheck.Error!);
+            if (modelFlags)
+            {
+                var census = AnalysisRunSelection.ReadModelFlags(api);
+                savedFlags = census.Data;
+                if (savedFlags is null)
+                {
+                    return Refuse(census.Error!);
+                }
+
+                if (savedFlags.Selected.Count == 0)
+                {
+                    return Refuse(AnalysisRunSelection.NoCasesMarkedRun);
+                }
+            }
+
+            // A request this command will refuse must not cost anything first: ask the
+            // read-only question before any earlier result is deleted (CLI #34 review).
+            var precheck = AnalysisRunSelection.RefuseAbsentCases(api, requested);
+            if (!precheck.Success)
+            {
+                return Refuse(precheck.Error!);
+            }
+
+            // CLI #34: clear earlier results so every case begins this run at status 1.
+            var locked = api.GetModelIsLocked();
+            if (locked && ClearEarlierResults(api) is { } clearError)
+            {
+                return Refuse(clearError);
+            }
+
+            selection = AnalysisRunSelection.Establish(api, requested, savedFlags, locked);
+        }
+#pragma warning disable CA1031 // preserve evidence after a CSI fault
+        catch (Exception exception) when (modelFlags && exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            return Refuse($"Preparing the analysis failed: {exception.Message}");
         }
 
-        // CLI #34: clear an earlier analysis before the selection is established and the
-        // run starts, so every case begins this run at status 1.
-        if (ClearEarlierResults(api) is { } clearError)
+        Result<RunAnalysisData> Refuse(string error) => Result.Fail<RunAnalysisData>(error) with
         {
-            return Result.Fail<RunAnalysisData>(clearError);
-        }
+            Data = modelFlags ? new RunAnalysisData
+            {
+                FilePath = filePath,
+                Units = units,
+                CaseSelection = savedFlags?.Refused() ?? CaseSelectionEvidence.Refused
+            } : null
+        };
 
-        var selection = AnalysisRunSelection.Establish(api, requested);
         if (!selection.Success || selection.Data is null)
         {
-            return Result.Fail<RunAnalysisData>(
+            return Refuse(
                 selection.Error ?? "The analysis run selection could not be established.");
         }
 
@@ -62,23 +98,33 @@ internal static class AnalysisRunner
         // external model (a 16-storey concrete building, 2026-11-29): RunAnalysis returned 0 in 5.6 s
         // with 0 of 21 cases finished and no .LOG/.OUT written, while the same file
         // with RunAnalysis alone finished 21 of 21. The sample tower hid it.
-        var analysisRet = api.RunAnalysis();
-        stopwatch.Stop();
-
-        if (analysisRet != 0)
+        Result<AnalysisRunOutcome> evaluation;
+        try
         {
-            return Result.Fail<RunAnalysisData>($"Analysis failed (ret={analysisRet})")
-                with
-            { Data = Partial(filePath, requested, runSet, stopwatch, units) };
+            var analysisRet = api.RunAnalysis();
+            stopwatch.Stop();
+            if (analysisRet != 0)
+            {
+                return Unknown($"Analysis failed (ret={analysisRet})");
+            }
+
+            evaluation = AnalysisRunSelection.Evaluate(api, runSet);
+        }
+#pragma warning disable CA1031 // preserve the submitted selection after a CSI fault
+        catch (Exception exception) when (modelFlags && exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            stopwatch.Stop();
+            return Unknown($"The analysis outcome could not be read: {exception.Message}");
         }
 
-        var evaluation = AnalysisRunSelection.Evaluate(api, runSet);
+        Result<RunAnalysisData> Unknown(string error) => Result.Fail<RunAnalysisData>(error) with
+        {
+            Data = Partial(filePath, requested, runSet, stopwatch, units)
+        };
         if (evaluation.Data is null)
         {
-            return Result.Fail<RunAnalysisData>(
-                evaluation.Error ?? "The analysis outcome could not be read.")
-                with
-            { Data = Partial(filePath, requested, runSet, stopwatch, units) };
+            return Unknown(evaluation.Error ?? "The analysis outcome could not be read.");
         }
 
         var outcome = evaluation.Data;
@@ -91,6 +137,7 @@ internal static class AnalysisRunner
             CasesRun = runSet.Cases,
             CasesRunFinishedCount = outcome.RunSetFinishedCount,
             CasesNotFinished = outcome.NotFinished,
+            CaseSelection = outcome.CaseSelection,
             AnalysisTimeMs = stopwatch.ElapsedMilliseconds,
             Units = units
         };
@@ -152,11 +199,6 @@ internal static class AnalysisRunner
     /// </summary>
     private static string? ClearEarlierResults(IEtabsAnalysisApi api)
     {
-        if (!api.GetModelIsLocked())
-        {
-            return null;
-        }
-
         Console.Error.WriteLine(
             "ℹ The model holds results from an earlier analysis — deleting them so this run starts fresh");
         var ret = api.DeleteResults(string.Empty, all: true);
@@ -191,6 +233,7 @@ internal static class AnalysisRunner
             CasesRequested = requested,
             CaseCount = runSet.ModelCaseCount,
             CasesRun = runSet.Cases,
+            CaseSelection = runSet.SavedFlags?.Submitted(),
             AnalysisTimeMs = stopwatch.ElapsedMilliseconds,
             Units = units
         };

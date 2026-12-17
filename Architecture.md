@@ -239,9 +239,18 @@ etab-cli run-analysis -f <path.edb> [-c CASE1 CASE2 ...] [-u US_Kip_Ft]
 Returns `RunAnalysisData` — `caseCount`, `finishedCaseCount`, `casesRun`,
 `casesRunFinishedCount`, `casesNotFinished`, `analysisTimeMs`, `units`.
 
-The run selection is always stated, never inherited: a default run restores the
+For standalone analysis, a default run restores the
 all-cases selection, a `--cases` run deselects everything before selecting what
 it asked for, and both read the flags back from the model before analysing.
+
+The serve operation `analyze-version` also accepts `caseSelection: "modelFlags"`.
+The host checks for `analysis.caseSelection.modelFlags` in the handshake and
+supplies a freshly opened analysis copy. The daemon verifies the document and
+file identity, reads the saved run flags, and checks them again after deleting
+earlier results on a locked copy. This mode makes no flag writes and refuses
+an empty Run selection before cleanup. The legacy Analyze Version default
+still restores all cases when both fields are omitted or `cases` is null.
+A nonempty explicit list uses the legacy selective path.
 Success is judged against `casesRun` only — `finishedCaseCount` counts finished
 cases across the whole model, stale ones included, and cannot make a run whose
 own cases failed successful. A `--cases` run is all-or-nothing: any requested case

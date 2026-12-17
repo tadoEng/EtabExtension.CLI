@@ -27,7 +27,7 @@ public interface IEtabsAnalysisApi
     /// flag currently set on each one. This is the only authoritative answer to
     /// "which load cases does this model define" available on the analysis surface.
     /// </summary>
-    int GetRunCaseFlags(out string[] caseNames, out bool[] run);
+    int GetRunCaseFlags(out int count, out string[] caseNames, out bool[] run);
 
     /// <summary>
     /// <c>cAnalyze.SetRunCaseFlag</c>. When <paramref name="all"/> is true the run flag
@@ -40,7 +40,7 @@ public interface IEtabsAnalysisApi
     /// <c>cAnalyze.GetCaseStatus</c>. <c>statuses</c> holds integers 1-4:
     /// 1 = not run, 2 = could not start, 3 = not finished, 4 = finished.
     /// </summary>
-    int GetCaseStatus(out string[] caseNames, out int[] statuses);
+    int GetCaseStatus(out int count, out string[] caseNames, out int[] statuses);
 
     /// <summary>
     /// <c>cSapModel.GetModelIsLocked</c>. ETABS locks a model when it analyses it, so a
@@ -69,9 +69,9 @@ internal sealed class EtabsAnalysisApi(ETABSApplication application) : IEtabsAna
 {
     private cAnalyze Analyze => application.SapModel.Analyze;
 
-    public int GetRunCaseFlags(out string[] caseNames, out bool[] run)
+    public int GetRunCaseFlags(out int count, out string[] caseNames, out bool[] run)
     {
-        var count = 0;
+        count = 0;
         caseNames = [];
         run = [];
         var ret = Analyze.GetRunCaseFlag(ref count, ref caseNames, ref run);
@@ -83,9 +83,9 @@ internal sealed class EtabsAnalysisApi(ETABSApplication application) : IEtabsAna
     public int SetRunCaseFlag(string caseName, bool run, bool all) =>
         Analyze.SetRunCaseFlag(caseName, run, all);
 
-    public int GetCaseStatus(out string[] caseNames, out int[] statuses)
+    public int GetCaseStatus(out int count, out string[] caseNames, out int[] statuses)
     {
-        var count = 0;
+        count = 0;
         caseNames = [];
         statuses = [];
         var ret = Analyze.GetCaseStatus(ref count, ref caseNames, ref statuses);

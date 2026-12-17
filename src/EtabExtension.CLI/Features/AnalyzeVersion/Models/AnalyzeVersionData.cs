@@ -3,6 +3,7 @@ using EtabExtension.CLI.Shared.Infrastructure.Etabs.Metadata;
 using EtabExtension.CLI.Shared.Infrastructure.Etabs.Metrics;
 using EtabExtension.CLI.Shared.Infrastructure.Etabs.Unit;
 using System.Text.Json.Serialization;
+using EtabExtension.CLI.Shared.Infrastructure.Etabs.Analysis;
 
 namespace EtabExtension.CLI.Features.AnalyzeVersion.Models;
 
@@ -41,6 +42,8 @@ public sealed record AnalyzeVersionData
 {
     [JsonPropertyName("filePath")] public string FilePath { get; init; } = string.Empty;
     [JsonPropertyName("outputDir")] public string OutputDir { get; init; } = string.Empty;
+    [JsonPropertyName("caseSelection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CaseSelectionEvidence? CaseSelection { get; init; }
     [JsonPropertyName("casesRequested")] public List<string>? CasesRequested { get; init; }
     [JsonPropertyName("caseCount")] public long CaseCount { get; init; }
     [JsonPropertyName("finishedCaseCount")] public long FinishedCaseCount { get; init; }

@@ -25,6 +25,7 @@ public sealed class ServeOperationDispatcherTests : IDisposable
 {
     private static readonly string[] ExpectedCapabilities =
     [
+        "analysis.caseSelection.modelFlags",
         "analyze-and-extract",
         "analyze-version",
         "cancel-operation",
@@ -1413,7 +1414,7 @@ esults"
     }
 
     [Fact]
-    public async Task Capabilities_are_the_registered_dispatch_handlers()
+    public async Task Capabilities_cover_the_registered_handlers_and_features()
     {
         _manager = CreateManager(new DelegateOperation((_, _) =>
             Task.FromResult<object>(Result.Ok())));
@@ -1432,7 +1433,7 @@ esults"
     /// <summary>
     /// analyze-version card C-9 / AV-R11. Catches: dropping the dispatcher's
     /// <c>analyze-version</c> key, dropping the operation's DI registration, or touching the old
-    /// kind: 23 dispatcher handlers become 25 handshake capabilities (plus shutdown, detach).
+    /// kind or omitting the model-flags capability. Examines 26 handshake capabilities.
     /// </summary>
     [Fact]
     public void The_handshake_advertises_analyze_version_and_the_old_kind_is_unchanged()
@@ -1451,9 +1452,10 @@ esults"
             },
             TextWriter.Null);
 
-        Assert.Equal(23, dispatcher.Capabilities.Count);
         Assert.NotNull(advertised);
-        Assert.Equal(25, advertised.Count);
+        Assert.Equal(26, advertised.Count);
+        Assert.Equal(24, dispatcher.Capabilities.Count);
+        Assert.Contains("analysis.caseSelection.modelFlags", advertised);
         Assert.Contains("analyze-version", advertised);
         Assert.Contains("analyze-and-extract", advertised);
 

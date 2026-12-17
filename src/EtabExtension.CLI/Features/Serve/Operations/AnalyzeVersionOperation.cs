@@ -40,27 +40,27 @@ public sealed class AnalyzeVersionOperation(
         var valid = AnalyzeVersionRequestValidator.Validate(request, out var invalid);
         if (valid is null)
         {
-            return Result.Fail<AnalyzeVersionData>(invalid!);
+            return AnalyzeVersionService.Refusal(request?.CaseSelection, invalid!);
         }
 
         // A visible instance belongs to the user (card A1): refused here, before any COM call
         // and whatever the policy, so the daemon enforces it rather than trusting the host.
         if (session.IsUserVisible)
         {
-            return Result.Fail<AnalyzeVersionData>(
+            return AnalyzeVersionService.Refusal(request!.CaseSelection,
                 "Invalid analyze-version request: the ETABS instance is visible to the user; " +
                 "analyze-version only runs against a hidden, daemon-owned instance.");
         }
 
         if (!File.Exists(valid.FilePath))
         {
-            return Result.Fail<AnalyzeVersionData>($"File not found: {valid.FilePath}");
+            return AnalyzeVersionService.Refusal(request!.CaseSelection, $"File not found: {valid.FilePath}");
         }
 
         // The instance must already be running: this operation never cold-starts ETABS.
         if (!session.IsStarted)
         {
-            return Result.Fail<AnalyzeVersionData>(
+            return AnalyzeVersionService.Refusal(request!.CaseSelection,
                 $"[{AnalyzeVersionCodes.NotStarted}] No managed ETABS session is running; analyze-version never starts one.");
         }
 

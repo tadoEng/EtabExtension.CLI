@@ -288,6 +288,38 @@ public sealed class AnalyzeVersionOperationTests : IDisposable
         Assert.NotNull(service.Progress);
     }
 
+    /// <summary>Catches dispatching an unknown selection mode or accepting modelFlags with a list. Examines two payloads.</summary>
+    [Fact]
+    public async Task InvalidCaseSelectionRefusesBothRequestsBeforeDispatch()
+    {
+        var file = CreateScratchFile();
+        var session = new FakeSession();
+        var factory = new CountingFactory();
+        var service = new RecordingService();
+        var manager = CreateManager(session, service, factory);
+        var payload = ValidPayload(file).GetRawText();
+        var inputs = new[]
+        {
+            payload.Insert(payload.Length - 1, ""","caseSelection":"unknown" """),
+            payload.Insert(payload.Length - 1, ""","caseSelection":"modelFlags","cases":[] """)
+        };
+        var replies = new List<object?>();
+        foreach (var input in inputs)
+        {
+            var started = manager.Start("analyze-version", JsonSerializer.Deserialize<JsonElement>(input));
+            replies.Add(await manager.WaitAsync(started.Data!.OperationId, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(2, replies.Count);
+        var results = replies.Select(reply => Assert.IsType<Result<AnalyzeVersionData>>(reply)).ToArray();
+        Assert.Equal(2, results.Count(result => !result.Success));
+        Assert.Equal(0, factory.Created);
+        Assert.Equal(0, service.Calls);
+        Assert.Equal(0, session.GetOrStartCalls);
+        Assert.Contains("unknown caseSelection", results[0].Error, StringComparison.Ordinal);
+        Assert.Contains("cannot be combined with a cases list", results[1].Error, StringComparison.Ordinal);
+    }
+
     // ------------------------------------------------------------ helpers
 
     private string CreateScratchFile()
