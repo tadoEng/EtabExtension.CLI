@@ -37,7 +37,7 @@ public interface IAnalyzeVersionApi
     int CountPlannedTables(TableSelections tables);
 
     /// <summary>The shared analysis runner (unchanged; it never saves).</summary>
-    Task<Result<RunAnalysisData>> RunAnalysisAsync(string filePath, List<string>? cases, UnitInfo units);
+    Task<Result<RunAnalysisData>> RunAnalysisAsync(string filePath, List<string>? cases, UnitInfo units, bool modelFlags);
 
     /// <summary>Whether any case finished and whether the model is locked.</summary>
     (bool IsAnalyzed, bool IsLocked) ReadModelState();
@@ -108,8 +108,8 @@ internal sealed class EtabsAnalyzeVersionApi(
     public int CountPlannedTables(TableSelections tables) =>
         registry.Entries.Count(entry => entry.FilterSelector(tables) is not null);
 
-    public Task<Result<RunAnalysisData>> RunAnalysisAsync(string filePath, List<string>? cases, UnitInfo units) =>
-        Task.FromResult(AnalysisRunner.Run(new EtabsAnalysisApi(application), filePath, cases, units));
+    public Task<Result<RunAnalysisData>> RunAnalysisAsync(string filePath, List<string>? cases, UnitInfo units, bool modelFlags) =>
+        Task.FromResult(AnalysisRunner.Run(new EtabsAnalysisApi(application), filePath, cases, units, modelFlags));
 
     public (bool IsAnalyzed, bool IsLocked) ReadModelState() =>
         (application.Model.Analyze.GetCaseStatus().Any(status => status.IsFinished),

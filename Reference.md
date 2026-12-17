@@ -273,6 +273,37 @@ ETABS writes analysis results to sidecar files alongside the `.edb`: `.Y*`, `.K_
 - `--cases DEAD LIVE` — only those named cases run
 - `--cases` omitted — all cases in the model run
 
+### Analyze Version case selection in `serve`
+
+Check the handshake for `analysis.caseSelection.modelFlags` before sending
+`caseSelection: "modelFlags"`. Supply a fresh, already-open analysis copy and
+omit `cases`. A case list with `modelFlags`, an unknown mode, an explicit null
+mode, or duplicate `caseSelection` members are refused.
+Legacy requests with neither member, or with `cases: null` and no mode, restore
+all cases. A nonempty legacy case list selects those cases. An empty legacy
+list also restores all cases.
+
+In `modelFlags` mode, `data.caseSelection` reports cases marked Run, excluded,
+finished and unfinished with counts. `submitted` records whether the selection
+was sent to ETABS. Case names use ETABS spelling and
+ordinal order. An unfinished case has a numeric `status` or `"noStatus"`.
+For a failed analysis, the JSON after ` detail=` in the terminal `error` has
+`caseSelection.failureKind` set to `refusedBeforeDispatch`, `outcomeUnknown`,
+`selectedCaseUnfinished` or `postRunCheckFailed`. A post-run check failure
+retains the certified finishes and names the failing check in the error.
+Unavailable census or finish fields are `null`. A refusal preserves any
+verified census in `casesRun` and `casesDoNotRun` with `submitted: false`.
+
+Readers must apply these rules, which the fields alone do not make obvious:
+
+- **`caseCount: null` means the census was never read.** The empty `casesRun`
+  and `runCount: 0` that come with it carry no meaning. Never read them as
+  "no case is marked Run".
+- **With `submitted: false`, nothing was sent to ETABS.** `finishedCount: 0` and
+  `notFinishedCount: 0` then mean "not run", not "ran and finished nothing".
+- **"Nothing is marked Run" is reported only as a refusal with a non-null
+  `caseCount` and `runCount: 0`.**
+
 ---
 
 ## `extract-materials`

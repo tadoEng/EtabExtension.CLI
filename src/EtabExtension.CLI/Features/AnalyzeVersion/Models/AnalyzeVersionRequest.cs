@@ -1,6 +1,7 @@
 using EtabExtension.CLI.Features.ExtractResults.Models;
 using EtabExtension.CLI.Shared.Infrastructure.Etabs.Unit;
 using System.Text.Json.Serialization;
+using EtabExtension.CLI.Shared.Infrastructure.Etabs.Analysis;
 
 namespace EtabExtension.CLI.Features.AnalyzeVersion.Models;
 
@@ -20,8 +21,7 @@ public sealed record AnalyzeVersionExpectedUnits
 }
 
 /// <summary>
-/// The <c>analyze-version</c> request (analyze-version card M3): ten top-level members. There are
-/// NO defaults: a missing units block, policy or document is refused before any COM call.
+/// The <c>analyze-version</c> request requires an explicit document, units block and unit policy.
 /// </summary>
 public sealed record AnalyzeVersionRequest
 {
@@ -33,6 +33,7 @@ public sealed record AnalyzeVersionRequest
     [JsonPropertyName("expectedDocument")] public AnalyzeVersionExpectedDocument? ExpectedDocument { get; init; }
     [JsonPropertyName("expectedUnits")] public AnalyzeVersionExpectedUnits? ExpectedUnits { get; init; }
     [JsonPropertyName("unitPolicy")] public string? UnitPolicy { get; init; }
+    [JsonPropertyName("caseSelection")] public string? CaseSelection { get; init; }
     [JsonPropertyName("cases")] public List<string>? Cases { get; init; }
     [JsonPropertyName("tables")] public TableSelections? Tables { get; init; }
     [JsonPropertyName("extractionProfile")] public string? ExtractionProfile { get; init; }
@@ -63,6 +64,18 @@ public static class AnalyzeVersionRequestValidator
         if (request is null)
         {
             error = Invalid("the request is empty");
+            return null;
+        }
+
+        if (request.CaseSelection is not (null or CaseSelectionEvidence.ModelFlags))
+        {
+            error = Invalid($"unknown caseSelection '{request.CaseSelection}'");
+            return null;
+        }
+
+        if (request.CaseSelection == CaseSelectionEvidence.ModelFlags && request.Cases is not null)
+        {
+            error = Invalid("caseSelection 'modelFlags' cannot be combined with a cases list");
             return null;
         }
 

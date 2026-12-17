@@ -32,6 +32,173 @@ public sealed class AnalysisRunSelectionTests
 {
     private const string ModelPath = @"D:\Models\tower.edb";
 
+    /// <summary>Catches restoring or rewriting saved flags. Examines three saved cases.</summary>
+    [Fact]
+    public void ModelFlagsMixedPreservesSelection()
+    {
+        var api = new FakeAnalysisApi("c", "b", "A") { Locked = true };
+        api.Exclude("c");
+        var result = AnalysisRunner.Run(api, ModelPath, null, null, modelFlags: true);
+
+        Assert.Equal(3, api.ModelCaseCount);
+        Assert.True(result.Success, result.Error);
+        var evidence = result.Data!.CaseSelection!;
+        Assert.Equal(3, evidence.CaseCount);
+        Assert.Equal(2, evidence.RunCount);
+        Assert.Equal(1, evidence.DoNotRunCount);
+        Assert.Equal(["A", "b"], evidence.CasesRun);
+        Assert.Equal(["c"], evidence.CasesDoNotRun);
+        Assert.Equal(["A", "b"], evidence.CasesFinished);
+        Assert.Equal(2, api.Calls.Count(call => call == "GetRunCaseFlag"));
+        Assert.Equal(0, api.SetterCount);
+        Assert.Equal(1, api.RunCount);
+    }
+
+    /// <summary>Catches requiring an exclusion. Examines three selected cases.</summary>
+    [Fact]
+    public void ModelFlagsAllRunsEverySavedCase()
+    {
+        var api = new FakeAnalysisApi("DEAD", "LIVE", "WIND");
+        var result = AnalysisRunner.Run(api, ModelPath, null, null, modelFlags: true);
+
+        Assert.Equal(3, api.SelectedCases.Count);
+        Assert.True(result.Success, result.Error);
+        var evidence = result.Data!.CaseSelection!;
+        Assert.Equal(3, evidence.RunCount);
+        Assert.Equal(3, evidence.FinishedCount);
+        Assert.Equal(0, evidence.DoNotRunCount);
+        Assert.Equal(0, evidence.NotFinishedCount);
+        Assert.Equal(0, api.SetterCount);
+        Assert.Equal(1, api.Calls.Count(call => call == "GetRunCaseFlag"));
+    }
+
+    /// <summary>Catches deleting or solving with all flags false. Examines three excluded cases.</summary>
+    [Fact]
+    public void ModelFlagsNoneRefusesBeforeCleanup()
+    {
+        var api = new FakeAnalysisApi("DEAD", "LIVE", "WIND") { Locked = true };
+        api.Exclude("DEAD", "LIVE", "WIND");
+        var result = AnalysisRunner.Run(api, ModelPath, null, null, modelFlags: true);
+
+        Assert.Equal(3, result.Data!.CaseSelection!.DoNotRunCount);
+        Assert.Equal(0, api.Calls.Count(call => call == "DeleteResults(all)"));
+        Assert.Equal(0, api.RunCount);
+        Assert.False(result.Success);
+        Assert.Equal(AnalysisRunSelection.NoCasesMarkedRun, result.Error);
+        Assert.Equal(CaseSelectionEvidence.RefusedBeforeDispatch, result.Data.CaseSelection.FailureKind);
+    }
+
+    /// <summary>Catches accepting a failed getter, wrong count, unequal arrays, blank or duplicate names. Examines five censuses.</summary>
+    [Fact]
+    public void ModelFlagsRefusesMalformedCensuses()
+    {
+        var runs = Malformations().Select(shape =>
+        {
+            var api = new FakeAnalysisApi("A", "B", "C") { CensusMalformation = shape, Locked = true };
+            return (Api: api, Result: AnalysisRunner.Run(api, ModelPath, null, null, modelFlags: true));
+        }).ToArray();
+
+        Assert.Equal(5, runs.Length);
+        Assert.Equal(5, runs.Count(run => !run.Result.Success));
+        Assert.Equal(0, runs.Sum(run => run.Api.RunCount));
+        Assert.All(runs, run =>
+        {
+            Assert.DoesNotContain("DeleteResults(all)", run.Api.Calls);
+            Assert.Equal(CaseSelectionEvidence.RefusedBeforeDispatch, run.Result.Data!.CaseSelection!.FailureKind);
+            Assert.Null(run.Result.Data.CaseSelection.CaseCount);
+        });
+    }
+
+    /// <summary>Catches certifying finishes from five malformed status reports. Examines all five.</summary>
+    [Fact]
+    public void ModelFlagsRefusesMalformedStatusReports()
+    {
+        var runs = Malformations().Select(shape =>
+        {
+            var api = new FakeAnalysisApi("A", "B", "C") { StatusMalformation = shape };
+            api.Exclude("C");
+            return (Api: api, Result: AnalysisRunner.Run(api, ModelPath, null, null, modelFlags: true));
+        }).ToArray();
+
+        Assert.Equal(5, runs.Length);
+        Assert.Equal(5, runs.Count(run => !run.Result.Success));
+        Assert.Equal(5, runs.Sum(run => run.Api.RunCount));
+        Assert.All(runs, run =>
+        {
+            var evidence = run.Result.Data!.CaseSelection!;
+            Assert.Equal(CaseSelectionEvidence.OutcomeUnknown, evidence.FailureKind);
+            Assert.Equal(["A", "B"], evidence.CasesRun);
+            Assert.Null(evidence.CasesFinished);
+            Assert.Null(evidence.FinishedCount);
+            Assert.Null(evidence.NotFinishedCount);
+        });
+    }
+
+    /// <summary>Catches counting stale excluded finishes or ignoring absent selected status. Examines three variants.</summary>
+    [Fact]
+    public void ModelFlagsCertifiesOnlyTheSelectedCases()
+    {
+        var success = new FakeAnalysisApi("A", "B", "C");
+        var unfinished = new FakeAnalysisApi("A", "B", "C");
+        unfinished.CasesThatDoNotFinish.Add("B");
+        var missing = new FakeAnalysisApi("A", "B", "C");
+        missing.OmitFromStatusReport.Add("B");
+
+        var runs = new[] { success, unfinished, missing }.Select(api =>
+        {
+            api.Exclude("C");
+            api.MarkFinished("C");
+            return AnalysisRunner.Run(api, ModelPath, null, null, modelFlags: true);
+        }).ToArray();
+
+        Assert.Equal(3, runs.Length);
+        Assert.Equal(2, runs.Count(run => !run.Success));
+        Assert.All(runs, run =>
+        {
+            Assert.Equal(2, run.Data!.CaseSelection!.RunCount);
+            Assert.Equal(1, run.Data.CaseSelection.DoNotRunCount);
+        });
+        Assert.Equal(["A", "B"], runs[0].Data!.CaseSelection!.CasesFinished);
+        Assert.Equal(["A"], runs[1].Data!.CaseSelection!.CasesFinished);
+        Assert.Equal(["A"], runs[2].Data!.CaseSelection!.CasesFinished);
+        Assert.Equal(new UnfinishedAnalysisCase("B", 3), Assert.Single(runs[1].Data!.CaseSelection!.CasesNotFinished!));
+        Assert.Equal(new UnfinishedAnalysisCase("B", "noStatus"), Assert.Single(runs[2].Data!.CaseSelection!.CasesNotFinished!));
+        Assert.Equal(CaseSelectionEvidence.SelectedCaseUnfinished, runs[2].Data!.CaseSelection!.FailureKind);
+    }
+
+    /// <summary>Catches accepting flag drift or losing the pre-cleanup census on refusal. Examines two locked runs.</summary>
+    [Fact]
+    public void ModelFlagsRefusesDriftAfterCleanup()
+    {
+        var stable = new FakeAnalysisApi("A", "B", "C") { Locked = true };
+        var drift = new FakeAnalysisApi("A", "B", "C") { Locked = true, ExcludeOnDelete = "B" };
+
+        var runs = new[] { stable, drift }.Select(api =>
+        {
+            api.Exclude("C");
+            return AnalysisRunner.Run(api, ModelPath, null, null, modelFlags: true);
+        }).ToArray();
+
+        Assert.Equal(2, runs.Length);
+        Assert.True(runs[0].Success, runs[0].Error);
+        Assert.False(runs[1].Success);
+        Assert.Equal(1, stable.RunCount + drift.RunCount);
+        Assert.Equal(2, drift.Calls.Count(call => call == "GetRunCaseFlag"));
+        Assert.Contains("changed during results cleanup", runs[1].Error, StringComparison.Ordinal);
+        var evidence = runs[1].Data!.CaseSelection!;
+        Assert.Equal(CaseSelectionEvidence.RefusedBeforeDispatch, evidence.FailureKind);
+        Assert.False(evidence.Submitted);
+        Assert.Equal(["A", "B"], evidence.CasesRun);
+        Assert.Equal(["C"], evidence.CasesDoNotRun);
+        Assert.Equal(3, evidence.CaseCount);
+        Assert.Equal(2, evidence.RunCount);
+        Assert.Equal(1, evidence.DoNotRunCount);
+    }
+
+    internal enum Malformation { FailedGetter, WrongCount, UnequalArrays, Blank, Duplicate }
+
+    private static Malformation[] Malformations() => Enum.GetValues<Malformation>();
+
     // ── Defect 1: a default run must restore, never inherit ──────────────────
 
     /// <summary>
@@ -457,25 +624,27 @@ public sealed class AnalysisRunSelectionTests
     }
 
     /// <summary>
-    /// The runner's seam sequence, default and selective: the last call before the run is
+    /// The runner's seam sequence for all three modes: the last call before the run is
     /// the verified selection's GetRunCaseFlag read-back, then exactly one RunAnalysis,
     /// then GetCaseStatus straight after. Mutations caught: a CSI call inserted between the
     /// read-back and RunAnalysis; RunAnalysis called twice; a status read missing or moved
-    /// before the run. Examined: one runner run per request shape (2), its full call log,
+    /// before the run. Examined: one locked runner run per request shape (3), its full call log,
     /// run count and the analysed set.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RunAnalysisFollowsTheVerifiedSelectionAndPrecedesTheStatusRead(bool selective)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void RunAnalysisFollowsTheVerifiedSelectionAndPrecedesTheStatusRead(bool selective, bool modelFlags)
     {
-        var api = new FakeAnalysisApi("DEAD", "LIVE");
+        var api = new FakeAnalysisApi("DEAD", "LIVE") { Locked = true };
 
-        var result = AnalysisRunner.Run(api, ModelPath, selective ? ["DEAD"] : null, null);
+        var result = AnalysisRunner.Run(api, ModelPath, selective ? ["DEAD"] : null, null, modelFlags);
 
-        Assert.True(result.Success, result.Error);
-        var log = string.Join(" | ", api.Calls);
         Assert.Equal(1, api.RunCount);
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(1, api.Calls.Count(call => call == "DeleteResults(all)"));
+        var log = string.Join(" | ", api.Calls);
         Assert.Equal(1, api.Calls.Count(call => call == "RunAnalysis"));
         var run = api.Calls.IndexOf("RunAnalysis");
         Assert.True(run > 0, "RunAnalysis was not called: " + log);
@@ -492,22 +661,34 @@ public sealed class AnalysisRunSelectionTests
     /// The shape every engineer's saved EDB is in: analysed, therefore locked, with every
     /// case at status 4. The earlier results must be deleted before the selection is
     /// established and the run starts, so every case begins this run at status 1.
+    /// Catches running before cleanup or setting flags in model-flags mode.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ALockedModelHasItsEarlierResultsDeletedBeforeTheSelectionAndTheRun(bool selective)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ALockedModelHasItsEarlierResultsDeletedBeforeTheSelectionAndTheRun(bool selective, bool modelFlags)
     {
         var api = new FakeAnalysisApi("DEAD", "LIVE", "MODAL") { Locked = true };
         api.MarkFinished("DEAD", "LIVE", "MODAL");
 
-        var result = AnalysisRunner.Run(api, ModelPath, selective ? ["DEAD"] : null, null);
+        var result = AnalysisRunner.Run(api, ModelPath, selective ? ["DEAD"] : null, null, modelFlags);
 
+        Assert.Equal(1, api.RunCount);
         Assert.True(result.Success, result.Error);
         var delete = api.Calls.IndexOf("DeleteResults(all)");
         Assert.True(delete >= 0, "a locked model's earlier results were not deleted");
         var firstSelection = api.Calls.FindIndex(call => call.StartsWith("SetRunCaseFlag", StringComparison.Ordinal));
-        Assert.True(delete < firstSelection, "the selection was established before the delete");
+        if (modelFlags)
+        {
+            Assert.Equal(0, api.SetterCount);
+            Assert.True(api.Calls.IndexOf("GetRunCaseFlag") < delete);
+            Assert.True(delete < api.Calls.LastIndexOf("GetRunCaseFlag"));
+        }
+        else
+        {
+            Assert.True(delete < firstSelection, "the selection was established before the delete");
+        }
         Assert.True(delete < api.Calls.IndexOf("RunAnalysis"), "the run started before the delete");
         Assert.Equal(selective ? ["DEAD"] : ["DEAD", "LIVE", "MODAL"], api.LastRunSet);
     }
@@ -706,7 +887,7 @@ public sealed class AnalysisRunSelectionTests
     /// A model that remembers what the last request did to it — which is what makes the
     /// stale-selection defect reachable at all on the persistent daemon.
     /// </summary>
-    private sealed class FakeAnalysisApi : IEtabsAnalysisApi
+    internal sealed class FakeAnalysisApi : IEtabsAnalysisApi
     {
         private const int SelectionFailureCode = 7;
 
@@ -732,6 +913,19 @@ public sealed class AnalysisRunSelectionTests
         public IReadOnlyList<string> LastRunSet { get; private set; } = [];
 
         public int RunCount { get; private set; }
+        public int ModelCaseCount => _modelCases.Count;
+        public int SetterCount => Calls.Count(call => call.StartsWith("SetRunCaseFlag", StringComparison.Ordinal));
+        public string? ExcludeOnDelete { get; init; }
+        public Malformation? CensusMalformation { get; init; }
+        public Malformation? StatusMalformation { get; init; }
+
+        public void Exclude(params string[] names)
+        {
+            foreach (var name in names)
+            {
+                _run[name] = false;
+            }
+        }
 
         /// <summary>The cases the model currently holds a run flag for, sorted.</summary>
         public IReadOnlyList<string> SelectedCases =>
@@ -793,6 +987,11 @@ public sealed class AnalysisRunSelectionTests
                 _status[name] = 1;
             }
 
+            if (ExcludeOnDelete is not null)
+            {
+                Exclude(ExcludeOnDelete);
+            }
+
             return 0;
         }
 
@@ -811,8 +1010,9 @@ public sealed class AnalysisRunSelectionTests
             }
         }
 
-        public int GetRunCaseFlags(out string[] caseNames, out bool[] run)
+        public int GetRunCaseFlags(out int count, out string[] caseNames, out bool[] run)
         {
+            count = _modelCases.Count;
             _censusCalls++;
             Calls.Add("GetRunCaseFlag");
             var code = CensusReturnCodeForCall?.Invoke(_censusCalls) ?? 0;
@@ -825,7 +1025,7 @@ public sealed class AnalysisRunSelectionTests
 
             caseNames = [.. _modelCases];
             run = [.. _modelCases.Select(name => _run[name])];
-            return 0;
+            return ApplyMalformation(CensusMalformation, ref count, caseNames, ref run);
         }
 
         public int SetRunCaseFlag(string caseName, bool run, bool all)
@@ -873,8 +1073,9 @@ public sealed class AnalysisRunSelectionTests
             return 0;
         }
 
-        public int GetCaseStatus(out string[] caseNames, out int[] statuses)
+        public int GetCaseStatus(out int count, out string[] caseNames, out int[] statuses)
         {
+            count = 0;
             Calls.Add("GetCaseStatus");
             if (CaseStatusReturnCode != 0)
             {
@@ -884,8 +1085,23 @@ public sealed class AnalysisRunSelectionTests
             }
 
             var reported = _modelCases.Where(name => !OmitFromStatusReport.Contains(name)).ToList();
+            count = reported.Count;
             caseNames = [.. reported];
             statuses = [.. reported.Select(name => _status[name])];
+            return ApplyMalformation(StatusMalformation, ref count, caseNames, ref statuses);
+        }
+
+        private static int ApplyMalformation<T>(Malformation? shape, ref int count, string[] names, ref T[] values)
+        {
+            switch (shape)
+            {
+                case Malformation.FailedGetter: return 7;
+                case Malformation.WrongCount: count++; break;
+                case Malformation.UnequalArrays: values = [.. values, default!]; break;
+                case Malformation.Blank: names[^1] = " "; break;
+                case Malformation.Duplicate: names[^1] = names[0].ToLowerInvariant(); break;
+            }
+
             return 0;
         }
 

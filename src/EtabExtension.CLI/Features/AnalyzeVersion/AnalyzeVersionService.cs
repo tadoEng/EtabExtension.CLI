@@ -10,6 +10,8 @@ using EtabExtension.CLI.Shared.Infrastructure.Etabs.Unit;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using EtabExtension.CLI.Shared.Infrastructure.Etabs.Analysis;
 using System.Text.Json.Serialization;
 
 namespace EtabExtension.CLI.Features.AnalyzeVersion;
@@ -79,30 +81,52 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
         var valid = AnalyzeVersionRequestValidator.Validate(request, out var invalid);
         if (valid is null)
         {
-            return Result.Fail<AnalyzeVersionData>(invalid!);
+            return Refusal(request?.CaseSelection, invalid!);
         }
 
+        var modelFlags = request.CaseSelection == CaseSelectionEvidence.ModelFlags;
         var tables = ExtractionProfiles.Resolve(
             request.Tables ?? new TableSelections(),
             request.ExtractionProfile,
             ExtractionProfiles.Full);
-        if (api.CountPlannedTables(tables) == 0)
+        int plannedTables;
+        try
         {
-            return Result.Fail<AnalyzeVersionData>(
+            plannedTables = api.CountPlannedTables(tables);
+        }
+#pragma warning disable CA1031 // preserve selection evidence for model-flags setup failures
+        catch (Exception exception) when (modelFlags && exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            return Refusal(request.CaseSelection, $"Planning extraction failed: {exception.Message}");
+        }
+
+        if (plannedTables == 0)
+        {
+            return Refusal(request.CaseSelection,
                 "No tables selected - all TableSelections properties are null. " +
                 "Set at least one table filter in the request.");
         }
 
-        Directory.CreateDirectory(valid.OutputDir);
-        Console.Error.WriteLine($"ℹ analyze-version: {valid.FilePath}");
+        if (!modelFlags)
+        {
+            Directory.CreateDirectory(valid.OutputDir);
+        }
+
         var run = new RunState(valid, tables, new RunMetricsBuilder("analyze-version", valid.FilePath, valid.OutputDir), progress);
 
-        Result<AnalyzeVersionData>? body = null;
+        BodyOutcome? body = null;
         Exception? thrown = null;
         try
         {
             // No ConfigureAwait(false) here or in the body: the restore below is COM work and
             // must resume on the daemon's owning STA worker (AV-L4 item 1).
+            if (modelFlags)
+            {
+                Directory.CreateDirectory(valid.OutputDir);
+            }
+
+            Console.Error.WriteLine($"ℹ analyze-version: {valid.FilePath}");
             body = await BodyAsync(api, run);
         }
 #pragma warning disable CA1031 // every exit, cancellation included, must reach the restore below
@@ -122,15 +146,14 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
 
         if (run.Restore is { Verified: false } unverified)
         {
-            // ONE detail object: the restore result plus the earlier failure (token and fields),
-            // so the first-delimiter parser reads a single JSON value (AV-L4 item 2).
+            // Keep the earlier failure structured inside the restore failure detail.
             object? prior = thrown is not null
                 ? new { message = $"The operation had stopped on: {thrown.Message}" }
-                : body is { Success: false } ? SplitPrior(body.Error) : null;
-            return Result.Fail<AnalyzeVersionData>(Fail(
+                : body?.Failure;
+            return RenderFailure(Fail(
                 AnalyzeVersionCodes.UnitsRestoreUnverified,
                 "The present units could not be verified as restored; the ETABS instance must not be reused.",
-                new { restored = unverified.Unknown ? "unknown" : (object)false, prior }));
+                new { restored = unverified.Unknown ? "unknown" : (object)false, prior }), run.CaseSelection);
         }
 
         if (thrown is not null)
@@ -140,22 +163,22 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
                 ExceptionDispatchInfo.Capture(thrown).Throw();
             }
 
-            return Result.Fail<AnalyzeVersionData>($"ETABS COM error: {thrown.Message}");
+            return RenderFailure(new FailureDetail(null, $"ETABS COM error: {thrown.Message}"), run.CaseSelection);
         }
 
-        if (body is { Success: true, Data: not null } && run.Restore is { Verified: true } restored)
+        if (body!.Failure is { } failure)
         {
-            // Terminal success is built only now, after the verified restore (M3 step 10).
-            return Result.Ok(body.Data with
-            {
-                Units = body.Data.Units with { Restored = true, PresentAfter = restored.ReadBack! }
-            });
+            return RenderFailure(failure, run.CaseSelection);
         }
 
-        return body!;
+        // Terminal success is built only now, after the verified restore (M3 step 10).
+        var data = body.Data!;
+        return Result.Ok(run.Restore is { Verified: true } restored
+            ? data with { Units = data.Units with { Restored = true, PresentAfter = restored.ReadBack! } }
+            : data);
     }
 
-    private async Task<Result<AnalyzeVersionData>> BodyAsync(IAnalyzeVersionApi api, RunState run)
+    private async Task<BodyOutcome> BodyAsync(IAnalyzeVersionApi api, RunState run)
     {
         var valid = run.Valid;
 
@@ -164,7 +187,7 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
             () => Task.FromResult(CheckDocument(api, valid)));
         if (documentRefusal is not null)
         {
-            return Result.Fail<AnalyzeVersionData>(documentRefusal);
+            return BodyOutcome.Failed(documentRefusal);
         }
 
         // 2. The model's own units.
@@ -172,7 +195,7 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
             () => Task.FromResult(CheckedUnits.Read(api.GetDatabaseUnits, "cSapModel.GetDatabaseUnits_2")));
         if (!databaseRead.Success || databaseRead.Data is null)
         {
-            return Result.Fail<AnalyzeVersionData>(Fail(
+            return BodyOutcome.Failed(Fail(
                 AnalyzeVersionCodes.UnitsReadFailed, databaseRead.Error ?? "The database units could not be read."));
         }
 
@@ -182,46 +205,62 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
         // seconds, not an hour, and set/restore can never repair it.
         if (!database.SameForceAndLength(valid.ExpectedUnits))
         {
-            return Result.Fail<AnalyzeVersionData>(Fail(
+            return BodyOutcome.Failed(Fail(
                 AnalyzeVersionCodes.ModelUnitsDisagree,
                 "The model's ETABS database units differ from the version text's units; nothing was analysed.",
                 new { database, text = valid.ExpectedUnits }));
         }
 
-        // 4. The analysis (unchanged runner; it never saves).
+        // 4. Run the analysis on the verified open document.
         Result<RunAnalysisData> analysis;
         try
         {
-            analysis = await Step(run, 3, "cSapModel.Analyze.RunAnalysis", () => api.RunAnalysisAsync(
-                valid.FilePath, valid.Request.Cases, ToUnitInfo(database)));
+            analysis = await Step(run, 3, "cSapModel.Analyze.RunAnalysis", async () =>
+            {
+                var selection = run.CaseSelection;
+                if (selection is not null)
+                {
+                    run.CaseSelection = selection with
+                    {
+                        FailureKind = CaseSelectionEvidence.OutcomeUnknown,
+                        Submitted = null,
+                        CasesFinished = null,
+                        CasesNotFinished = null
+                    };
+                }
+
+                var result = await api.RunAnalysisAsync(valid.FilePath, valid.Request.Cases, ToUnitInfo(database), selection is not null);
+                run.CaseSelection = result.Data?.CaseSelection ?? run.CaseSelection;
+                return result;
+            });
         }
 #pragma warning disable CA1031 // a COM fault is an analysis failure; cancellation is rethrown
         catch (Exception exception) when (exception is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            return Result.Fail<AnalyzeVersionData>(Fail(
+            return BodyOutcome.Failed(Fail(
                 AnalyzeVersionCodes.Failed,
                 $"The analysis threw: {exception.Message}",
-                new { caseCount = 0L, finishedCaseCount = 0L }));
+                run.CaseSelection is null ? new { caseCount = 0L, finishedCaseCount = 0L } : null));
         }
 
         if (!analysis.Success || analysis.Data is null)
         {
-            return Result.Fail<AnalyzeVersionData>(Fail(
+            return BodyOutcome.Failed(Fail(
                 AnalyzeVersionCodes.Failed,
                 analysis.Error ?? "Analysis failed",
-                new
+                run.CaseSelection is null ? new
                 {
                     caseCount = analysis.Data?.CaseCount ?? 0L,
                     finishedCaseCount = analysis.Data?.FinishedCaseCount ?? 0L
-                }));
+                } : null));
         }
 
         // 5-6. Present units: read, compare, (arm, set, read back), and the tables read.
         var gate = await Step(run, 4, "cSapModel.GetPresentUnits_2", () => Task.FromResult(UnitsGate(api, run, database)));
         if (gate.Failure is not null)
         {
-            return Result.Fail<AnalyzeVersionData>(gate.Failure);
+            return BodyOutcome.Failed(gate.Failure);
         }
 
         var tablesUnits = gate.Tables!;
@@ -243,7 +282,7 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
         catch (Exception exception) when (exception is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            return Result.Fail<AnalyzeVersionData>(Fail(
+            return BodyOutcome.Failed(Fail(
                 AnalyzeVersionCodes.ExtractFailed, $"Table extraction failed: {exception.Message}"));
         }
 
@@ -291,7 +330,7 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
         var afterRead = CheckedUnits.Read(api.GetPresentUnits, "cSapModel.GetPresentUnits_2 (after extraction)");
         if (!afterRead.Success || afterRead.Data is null)
         {
-            return Result.Fail<AnalyzeVersionData>(Fail(
+            return BodyOutcome.Failed(Fail(
                 AnalyzeVersionCodes.UnitsReadFailed,
                 afterRead.Error ?? "The present units could not be read after extraction."));
         }
@@ -299,7 +338,7 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
         var presentAfterExtraction = afterRead.Data;
         if (!presentAfterExtraction.SameForceAndLength(tablesUnits))
         {
-            return Result.Fail<AnalyzeVersionData>(Fail(
+            return BodyOutcome.Failed(Fail(
                 AnalyzeVersionCodes.UnitsMismatch,
                 "ETABS's present units changed while the tables were being extracted; the tables cannot be trusted.",
                 new { tables = tablesUnits, present = presentAfterExtraction }));
@@ -317,11 +356,12 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
 
         var succeeded = outcomes.Values.Count(o => o.Success);
         var failed = outcomes.Values.Count(o => !o.Success);
-        return Result.Ok(new AnalyzeVersionData
+        return BodyOutcome.Completed(new AnalyzeVersionData
         {
             FilePath = valid.FilePath,
             OutputDir = valid.OutputDir,
             CasesRequested = analysis.Data.CasesRequested,
+            CaseSelection = run.CaseSelection,
             CaseCount = analysis.Data.CaseCount,
             FinishedCaseCount = analysis.Data.FinishedCaseCount,
             AnalysisTimeMs = analysis.Data.AnalysisTimeMs,
@@ -481,7 +521,7 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
             : RestoreOutcome.NotVerified(unknown: false, read.Data);
     }
 
-    private string? CheckDocument(IAnalyzeVersionApi api, ValidAnalyzeVersionRequest valid)
+    private FailureDetail? CheckDocument(IAnalyzeVersionApi api, ValidAnalyzeVersionRequest valid)
     {
         string expectedFull;
         try
@@ -553,38 +593,42 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
     private static Task<T> Step<T>(RunState run, int index, string csiOperation, Func<Task<T>> action) =>
         run.Progress is null ? action() : run.Progress.RunStepAsync(index, TotalSteps, csiOperation, action);
 
-    private static string Fail(string code, string prose, object? detail = null) =>
-        detail is null
-            ? $"[{code}] {prose}"
-            : $"[{code}] {prose} detail={JsonSerializer.Serialize(detail, DetailJson)}";
+    private static FailureDetail Fail(string code, string prose, object? detail = null) =>
+        new(code, prose, detail);
 
-    // "[CODE] prose detail={json}" -> { code, message, detail }, detail kept as parsed JSON.
-    private static object SplitPrior(string? error)
+    internal static Result<AnalyzeVersionData> Refusal(string? mode, string error) =>
+        RenderFailure(new FailureDetail(null, error),
+            mode is null ? null : CaseSelectionEvidence.Refused with { Mode = mode });
+
+    private static Result<AnalyzeVersionData> RenderFailure(FailureDetail failure, CaseSelectionEvidence? selection)
     {
-        var text = error ?? string.Empty;
-        string? code = null;
-        if (text.StartsWith('[') && text.IndexOf(']') is var close and > 0)
+        var message = failure.Code is null ? failure.Message : $"[{failure.Code}] {failure.Message}";
+        object? detail = failure.Detail;
+        if (selection is not null)
         {
-            code = text[1..close];
-            text = text[(close + 1)..].TrimStart();
+            var payload = detail is null ? new JsonObject() : JsonSerializer.SerializeToNode(detail, DetailJson)!.AsObject();
+            var evidence = selection with
+            {
+                FailureKind = selection.FailureKind ?? CaseSelectionEvidence.PostRunCheckFailed
+            };
+            payload["caseSelection"] = JsonSerializer.SerializeToNode(evidence, DetailJson);
+            detail = payload;
+
+            // Escape delimiter-shaped prose for existing wire readers. Exact names are in the JSON.
+            message = message.Replace(" detail=", @" detail\u003d", StringComparison.Ordinal);
         }
 
-        JsonElement? detail = null;
-        var at = text.IndexOf(" detail=", StringComparison.Ordinal);
-        if (at >= 0)
-        {
-            try
-            {
-                detail = JsonDocument.Parse(text[(at + " detail=".Length)..]).RootElement.Clone();
-                text = text[..at];
-            }
-            catch (JsonException)
-            {
-                // not a detail object after all: keep the whole text as the message
-            }
-        }
+        return Result.Fail<AnalyzeVersionData>(detail is null
+            ? message
+            : $"{message} detail={JsonSerializer.Serialize(detail, DetailJson)}");
+    }
 
-        return new { code, message = text, detail };
+    private sealed record FailureDetail(string? Code, string Message, object? Detail = null);
+
+    private sealed record BodyOutcome(AnalyzeVersionData? Data, FailureDetail? Failure)
+    {
+        public static BodyOutcome Completed(AnalyzeVersionData data) => new(data, null);
+        public static BodyOutcome Failed(FailureDetail failure) => new(null, failure);
     }
 
     private const int TotalSteps = 7;
@@ -601,6 +645,8 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
         public IEtabsOperationProgress? Progress { get; } = progress;
         public Stopwatch TotalStopwatch { get; } = Stopwatch.StartNew();
         public UnitBlock? PresentBefore { get; set; }
+        public CaseSelectionEvidence? CaseSelection { get; set; } =
+            valid.Request.CaseSelection == CaseSelectionEvidence.ModelFlags ? CaseSelectionEvidence.Refused : null;
 
         /// <summary>True from before the setter is called until the operation ends.</summary>
         public bool Armed { get; set; }
@@ -608,9 +654,9 @@ public sealed class AnalyzeVersionService : IAnalyzeVersionService
         public RestoreOutcome? Restore { get; set; }
     }
 
-    private readonly record struct UnitsGateResult(string? Failure, UnitBlock? Tables)
+    private readonly record struct UnitsGateResult(FailureDetail? Failure, UnitBlock? Tables)
     {
-        public static UnitsGateResult Fail(string failure) => new(failure, null);
+        public static UnitsGateResult Fail(FailureDetail failure) => new(failure, null);
         public static UnitsGateResult Ok(UnitBlock tables) => new(null, tables);
     }
 

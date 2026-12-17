@@ -2,12 +2,15 @@
 // Licensed under the MIT License.
 
 using EtabExtension.CLI.Shared.Infrastructure.Etabs.Unit;
+using EtabExtension.CLI.Shared.Infrastructure.Etabs.Analysis;
 using System.Text.Json.Serialization;
 
 namespace EtabExtension.CLI.Features.RunAnalysis.Models;
 
 public record RunAnalysisData
 {
+    internal CaseSelectionEvidence? CaseSelection { get; init; }
+
     [JsonPropertyName("filePath")]
     public string FilePath { get; init; } = string.Empty;
 

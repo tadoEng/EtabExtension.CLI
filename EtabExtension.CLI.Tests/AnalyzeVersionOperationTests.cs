@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EtabExtension.CLI.Features.AnalyzeVersion;
 using EtabExtension.CLI.Features.AnalyzeVersion.Models;
+using EtabExtension.CLI.Shared.Infrastructure.Etabs.Analysis;
 using EtabExtension.CLI.Features.GetStatus;
 using EtabExtension.CLI.Features.GetStatus.Models;
 using EtabExtension.CLI.Features.Serve;
@@ -288,6 +289,96 @@ public sealed class AnalyzeVersionOperationTests : IDisposable
         Assert.NotNull(service.Progress);
     }
 
+    /// <summary>Catches dispatching an unknown selection mode or accepting modelFlags with a list. Examines two payloads.</summary>
+    [Fact]
+    public async Task InvalidCaseSelectionRefusesBothRequestsBeforeDispatch()
+    {
+        var file = CreateScratchFile();
+        var session = new FakeSession();
+        var factory = new CountingFactory();
+        var service = new RecordingService();
+        var manager = CreateManager(session, service, factory);
+        var payload = ValidPayload(file).GetRawText();
+        var inputs = new[]
+        {
+            payload.Insert(payload.Length - 1, ""","caseSelection":"unknown" """),
+            payload.Insert(payload.Length - 1, ""","caseSelection":"modelFlags","cases":[] """)
+        };
+        var replies = new List<object?>();
+        foreach (var input in inputs)
+        {
+            var started = manager.Start("analyze-version", JsonSerializer.Deserialize<JsonElement>(input));
+            replies.Add(await manager.WaitAsync(started.Data!.OperationId, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(2, replies.Count);
+        var results = replies.Select(reply => Assert.IsType<Result<AnalyzeVersionData>>(reply)).ToArray();
+        Assert.Equal(2, results.Count(result => !result.Success));
+        Assert.Equal(0, factory.Created);
+        Assert.Equal(0, service.Calls);
+        Assert.Equal(0, session.GetOrStartCalls);
+        Assert.Contains("unknown caseSelection", results[0].Error, StringComparison.Ordinal);
+        Assert.Contains("cannot be combined with a cases list", results[1].Error, StringComparison.Ordinal);
+    }
+
+    /// <summary>Catches deserialization turning explicit null or a duplicate member into the legacy default. Examines two payloads.</summary>
+    [Fact]
+    public async Task AmbiguousCaseSelectionNeverDispatches()
+    {
+        var file = CreateScratchFile();
+        var model = new AnalysisRunSelectionTests.FakeAnalysisApi("A", "B", "C");
+        model.Exclude("C");
+        var session = new FakeSession();
+        var factory = new CountingFactory();
+        var manager = CreateManager(session, new RecordingService(model), factory);
+        var payload = ValidPayload(file).GetRawText();
+        string[] members = [
+            ""","caseSelection":null""",
+            ""","caseSelection":"modelFlags","CASESELECTION":null"""
+        ];
+        var replies = new List<object?>();
+        foreach (var member in members)
+        {
+            var request = JsonSerializer.Deserialize<JsonElement>(payload.Insert(payload.Length - 1, member));
+            var started = manager.Start("analyze-version", request);
+            replies.Add(await manager.WaitAsync(started.Data!.OperationId, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(2, replies.Count);
+        var results = replies.Select(reply => Assert.IsType<Result<AnalyzeVersionData>>(reply)).ToArray();
+        Assert.Equal(2, results.Count(result => !result.Success));
+        Assert.Equal(0, model.SetterCount);
+        Assert.Equal(0, model.RunCount);
+        Assert.Equal(0, factory.Created);
+        Assert.Equal(0, session.GetOrStartCalls);
+    }
+
+    /// <summary>Catches losing pre-dispatch evidence when cases has the wrong JSON type. Examines one payload.</summary>
+    [Fact]
+    public async Task MalformedCasesCarriesPreDispatchEvidence()
+    {
+        var file = CreateScratchFile();
+        var session = new FakeSession();
+        var factory = new CountingFactory();
+        var manager = CreateManager(session, new RecordingService(), factory);
+        var payload = ValidPayload(file).GetRawText();
+        var started = manager.Start("analyze-version", JsonSerializer.Deserialize<JsonElement>(
+            payload.Insert(payload.Length - 1, ""","cases":42,"caseSelection":"modelFlags" """)));
+        var replies = new[] { await manager.WaitAsync(started.Data!.OperationId, TestContext.Current.CancellationToken) };
+
+        Assert.Single(replies);
+        var failure = Assert.IsType<Result<AnalyzeVersionData>>(replies[0]);
+        Assert.False(failure.Success);
+        Assert.Equal(0, factory.Created);
+        Assert.Equal(0, session.GetOrStartCalls);
+        var at = failure.Error!.IndexOf(" detail=", StringComparison.Ordinal);
+        Assert.True(at >= 0, "Refusal did not carry a JSON detail object.");
+        using var detail = JsonDocument.Parse(failure.Error[(at + " detail=".Length)..]);
+        var selection = detail.RootElement.GetProperty("caseSelection");
+        Assert.Equal("refusedBeforeDispatch", selection.GetProperty("failureKind").GetString());
+        Assert.False(selection.GetProperty("submitted").GetBoolean());
+    }
+
     // ------------------------------------------------------------ helpers
 
     private string CreateScratchFile()
@@ -323,7 +414,7 @@ public sealed class AnalyzeVersionOperationTests : IDisposable
         return _manager;
     }
 
-    private sealed class RecordingService : IAnalyzeVersionService
+    private sealed class RecordingService(AnalysisRunSelectionTests.FakeAnalysisApi? model = null) : IAnalyzeVersionService
     {
         public int Calls { get; private set; }
         public AnalyzeVersionRequest? Request { get; private set; }
@@ -335,6 +426,12 @@ public sealed class AnalyzeVersionOperationTests : IDisposable
             Calls++;
             Request = request;
             Progress = progress;
+            if (model is not null)
+            {
+                AnalysisRunner.Run(model, request.FilePath!, request.Cases, null,
+                    modelFlags: request.CaseSelection == "modelFlags");
+            }
+
             var block = CheckedUnits.FromRaw(2, 2, 1, out _)!;
             return Task.FromResult(Result.Ok(new AnalyzeVersionData
             {
