@@ -294,6 +294,16 @@ retains the certified finishes and names the failing check in the error.
 Unavailable census or finish fields are `null`. A refusal preserves any
 verified census in `casesRun` and `casesDoNotRun` with `submitted: false`.
 
+Readers must apply these rules, which the fields alone do not make obvious:
+
+- **`caseCount: null` means the census was never read.** The empty `casesRun`
+  and `runCount: 0` that come with it carry no meaning. Never read them as
+  "no case is marked Run".
+- **With `submitted: false`, nothing was sent to ETABS.** `finishedCount: 0` and
+  `notFinishedCount: 0` then mean "not run", not "ran and finished nothing".
+- **"Nothing is marked Run" is reported only as a refusal with a non-null
+  `caseCount` and `runCount: 0`.**
+
 ---
 
 ## `extract-materials`
