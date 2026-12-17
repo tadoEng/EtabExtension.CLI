@@ -2,7 +2,7 @@ using System.Text.Json;
 using EtabExtension.CLI.Features.AnalyzeVersion;
 using EtabExtension.CLI.Features.AnalyzeVersion.Models;
 using EtabExtension.CLI.Features.GetStatus;
-using EtabExtension.CLI.Shared.Common;
+using EtabExtension.CLI.Shared.Infrastructure.Etabs.Analysis;
 using EtabExtension.CLI.Shared.Infrastructure.Etabs.Session;
 
 namespace EtabExtension.CLI.Features.Serve.Operations;
@@ -26,6 +26,32 @@ public sealed class AnalyzeVersionOperation(
     {
         // Everything that can be refused without ETABS is refused first: zero COM calls and
         // zero session touches for a request with no units, policy or document.
+        // JSON object enumeration preserves duplicate keys. Match the deserializer's
+        // case-insensitive property binding before it can collapse them into a single value.
+        var modes = payload.ValueKind == JsonValueKind.Object
+            ? payload.EnumerateObject()
+                .Where(property => property.Name.Equals("caseSelection", StringComparison.OrdinalIgnoreCase))
+                .Take(2)
+                .ToArray()
+            : [];
+        if (modes.Length > 1)
+        {
+            return AnalyzeVersionService.Refusal(CaseSelectionEvidence.ModelFlags,
+                "Invalid analyze-version request: caseSelection appears more than once.");
+        }
+
+        string? mode = null;
+        if (modes.Length == 1)
+        {
+            if (modes[0].Value.ValueKind != JsonValueKind.String)
+            {
+                return AnalyzeVersionService.Refusal(CaseSelectionEvidence.ModelFlags,
+                    "Invalid analyze-version request: caseSelection must be a string.");
+            }
+
+            mode = modes[0].Value.GetString();
+        }
+
         AnalyzeVersionRequest? request;
         try
         {
@@ -33,7 +59,7 @@ public sealed class AnalyzeVersionOperation(
         }
         catch (JsonException exception)
         {
-            return Result.Fail<AnalyzeVersionData>(
+            return AnalyzeVersionService.Refusal(mode,
                 $"Invalid analyze-version request: the payload could not be read ({exception.Message}).");
         }
 
@@ -64,11 +90,36 @@ public sealed class AnalyzeVersionOperation(
                 $"[{AnalyzeVersionCodes.NotStarted}] No managed ETABS session is running; analyze-version never starts one.");
         }
 
-        var app = session.GetOrStart();
+        EtabSharp.Core.ETABSApplication app;
+        try
+        {
+            app = session.GetOrStart();
+        }
+#pragma warning disable CA1031 // preserve selection evidence if setup fails before analysis
+        catch (Exception exception) when (mode == CaseSelectionEvidence.ModelFlags
+            && exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            return AnalyzeVersionService.Refusal(mode, $"Preparing Analyze Version failed: {exception.Message}");
+        }
+
         UpdateCachedStatus(app);
         try
         {
-            return await analyze.AnalyzeOnApiAsync(apiFactory.Create(app), request!, context);
+            IAnalyzeVersionApi api;
+            try
+            {
+                api = apiFactory.Create(app);
+            }
+#pragma warning disable CA1031 // the analysis has not been dispatched
+            catch (Exception exception) when (mode == CaseSelectionEvidence.ModelFlags
+                && exception is not OperationCanceledException)
+#pragma warning restore CA1031
+            {
+                return AnalyzeVersionService.Refusal(mode, $"Creating the Analyze Version adapter failed: {exception.Message}");
+            }
+
+            return await analyze.AnalyzeOnApiAsync(api, request!, context);
         }
         finally
         {

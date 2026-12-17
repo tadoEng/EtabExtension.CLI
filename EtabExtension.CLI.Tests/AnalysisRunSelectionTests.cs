@@ -166,7 +166,7 @@ public sealed class AnalysisRunSelectionTests
         Assert.Equal(CaseSelectionEvidence.SelectedCaseUnfinished, runs[2].Data!.CaseSelection!.FailureKind);
     }
 
-    /// <summary>Catches accepting flag drift across cleanup. Examines two locked runs.</summary>
+    /// <summary>Catches accepting flag drift or losing the pre-cleanup census on refusal. Examines two locked runs.</summary>
     [Fact]
     public void ModelFlagsRefusesDriftAfterCleanup()
     {
@@ -185,7 +185,14 @@ public sealed class AnalysisRunSelectionTests
         Assert.Equal(1, stable.RunCount + drift.RunCount);
         Assert.Equal(2, drift.Calls.Count(call => call == "GetRunCaseFlag"));
         Assert.Contains("changed during results cleanup", runs[1].Error, StringComparison.Ordinal);
-        Assert.Equal(CaseSelectionEvidence.RefusedBeforeDispatch, runs[1].Data!.CaseSelection!.FailureKind);
+        var evidence = runs[1].Data!.CaseSelection!;
+        Assert.Equal(CaseSelectionEvidence.RefusedBeforeDispatch, evidence.FailureKind);
+        Assert.False(evidence.Submitted);
+        Assert.Equal(["A", "B"], evidence.CasesRun);
+        Assert.Equal(["C"], evidence.CasesDoNotRun);
+        Assert.Equal(3, evidence.CaseCount);
+        Assert.Equal(2, evidence.RunCount);
+        Assert.Equal(1, evidence.DoNotRunCount);
     }
 
     internal enum Malformation { FailedGetter, WrongCount, UnequalArrays, Blank, Duplicate }

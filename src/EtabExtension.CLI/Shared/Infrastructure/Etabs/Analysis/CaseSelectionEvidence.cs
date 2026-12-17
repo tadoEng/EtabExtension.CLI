@@ -13,8 +13,11 @@ public sealed record CaseSelectionEvidence
     public const string RefusedBeforeDispatch = "refusedBeforeDispatch";
     public const string OutcomeUnknown = "outcomeUnknown";
     public const string SelectedCaseUnfinished = "selectedCaseUnfinished";
+    public const string PostRunCheckFailed = "postRunCheckFailed";
 
     [JsonPropertyName("mode")] public string Mode { get; init; } = ModelFlags;
+    [JsonPropertyName("submitted"), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public bool? Submitted { get; init; } = false;
     [JsonPropertyName("casesRun")] public IReadOnlyList<string> CasesRun { get; init; } = [];
     [JsonPropertyName("casesDoNotRun"), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public IReadOnlyList<string>? CasesDoNotRun { get; init; }
@@ -49,6 +52,7 @@ internal sealed record ModelFlagCensus(IReadOnlyList<string> Selected, IReadOnly
     internal CaseSelectionEvidence Refused() => CaseSelectionEvidence.Refused with
     {
         CaseCount = Count,
+        CasesRun = Selected,
         CasesDoNotRun = Excluded
     };
 
@@ -57,6 +61,7 @@ internal sealed record ModelFlagCensus(IReadOnlyList<string> Selected, IReadOnly
         CaseCount = Count,
         CasesRun = Selected,
         CasesDoNotRun = Excluded,
+        Submitted = true,
         FailureKind = CaseSelectionEvidence.OutcomeUnknown
     };
 }

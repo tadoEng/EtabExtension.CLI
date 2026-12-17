@@ -277,18 +277,22 @@ ETABS writes analysis results to sidecar files alongside the `.edb`: `.Y*`, `.K_
 
 Check the handshake for `analysis.caseSelection.modelFlags` before sending
 `caseSelection: "modelFlags"`. Supply a fresh, already-open analysis copy and
-omit `cases`. A case list with `modelFlags` and any unknown mode are refused.
+omit `cases`. A case list with `modelFlags`, an unknown mode, an explicit null
+mode, or duplicate `caseSelection` members are refused.
 Legacy requests with neither member, or with `cases: null` and no mode, restore
 all cases. A nonempty legacy case list selects those cases. An empty legacy
 list also restores all cases.
 
-In `modelFlags` mode, `data.caseSelection` reports the submitted, excluded,
-finished and unfinished cases with counts. Case names use ETABS spelling and
+In `modelFlags` mode, `data.caseSelection` reports cases marked Run, excluded,
+finished and unfinished with counts. `submitted` records whether the selection
+was sent to ETABS. Case names use ETABS spelling and
 ordinal order. An unfinished case has a numeric `status` or `"noStatus"`.
 For a failed analysis, the JSON after ` detail=` in the terminal `error` has
-`caseSelection.failureKind` set to `refusedBeforeDispatch`, `outcomeUnknown`
-or `selectedCaseUnfinished`. Unavailable census or finish fields are `null`.
-A refusal before dispatch reports an empty submitted list.
+`caseSelection.failureKind` set to `refusedBeforeDispatch`, `outcomeUnknown`,
+`selectedCaseUnfinished` or `postRunCheckFailed`. A post-run check failure
+retains the certified finishes and names the failing check in the error.
+Unavailable census or finish fields are `null`. A refusal preserves any
+verified census in `casesRun` and `casesDoNotRun` with `submitted: false`.
 
 ---
 

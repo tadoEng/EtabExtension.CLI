@@ -508,7 +508,7 @@ public sealed class AnalyzeVersionTests : IDisposable
         Assert.Equal("C", evidence.GetProperty("casesDoNotRun")[0].GetString());
     }
 
-    /// <summary>Catches losing failure evidence at the Analyze Version service boundary. Examines three analysis failures.</summary>
+    /// <summary>Catches losing any failure kind or discarding certified finishes after a failed units check. Examines four analysis failures.</summary>
     [Fact]
     public async Task ModelFlagsDispatchForwardsFailureEvidenceWithoutExtracting()
     {
@@ -519,7 +519,15 @@ public sealed class AnalyzeVersionTests : IDisposable
         var unfinished = new AnalysisRunSelectionTests.FakeAnalysisApi("A", "B", "C");
         unfinished.Exclude("C");
         unfinished.CasesThatDoNotFinish.Add("B");
-        var apis = new[] { empty, unknown, unfinished }.Select(model => new FakeApi { AnalysisModel = model }).ToArray();
+        var completed = new AnalysisRunSelectionTests.FakeAnalysisApi("A", "B", "C");
+        completed.Exclude("C");
+        var apis = new[]
+        {
+            new FakeApi { AnalysisModel = empty },
+            new FakeApi { AnalysisModel = unknown },
+            new FakeApi { AnalysisModel = unfinished },
+            new FakeApi { AnalysisModel = completed, Present = KnM }
+        };
         var request = Request(Policy.CheckOnly) with { CaseSelection = "modelFlags" };
         var runs = new List<Result<AnalyzeVersionData>>();
         foreach (var api in apis)
@@ -527,7 +535,7 @@ public sealed class AnalyzeVersionTests : IDisposable
             runs.Add(await Service().AnalyzeOnApiAsync(api, request));
         }
 
-        Assert.Equal(3, runs.Count);
+        Assert.Equal(4, runs.Count);
         Assert.All(runs, run => Assert.False(run.Success));
         Assert.All(apis, api => Assert.DoesNotContain("ExtractTables", api.Log));
         var evidence = runs.Select(run => Detail(run.Error!).GetProperty("caseSelection")).ToArray();
@@ -538,6 +546,61 @@ public sealed class AnalyzeVersionTests : IDisposable
         Assert.Equal("selectedCaseUnfinished", evidence[2].GetProperty("failureKind").GetString());
         Assert.Equal(1, evidence[2].GetProperty("finishedCount").GetInt32());
         Assert.Equal(3, evidence[2].GetProperty("casesNotFinished")[0].GetProperty("status").GetInt32());
+        Assert.True(evidence[3].TryGetProperty("failureKind", out var postRunKind), "Missing post-run failure kind.");
+        Assert.Equal("postRunCheckFailed", postRunKind.GetString());
+        Assert.True(evidence[3].GetProperty("submitted").GetBoolean());
+        Assert.Equal(["A", "B"], evidence[3].GetProperty("casesFinished").EnumerateArray().Select(item => item.GetString()));
+        Assert.StartsWith("[ANALYSIS_UNITS_MISMATCH]", runs[3].Error, StringComparison.Ordinal);
+        Assert.Contains("policy is checkOnly", runs[3].Error, StringComparison.Ordinal);
+    }
+
+    /// <summary>Catches a prose delimiter shadowing the JSON detail or encoding that loses punctuation. Examines two unfinished names.</summary>
+    [Fact]
+    public async Task ModelFlagsFailureDetailRoundTripsUnusualCaseNames()
+    {
+        string[] names = ["B detail=2", "C \"quoted\"\nline"];
+        var model = new AnalysisRunSelectionTests.FakeAnalysisApi("A", names[0], names[1]);
+        model.CasesThatDoNotFinish.UnionWith(names);
+        var result = await Service().AnalyzeOnApiAsync(new FakeApi { AnalysisModel = model },
+            Request(Policy.CheckOnly) with { CaseSelection = "modelFlags" });
+        var wire = JsonSerializer.SerializeToElement(result, JsonOptions);
+
+        Assert.Equal(2, names.Length);
+        Assert.False(result.Success);
+        var error = wire.GetProperty("error").GetString()!;
+        const string delimiter = " detail=";
+        var at = error.IndexOf(delimiter, StringComparison.Ordinal);
+        Assert.True(at >= 0, "Missing failure detail.");
+        Assert.StartsWith("{", error[(at + delimiter.Length)..], StringComparison.Ordinal);
+        var evidence = Detail(error).GetProperty("caseSelection");
+        var unfinished = evidence.GetProperty("casesNotFinished").EnumerateArray().ToArray();
+        Assert.Equal(2, unfinished.Length);
+        Assert.Equal(names, unfinished.Select(item => item.GetProperty("name").GetString()));
+        Assert.All(unfinished, item => Assert.Equal(3, item.GetProperty("status").GetInt32()));
+    }
+
+    /// <summary>Catches wrapping an output-directory IOException in either legacy mode. Examines the default and selective paths.</summary>
+    [Fact]
+    public async Task LegacyOutputDirectoryIOExceptionPropagates()
+    {
+        Directory.CreateDirectory(_directory);
+        var blocked = Path.Combine(_directory, "output-is-a-file");
+        File.WriteAllText(blocked, "blocked");
+        var probes = new List<(Exception? Error, FakeApi Api)>();
+        foreach (var cases in new List<string>?[] { null, ["A"] })
+        {
+            var api = new FakeApi();
+            var request = Request(Policy.CheckOnly) with { OutputDir = blocked, Cases = cases };
+            var error = await Record.ExceptionAsync(() => Service().AnalyzeOnApiAsync(api, request));
+            probes.Add((error, api));
+        }
+
+        Assert.Equal(2, probes.Count);
+        Assert.All(probes, probe =>
+        {
+            Assert.IsType<IOException>(probe.Error);
+            Assert.Empty(probe.Api.Log);
+        });
     }
 
     // ------------------------------------------------------------ helpers
