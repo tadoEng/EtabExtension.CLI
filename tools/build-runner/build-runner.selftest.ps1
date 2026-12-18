@@ -6,7 +6,7 @@ $script:HomePath=Join-Path $script:TestRoot 'sessions'
 $script:ComparisonPath=Join-Path $script:TestRoot 'required-comparisons.v1.json'
 $script:FakeHost=Join-Path $script:TestRoot 'ScriptHost.exe'
 $script:FakeModel=Join-Path $script:TestRoot 'model.edb'
-$script:ProcessCount=1; $script:BuildProcess=$false; $script:RunCalls=0; $script:CheckCalls=0
+$script:ProcessCount=1; $script:Compilers=@(); $script:RunCalls=0; $script:CheckCalls=0
 $script:FreeMemoryGb=4; $script:HostProcess=$false
 $script:FakeMode='good'; $script:SeenFamilies=@()
 $script:AutoSeismicKey='Load Pattern Definitions - Auto Seismic - ASCE 7-16'
@@ -41,8 +41,9 @@ function Get-BuildModelHash([string]$Path) {
 }
 function Get-BuildProcesses {
     for ($i=0; $i -lt $script:ProcessCount; $i++) { @{name='ETABS';pid=100+$i;startTimeUtcTicks=123456;exePath=(Join-Path $script:TestRoot 'ETABS.exe');freeMemoryGb=$script:FreeMemoryGb} }
-    if ($script:BuildProcess) { @{name='cargo';pid=200} }
+    if ('cargo' -cin $script:Compilers) { @{name='cargo';pid=200} }
     if ($script:HostProcess) { @{name='ScriptHost';pid=201} }
+    if ('rustc' -cin $script:Compilers) { @{name='rustc';pid=202} }
 }
 function Invoke-BuildHost([string]$HostPath,[string]$Verb,[string]$RequestPath,[string]$OutputPrefix) {
     if ($Verb -ceq 'version') {
@@ -601,7 +602,17 @@ try {
     $script:ProcessCount=1
     $script:HostProcess=$true
     try { Expect-Failure { New-TestSession } 'build-process' } finally { $script:HostProcess=$false }
-    'T4 session: examined=4; only one ETABS with no ScriptHost admitted'
+    try {
+        foreach ($compilers in @(@('cargo'),@('rustc'),@('cargo','rustc'))) {
+            $script:Compilers=$compilers
+            $label=$compilers -join '+'
+            try { $admitted=New-TestSession } catch { throw "selftest: Start with ${label}: $($_.Exception.Message)" }
+            Check ($admitted.target.pid -eq 100) "Start with $label must bind the ETABS process"
+        }
+    } finally { $script:Compilers=@() }
+    $script:FreeMemoryGb=2
+    try { Expect-Failure { New-TestSession } 'free-memory' } finally { $script:FreeMemoryGb=4 }
+    'T4 session: examined=8; 4 admitted (no compiler, cargo, rustc, both); 4 refused (ScriptHost: build-process, zero/two ETABS: etabs-count, low memory: free-memory)'
     # Mutation: remove the exclusive file lock or clear a failed-write latch.
     $handle=Enter-BuildLock
     try { Expect-Failure { Invoke-BuildCommand 'Complete' } 'one-writer' } finally { $handle.Dispose() }
@@ -691,15 +702,9 @@ try {
     Check ((Invoke-BuildCommand 'Compare' 'C-STORY' $scriptFile).StartsWith('FAILED compare-different')) 'mismatch fails'
     $rows=@(Read-BuildLog (Get-BuildSession))
     Check ($rows[-1].different -eq 1 -and $rows[-1].examined -eq 1) 'failed counts retained'
-    $script:BuildProcess=$true
-    Expect-Failure { New-TestSession } 'build-process'
-    $script:BuildProcess=$false
     $session=Start-BuildSession $script:FakeModel $script:FakeHost 1
     Check ($session.testSession -and $session.clock -eq 1) 'test clock'
-    $script:FreeMemoryGb=2
-    Expect-Failure { New-TestSession } 'free-memory'
-    $script:FreeMemoryGb=4
-    'T8 integration: examined=5; good compare, mismatch log, build-process refusal, test clock, free-memory refusal'
+    'T8 integration: examined=3; good compare, mismatch log, test clock'
     # Mutation: coerce malformed JSON values, or accept an absent required field.
     $shapeSeed=Read-BuildJson (Join-Path $PSScriptRoot 'fixtures/results/good-mutated.json')
     function Get-RequiredPaths($Object,[string[]]$Prefix=@()) {

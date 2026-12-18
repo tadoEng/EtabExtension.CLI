@@ -18,7 +18,7 @@ pwsh tools/build-runner/build-runner.ps1 -Compare C-MATERIAL -Script 'C:\scripts
 pwsh tools/build-runner/build-runner.ps1 -Complete
 ~~~
 
-Start requires exactly one running ETABS and no cargo/rustc/ScriptHost processes, with at least 3 GiB free RAM. It captures the process ID,
+Start requires exactly one running ETABS and no ScriptHost processes, with at least 3 GiB free RAM. It captures the process ID,
 start ticks and executable path. The supplied model path must be an existing absolute .edb path;
 ScriptHost verifies that it is the open model before and after each script. Start itself makes no
 COM connection. The model path and host location are engineer setup inputs, available only at Start.
