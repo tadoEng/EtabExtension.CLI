@@ -195,7 +195,7 @@ function Test-BuildModelPath([string]$Observed, [string]$Expected) {
 # The only OS-process probe. Offline tests replace it, never the target process.
 function Get-BuildProcesses {
     $freeGb=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
-    @(Get-Process | Where-Object { $_.ProcessName -in @('ETABS','cargo','rustc','ScriptHost') } | ForEach-Object {
+    @(Get-Process | Where-Object { $_.ProcessName -in @('ETABS','ScriptHost') } | ForEach-Object {
         @{ name=$_.ProcessName; pid=$_.Id; startTimeUtcTicks=$_.StartTime.ToUniversalTime().Ticks; exePath=$_.MainModule.FileName; freeMemoryGb=$freeGb }
     })
 }
@@ -264,7 +264,7 @@ function Write-BuildLockRefusal {
 function Start-BuildSession([string]$Model, [string]$HostPath, [int]$TestClock = 0, [string]$SessionMode = 'build') {
     Assert-Build ($SessionMode -cin @('build','existing-model')) 'session-mode'
     $processes = @(Get-BuildProcesses)
-    Assert-Build (@($processes | Where-Object { $_.name -in @('cargo','rustc','ScriptHost') }).Count -eq 0) 'build-process'
+    Assert-Build (@($processes | Where-Object { $_.name -ieq 'ScriptHost' }).Count -eq 0) 'build-process'
     $etabs = @($processes | Where-Object { $_.name -ieq 'ETABS' })
     Assert-Build ($etabs.Count -eq 1) 'etabs-count'
     Assert-Build ($etabs[0].freeMemoryGb -ge 3) 'free-memory'
